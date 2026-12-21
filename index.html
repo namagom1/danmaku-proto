@@ -1,0 +1,408 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Parry Action Prototype - 1v1 Boss</title>
+  <style>
+    :root {
+      --bg-page: #060910;
+      --bg-panel: #0e1522;
+      --border-panel: #1f2e45;
+      --text-main: #e6f0ff;
+      --text-dim: #8aa0bf;
+      --hp-enemy: #ff4757;
+      --posture: #f59f00;
+      --posture-break: #ffe066;
+      --hp-player: #2ed573;
+      --energy: #38d9ff;
+      --danger: #ff6b4a;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    html,
+    body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: radial-gradient(circle at 50% 45%, #0f1726 0%, var(--bg-page) 72%);
+      color: var(--text-main);
+      font-family: "Segoe UI", "Yu Gothic UI", system-ui, sans-serif;
+    }
+
+    .app {
+      display: grid;
+      grid-template-rows: auto 1fr auto;
+      height: 100vh;
+      width: 100vw;
+      padding: 10px 16px;
+      gap: 8px;
+    }
+
+    /* ---- 上下HUD共通 ---- */
+    .hud {
+      max-width: 1100px;
+      width: 100%;
+      margin: 0 auto;
+      background: rgba(14, 21, 34, 0.88);
+      border: 1px solid var(--border-panel);
+      border-radius: 10px;
+      padding: 8px 14px;
+      box-shadow: 0 6px 22px rgba(0, 0, 0, 0.45);
+    }
+
+    .hud-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 6px;
+      gap: 10px;
+    }
+
+    .hud-title {
+      font-size: 13px;
+      font-weight: 800;
+      letter-spacing: 0.1em;
+      color: var(--text-main);
+    }
+
+    .hud-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px;
+      align-items: center;
+    }
+
+    .hud-stack {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .bar-row {
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+    }
+
+    .bar-label {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      color: var(--text-dim);
+    }
+
+    .bar-track {
+      position: relative;
+      height: 14px;
+      background: #080c14;
+      border: 1px solid #22324c;
+      border-radius: 5px;
+      overflow: hidden;
+    }
+
+    .bar-track.thin {
+      height: 11px;
+    }
+
+    .bar-fill,
+    .bar-lag {
+      position: absolute;
+      inset: 0 auto 0 0;
+      height: 100%;
+      width: 100%;
+      border-radius: 4px;
+    }
+
+    .bar-lag {
+      background: rgba(255, 255, 255, 0.55);
+      transition: width 0.06s linear;
+    }
+
+    .bar-fill.enemy-hp {
+      background: linear-gradient(90deg, #c92a3d, var(--hp-enemy));
+      box-shadow: 0 0 10px rgba(255, 71, 87, 0.55);
+    }
+
+    .bar-fill.enemy-posture {
+      background: linear-gradient(90deg, #d97706, #fbbf24);
+      box-shadow: 0 0 10px rgba(251, 191, 36, 0.45);
+    }
+
+    .bar-row.is-broken .bar-track {
+      border-color: var(--posture-break);
+      box-shadow: 0 0 14px rgba(255, 224, 102, 0.55);
+    }
+
+    .bar-row.is-broken .bar-fill.enemy-posture {
+      background: linear-gradient(90deg, #ffe066, #ffffff, #ffe066);
+      animation: breakPulse 0.28s infinite alternate;
+    }
+
+    .bar-row.is-broken .bar-label {
+      color: var(--posture-break);
+    }
+
+    .break-badge {
+      padding: 2px 8px;
+      border-radius: 4px;
+      background: var(--posture-break);
+      color: #1c1300;
+      font-size: 11px;
+      font-weight: 900;
+      letter-spacing: 0.08em;
+      animation: breakPulse 0.3s infinite alternate;
+    }
+
+    .bar-fill.player-hp {
+      background: linear-gradient(90deg, #1b9c56, var(--hp-player));
+      box-shadow: 0 0 10px rgba(46, 213, 115, 0.45);
+    }
+
+    .bar-fill.player-energy {
+      background: linear-gradient(90deg, #1294d6, var(--energy));
+      box-shadow: 0 0 10px rgba(56, 217, 255, 0.45);
+    }
+
+    .bar-track.low-flash {
+      border-color: #ff6b4a;
+      box-shadow: 0 0 12px rgba(255, 107, 74, 0.7);
+    }
+
+    .bar-track.guard-broken {
+      border-color: #ff4757;
+      background: rgba(255, 71, 87, 0.25);
+    }
+
+    .state-badge {
+      padding: 2px 9px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 800;
+      letter-spacing: 0.07em;
+      border: 1px solid transparent;
+    }
+
+    .state-badge.ready {
+      color: #93b4d8;
+      background: rgba(147, 180, 216, 0.1);
+      border-color: rgba(147, 180, 216, 0.25);
+    }
+
+    .state-badge.parry {
+      color: #061822;
+      background: #6ef7ff;
+      box-shadow: 0 0 12px rgba(110, 247, 255, 0.7);
+    }
+
+    .state-badge.guard {
+      color: #dbeafe;
+      background: rgba(59, 130, 246, 0.4);
+      border-color: #60a5fa;
+    }
+
+    .state-badge.danger {
+      color: #fff;
+      background: #e11d48;
+      box-shadow: 0 0 12px rgba(225, 29, 72, 0.65);
+    }
+
+    .controls-hint {
+      margin-top: 6px;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      justify-content: center;
+      font-size: 11px;
+      color: var(--text-dim);
+    }
+
+    .controls-hint span strong {
+      color: #cfe6ff;
+      font-weight: 700;
+    }
+
+    /* ---- 中央アリーナCanvas ---- */
+    #arena-wrap {
+      position: relative;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 0;
+      width: 100%;
+    }
+
+    #gameCanvas {
+      max-width: 100%;
+      max-height: 100%;
+      aspect-ratio: 1100 / 680;
+      width: auto;
+      height: 100%;
+      border-radius: 10px;
+      border: 1px solid #243652;
+      box-shadow: 0 14px 40px rgba(0, 0, 0, 0.65);
+      background: #0b0f18;
+      display: block;
+    }
+
+    #gameCanvas.hide-cursor {
+      cursor: none;
+    }
+
+    /* ---- 勝敗オーバーレイ ---- */
+    .overlay {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      background: rgba(5, 9, 16, 0.72);
+      backdrop-filter: blur(4px);
+      border-radius: 10px;
+      gap: 12px;
+      text-align: center;
+      cursor: pointer;
+    }
+
+    .overlay h1 {
+      font-size: clamp(40px, 6vw, 68px);
+      font-weight: 900;
+      letter-spacing: 0.16em;
+    }
+
+    .overlay.victory h1 {
+      color: #6ef7ff;
+      text-shadow: 0 0 28px rgba(110, 247, 255, 0.75);
+    }
+
+    .overlay.defeat h1 {
+      color: #ff4757;
+      text-shadow: 0 0 28px rgba(255, 71, 87, 0.75);
+    }
+
+    .overlay .stats {
+      font-size: 14px;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      color: #cbd5e1;
+    }
+
+    .overlay .hint {
+      margin-top: 8px;
+      padding: 8px 18px;
+      border-radius: 999px;
+      border: 1px solid rgba(255, 255, 255, 0.25);
+      background: rgba(255, 255, 255, 0.08);
+      font-size: 14px;
+      font-weight: 700;
+      color: #ffffff;
+      animation: hintBlink 1.1s infinite alternate;
+    }
+
+    .hidden {
+      display: none !important;
+    }
+
+    @keyframes breakPulse {
+      from { opacity: 0.75; }
+      to { opacity: 1; }
+    }
+
+    @keyframes hintBlink {
+      from { opacity: 0.55; transform: scale(0.98); }
+      to { opacity: 1; transform: scale(1.02); }
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <!-- 画面上部：敵ライフ＆体幹ゲージ -->
+    <header class="hud" id="hud-top">
+      <div class="hud-header">
+        <span class="hud-title">BOSS // TEST SENTINEL</span>
+        <span id="enemy-break-badge" class="break-badge hidden">POSTURE BREAK!!</span>
+      </div>
+      <div class="hud-stack">
+        <div class="bar-row">
+          <div class="bar-label">
+            <span>ENEMY LIFE</span>
+            <span id="enemy-hp-text">320 / 320</span>
+          </div>
+          <div class="bar-track">
+            <div class="bar-lag" id="enemy-hp-lag"></div>
+            <div class="bar-fill enemy-hp" id="enemy-hp-fill"></div>
+          </div>
+        </div>
+        <div class="bar-row" id="enemy-posture-row">
+          <div class="bar-label">
+            <span>POSTURE (体幹ゲージ)</span>
+            <span id="enemy-posture-text">100 / 100</span>
+          </div>
+          <div class="bar-track thin">
+            <div class="bar-fill enemy-posture" id="enemy-posture-fill"></div>
+          </div>
+        </div>
+      </div>
+    </header>
+
+    <!-- 中央：ゲームCanvas -->
+    <main id="arena-wrap">
+      <canvas id="gameCanvas" class="hide-cursor"></canvas>
+      <div id="result-overlay" class="overlay hidden">
+        <h1 id="result-title">VICTORY</h1>
+        <p id="result-stats" class="stats"></p>
+        <p id="result-hint" class="hint">クリック または Enterキー でリスタート</p>
+      </div>
+    </main>
+
+    <!-- 画面下部：プレイヤーライフ＆エネルギー -->
+    <footer class="hud" id="hud-bottom">
+      <div class="hud-header">
+        <span class="hud-title">PLAYER</span>
+        <span id="player-state-badge" class="state-badge ready">READY</span>
+      </div>
+      <div class="hud-grid">
+        <div class="bar-row">
+          <div class="bar-label">
+            <span>LIFE</span>
+            <span id="player-hp-text">100 / 100</span>
+          </div>
+          <div class="bar-track">
+            <div class="bar-lag" id="player-hp-lag"></div>
+            <div class="bar-fill player-hp" id="player-hp-fill"></div>
+          </div>
+        </div>
+        <div class="bar-row">
+          <div class="bar-label">
+            <span>ENERGY</span>
+            <span id="player-energy-text">100 / 100</span>
+          </div>
+          <div class="bar-track" id="player-energy-bar">
+            <div class="bar-fill player-energy" id="player-energy-fill"></div>
+          </div>
+        </div>
+      </div>
+      <div class="controls-hint">
+        <span><strong>WASD</strong> 移動</span>
+        <span><strong>マウス</strong> 向き</span>
+        <span><strong>Space</strong> 回避</span>
+        <span><strong>左クリック</strong> セイバー</span>
+        <span><strong>右クリック</strong> 押し始め:弾き(0.22s) / 押し続け:通常防御</span>
+      </div>
+    </footer>
+  </div>
+
+  <script type="module" src="./src/main.js"></script>
+</body>
+</html>
