@@ -13,7 +13,7 @@ const {
 } = NS;
 
 // ============================================================
-// ゲーム全体・ステージ進行・ヒットストップ設定定数（調整用パラメータ）
+// ゲーム全体・ステージ進行・ゲームパッド・ヒットストップ設定定数
 // ============================================================
 const GAME_CONFIG = {
   arenaWidth: 1100,
@@ -26,12 +26,16 @@ const GAME_CONFIG = {
   enemyStartX: 800,
   enemyStartY: 340,
 
-  // 雑魚敵ウェーブ・進行ゲージ設定
-  maxConcurrentMobs: 4,
-  initialMobCount: 2,
-  mobSpawnIntervalMin: 1.45,
-  mobSpawnIntervalMax: 2.25,
+  // 雑魚敵ウェーブ・進行ゲージ設定（同時出現上限：2体）
+  maxConcurrentMobs: 2,
+  mobSpawnIntervalMin: 1.4,
+  mobSpawnIntervalMax: 2.1,
   bossWarningDuration: 0.85,
+
+  // ゲームパッド設定
+  gamepadMoveDeadzone: 0.18,
+  gamepadAimDeadzone: 0.26,
+  gamepadTriggerThreshold: 0.35,
 
   // ヒットストップ時間（秒）
   hitstopParryMelee: 0.115,
@@ -42,7 +46,7 @@ const GAME_CONFIG = {
   hitstopPlayerHit: 0.065,
   hitstopGuardBreak: 0.075,
 
-  // 勝敗決定後、誤クリックによる即リスタートを防ぐ待機時間（秒）
+  // 勝敗決定後、誤入力による即選択を防ぐ待機時間（秒）
   endScreenLockDuration: 0.4,
 };
 
@@ -70,6 +74,10 @@ const ctx = canvas.getContext('2d');
 const arenaWrap = document.getElementById('arena-wrap');
 
 const ui = {
+  baseScreen: document.getElementById('base-screen'),
+  basePadStatus: document.getElementById('base-pad-status'),
+  btnMission1: document.getElementById('btn-mission-1'),
+
   progressHud: document.getElementById('progress-hud'),
   bossHud: document.getElementById('boss-hud'),
   stageProgressFill: document.getElementById('stage-progress-fill'),
@@ -92,6 +100,7 @@ const ui = {
   playerEnergyBar: document.getElementById('player-energy-bar'),
   playerStateBadge: document.getElementById('player-state-badge'),
   focusBadge: document.getElementById('focus-badge'),
+  hudPadBadge: document.getElementById('hud-pad-badge'),
   healSlots: document.getElementById('heal-slots'),
   healCountText: document.getElementById('heal-count-text'),
 
@@ -99,6 +108,8 @@ const ui = {
   resultTitle: document.getElementById('result-title'),
   resultStats: document.getElementById('result-stats'),
   resultHint: document.getElementById('result-hint'),
+  btnRetry: document.getElementById('btn-retry'),
+  btnReturnBase: document.getElementById('btn-return-base'),
 };
 
 // ============================================================
@@ -110,15 +121,19 @@ const boss = new Enemy(GAME_CONFIG.enemyStartX, GAME_CONFIG.enemyStartY);
 let mobs = [];
 let bullets = [];
 
-let gameState = 'playing'; // 'playing' | 'victory' | 'defeat'
+let gameState = 'base'; // 'base' | 'playing' | 'victory' | 'defeat'
 let stagePhase = 'mobs'; // 'mobs' | 'boss_warning' | 'boss_entering' | 'boss_fight'
 let stageProgress = 0; // 0 ~ 100
 let mobSpawnTimer = 0;
 let bossWarningTimer = 0;
 
+// フォーカスモード（ターゲット固定ロックオン）
 let focusMode = false;
 let lockedTarget = null;
 let focusPulseTime = 0;
+
+// リザルト選択（0: リトライ / 1: 基地に帰還）
+let resultSelection = 0;
 
 let hitstopTimer = 0;
 let endScreenTimer = 0;
@@ -133,16 +148,30 @@ const stats = {
   breaks: 0,
 };
 
-// 入力状態
+// キーボード＆マウス入力状態
 const keys = new Set();
 const inputState = {
   mouseX: GAME_CONFIG.enemyStartX,
   mouseY: GAME_CONFIG.enemyStartY,
+  useStickAim: false,
+  stickAimAngle: 0,
   shieldHeld: false,
   shieldPressed: false,
   saberPressed: false,
   dodgePressed: false,
   healPressed: false,
+};
+
+// ゲームパッド入力状態（エッジ検出用）
+const padState = {
+  connected: false,
+  prevDodge: false,
+  prevSaber: false,
+  prevShield: false,
+  prevHeal: false,
+  prevFocus: false,
+  prevConfirm: false,
+  prevNavX: 0,
 };
 
 // ============================================================
@@ -177,40 +206,14 @@ function clientToArena(clientX, clientY) {
 }
 
 // ============================================================
-// 雑魚敵スポーン（画面外から飛来／侵入）
+// 敵管理・固定ロックオン判定
 // ============================================================
-function randomOffscreenPoint() {
-  const w = GAME_CONFIG.arenaWidth;
-  const h = GAME_CONFIG.arenaHeight;
-  const margin = 48;
-  const edge = Math.floor(Math.random() * 4);
-  if (edge === 0) return { x: w + margin, y: 80 + Math.random() * (h - 160) }; // 右
-  if (edge === 1) return { x: -margin, y: 80 + Math.random() * (h - 160) }; // 左
-  if (edge === 2) return { x: 120 + Math.random() * (w - 240), y: -margin }; // 上
-  return { x: 120 + Math.random() * (w - 240), y: h + margin }; // 下
-}
-
-function spawnMob(forceKind = null) {
-  const w = GAME_CONFIG.arenaWidth;
-  const h = GAME_CONFIG.arenaHeight;
-  const start = randomOffscreenPoint();
-  const kind = forceKind || (Math.random() < 0.52 ? 'shooter' : 'saber');
-
-  if (kind === 'shooter') {
-    // 敵A：画面内側の見通しのよい静止ポイントへ飛来
-    let tx = 140 + Math.random() * (w - 280);
-    let ty = 100 + Math.random() * (h - 200);
-    // プレイヤーに近すぎる静止点は避ける
-    for (let tries = 0; tries < 6; tries++) {
-      if (Math.hypot(tx - player.x, ty - player.y) > 210) break;
-      tx = 140 + Math.random() * (w - 280);
-      ty = 100 + Math.random() * (h - 200);
-    }
-    mobs.push(new MobShooter(start.x, start.y, tx, ty));
-  } else {
-    // 敵B：画面外から漂うように接近
-    mobs.push(new MobSaber(start.x, start.y));
+function isTargetAlive(target) {
+  if (!target) return false;
+  if (target === boss) {
+    return (stagePhase === 'boss_entering' || stagePhase === 'boss_fight') && boss.hp > 0;
   }
+  return stagePhase === 'mobs' && target.alive === true;
 }
 
 function getTargetableEnemies() {
@@ -239,10 +242,82 @@ function findNearestEnemy() {
   return best;
 }
 
+function toggleFocusMode() {
+  focusMode = !focusMode;
+  if (focusMode) {
+    // ONにした瞬間に一番近い敵へ固定ロックオン
+    lockedTarget = findNearestEnemy();
+  } else {
+    lockedTarget = null;
+  }
+  effects.playFocusToggle(focusMode);
+}
+
 // ============================================================
-// リスタート＆ステージ終了処理
+// 雑魚敵スポーン（画面外から飛来／侵入・同時最大2体）
 // ============================================================
-function restartGame() {
+function randomOffscreenPoint() {
+  const w = GAME_CONFIG.arenaWidth;
+  const h = GAME_CONFIG.arenaHeight;
+  const margin = 48;
+  const edge = Math.floor(Math.random() * 4);
+  if (edge === 0) return { x: w + margin, y: 80 + Math.random() * (h - 160) };
+  if (edge === 1) return { x: -margin, y: 80 + Math.random() * (h - 160) };
+  if (edge === 2) return { x: 120 + Math.random() * (w - 240), y: -margin };
+  return { x: 120 + Math.random() * (w - 240), y: h + margin };
+}
+
+function spawnMob(forceKind = null) {
+  if (mobs.filter((m) => m.alive).length >= GAME_CONFIG.maxConcurrentMobs) return;
+  const w = GAME_CONFIG.arenaWidth;
+  const h = GAME_CONFIG.arenaHeight;
+  const start = randomOffscreenPoint();
+  const kind = forceKind || (Math.random() < 0.52 ? 'shooter' : 'saber');
+
+  if (kind === 'shooter') {
+    let tx = 140 + Math.random() * (w - 280);
+    let ty = 100 + Math.random() * (h - 200);
+    for (let tries = 0; tries < 6; tries++) {
+      if (Math.hypot(tx - player.x, ty - player.y) > 210) break;
+      tx = 140 + Math.random() * (w - 280);
+      ty = 100 + Math.random() * (h - 200);
+    }
+    mobs.push(new MobShooter(start.x, start.y, tx, ty));
+  } else {
+    mobs.push(new MobSaber(start.x, start.y));
+  }
+}
+
+// ============================================================
+// 基地画面 ⇔ ミッション1 画面遷移
+// ============================================================
+function updateResultButtonHighlight() {
+  ui.btnRetry.classList.toggle('selected', resultSelection === 0);
+  ui.btnReturnBase.classList.toggle('selected', resultSelection === 1);
+}
+
+function goToBase() {
+  gameState = 'base';
+  stagePhase = 'mobs';
+  focusMode = false;
+  lockedTarget = null;
+  mobs = [];
+  bullets = [];
+  effects.reset();
+  keys.clear();
+  inputState.shieldHeld = false;
+  inputState.shieldPressed = false;
+  inputState.saberPressed = false;
+  inputState.dodgePressed = false;
+  inputState.healPressed = false;
+
+  ui.overlay.classList.add('hidden');
+  ui.baseScreen.classList.remove('hidden');
+  canvas.classList.remove('hide-cursor', 'focus-active');
+}
+
+function startMission1() {
+  effects.unlockAudio();
   player.reset(GAME_CONFIG.playerStartX, GAME_CONFIG.playerStartY);
   boss.reset(GAME_CONFIG.enemyStartX, GAME_CONFIG.enemyStartY);
   mobs = [];
@@ -252,8 +327,11 @@ function restartGame() {
   gameState = 'playing';
   stagePhase = 'mobs';
   stageProgress = 0;
-  mobSpawnTimer = 1.2;
+  mobSpawnTimer = 1.4;
   bossWarningTimer = 0;
+
+  // ミッション開始時はフォーカスOFF
+  focusMode = false;
   lockedTarget = null;
 
   hitstopTimer = 0;
@@ -266,25 +344,28 @@ function restartGame() {
   stats.bulletDeflects = 0;
   stats.breaks = 0;
 
+  inputState.shieldHeld = false;
   inputState.shieldPressed = false;
   inputState.saberPressed = false;
   inputState.dodgePressed = false;
   inputState.healPressed = false;
 
-  // 初期雑魚敵（敵A・敵Bを1体ずつ投入してすぐ遊び始められるように）
+  // 初期雑魚敵（同時上限2体：敵A・敵Bを1体ずつ投入）
   spawnMob('shooter');
   spawnMob('saber');
 
+  ui.baseScreen.classList.add('hidden');
   ui.overlay.classList.add('hidden');
   canvas.classList.add('hide-cursor');
+  resizeCanvas();
 }
 
 function triggerBossSequence() {
   stagePhase = 'boss_warning';
   stageProgress = 100;
   bossWarningTimer = GAME_CONFIG.bossWarningDuration;
+  lockedTarget = null;
 
-  // 残存雑魚・敵弾を衝撃波で一掃してボス戦へクリーンに移行
   for (const m of mobs) {
     if (m.alive) {
       effects.playMobDefeat(m.x, m.y, '#ff9f43');
@@ -299,14 +380,21 @@ function finishGame(result) {
   gameState = result;
   endScreenTimer = 0;
   inputState.shieldHeld = false;
-  canvas.classList.remove('hide-cursor');
 
+  // ゲームオーバー時・ステージクリア時はフォーカスモードを自動でOFFに戻す
+  focusMode = false;
+  lockedTarget = null;
+
+  // 死亡時は「リトライ」を初期選択、ステージクリア時は「基地に帰還」を初期選択
+  resultSelection = result === 'defeat' ? 0 : 1;
+  updateResultButtonHighlight();
+
+  canvas.classList.remove('hide-cursor', 'focus-active');
   ui.overlay.classList.remove('hidden', 'victory', 'defeat');
   ui.overlay.classList.add(result);
   ui.resultTitle.textContent = result === 'victory' ? 'STAGE CLEAR' : 'DEFEAT';
   ui.resultStats.textContent =
     `TIME ${elapsedTime.toFixed(1)}s  |  MOBS ${stats.mobsDefeated}  |  PARRY ${stats.meleeParries}  |  DEFLECT ${stats.bulletDeflects}  |  BREAK ${stats.breaks}`;
-  ui.resultHint.textContent = 'クリック または Enterキー でリスタート';
 
   if (result === 'victory') {
     effects.playEnemyBreak(boss.x, boss.y);
@@ -315,9 +403,195 @@ function finishGame(result) {
   }
 }
 
+function confirmResultSelection() {
+  if (endScreenTimer < GAME_CONFIG.endScreenLockDuration) return;
+  if (resultSelection === 0) {
+    startMission1();
+  } else {
+    goToBase();
+  }
+}
+
 // ============================================================
-// 入力イベント登録（Canvas上の右クリックメニュー完全無効化）
+// ゲームパッド読み取り（標準マッピング：Xbox / DualSense 等）
 // ============================================================
+function readButton(gp, index) {
+  const b = gp.buttons && gp.buttons[index];
+  if (!b) return false;
+  return Boolean(b.pressed || b.value >= GAME_CONFIG.gamepadTriggerThreshold);
+}
+
+function getActiveGamepad() {
+  if (typeof navigator === 'undefined' || typeof navigator.getGamepads !== 'function') {
+    return null;
+  }
+  const pads = navigator.getGamepads();
+  if (!pads) return null;
+  for (let i = 0; i < pads.length; i++) {
+    if (pads[i] && pads[i].connected) return pads[i];
+  }
+  return null;
+}
+
+function pollGamepad() {
+  const gp = getActiveGamepad();
+  padState.connected = Boolean(gp);
+
+  if (!gp) {
+    padState.prevDodge = false;
+    padState.prevSaber = false;
+    padState.prevShield = false;
+    padState.prevHeal = false;
+    padState.prevFocus = false;
+    padState.prevConfirm = false;
+    padState.prevNavX = 0;
+    return {
+      moveX: 0,
+      moveY: 0,
+      dodgePressed: false,
+      saberPressed: false,
+      shieldPressed: false,
+      shieldHeld: false,
+      healPressed: false,
+    };
+  }
+
+  // 左スティック＋十字キー移動
+  let lx = gp.axes[0] || 0;
+  let ly = gp.axes[1] || 0;
+  if (Math.hypot(lx, ly) < GAME_CONFIG.gamepadMoveDeadzone) {
+    lx = 0;
+    ly = 0;
+  }
+  const dpadX = (readButton(gp, 15) ? 1 : 0) - (readButton(gp, 14) ? 1 : 0);
+  const dpadY = (readButton(gp, 13) ? 1 : 0) - (readButton(gp, 12) ? 1 : 0);
+  const moveX = dpadX !== 0 ? dpadX : lx;
+  const moveY = dpadY !== 0 ? dpadY : ly;
+
+  // 右スティック照準
+  const rx = gp.axes[2] || 0;
+  const ry = gp.axes[3] || 0;
+  if (Math.hypot(rx, ry) >= GAME_CONFIG.gamepadAimDeadzone) {
+    inputState.useStickAim = true;
+    inputState.stickAimAngle = Math.atan2(ry, rx);
+  }
+
+  // ボタン読み取り
+  const btnA = readButton(gp, 0); // 回避 / メニュー決定
+  const btnX = readButton(gp, 2); // セイバー
+  const btnY = readButton(gp, 3); // 回復
+  const btnLB = readButton(gp, 4); // シールド（弾き・防御）
+  const btnRB = readButton(gp, 5); // セイバー
+  const btnLT = readButton(gp, 6); // シールド（弾き・防御）
+  const btnStart = readButton(gp, 9); // メニュー決定
+  const btnR3 = readButton(gp, 11); // ロックオン切替
+
+  const saberNow = btnX || btnRB;
+  const shieldNow = btnLB || btnLT;
+  const confirmNow = btnA || btnStart;
+
+  const dodgePressed = btnA && !padState.prevDodge;
+  const saberPressed = saberNow && !padState.prevSaber;
+  const shieldPressed = shieldNow && !padState.prevShield;
+  const healPressed = btnY && !padState.prevHeal;
+  const focusPressed = btnR3 && !padState.prevFocus;
+  const confirmPressed = confirmNow && !padState.prevConfirm;
+
+  const navX = moveX > 0.5 ? 1 : moveX < -0.5 ? -1 : 0;
+  const navChanged = navX !== 0 && navX !== padState.prevNavX;
+
+  padState.prevDodge = btnA;
+  padState.prevSaber = saberNow;
+  padState.prevShield = shieldNow;
+  padState.prevHeal = btnY;
+  padState.prevFocus = btnR3;
+  padState.prevConfirm = confirmNow;
+  padState.prevNavX = navX;
+
+  if (dodgePressed || saberPressed || shieldPressed || healPressed || focusPressed || confirmPressed) {
+    effects.unlockAudio();
+  }
+
+  // 基地画面・リザルト画面でのパッド操作（メニュー入力が戦闘初フレームへ漏れないよう早期return）
+  if (gameState === 'base') {
+    if (confirmPressed) {
+      startMission1();
+    }
+    return {
+      moveX: 0,
+      moveY: 0,
+      dodgePressed: false,
+      saberPressed: false,
+      shieldPressed: false,
+      shieldHeld: false,
+      healPressed: false,
+    };
+  }
+  if (gameState === 'victory' || gameState === 'defeat') {
+    if (navChanged) {
+      resultSelection = resultSelection === 0 ? 1 : 0;
+      updateResultButtonHighlight();
+    }
+    if (confirmPressed) {
+      confirmResultSelection();
+    }
+    return {
+      moveX: 0,
+      moveY: 0,
+      dodgePressed: false,
+      saberPressed: false,
+      shieldPressed: false,
+      shieldHeld: false,
+      healPressed: false,
+    };
+  }
+  if (gameState === 'playing' && focusPressed) {
+    toggleFocusMode();
+  }
+
+  return {
+    moveX,
+    moveY,
+    dodgePressed,
+    saberPressed,
+    shieldPressed,
+    shieldHeld: shieldNow,
+    healPressed,
+  };
+}
+
+// ============================================================
+// UIボタン＆入力イベント登録
+// ============================================================
+ui.btnMission1.addEventListener('click', () => {
+  if (gameState === 'base') {
+    startMission1();
+  }
+});
+
+ui.btnRetry.addEventListener('mouseenter', () => {
+  resultSelection = 0;
+  updateResultButtonHighlight();
+});
+ui.btnReturnBase.addEventListener('mouseenter', () => {
+  resultSelection = 1;
+  updateResultButtonHighlight();
+});
+
+ui.btnRetry.addEventListener('click', () => {
+  if (gameState === 'victory' || gameState === 'defeat') {
+    resultSelection = 0;
+    confirmResultSelection();
+  }
+});
+
+ui.btnReturnBase.addEventListener('click', () => {
+  if (gameState === 'victory' || gameState === 'defeat') {
+    resultSelection = 1;
+    confirmResultSelection();
+  }
+});
+
 canvas.addEventListener('contextmenu', (e) => e.preventDefault());
 if (arenaWrap) {
   arenaWrap.addEventListener('contextmenu', (e) => e.preventDefault());
@@ -325,29 +599,25 @@ if (arenaWrap) {
 
 window.addEventListener('mousemove', (e) => {
   const pos = clientToArena(e.clientX, e.clientY);
+  if (Math.hypot(pos.x - inputState.mouseX, pos.y - inputState.mouseY) > 2) {
+    inputState.useStickAim = false;
+  }
   inputState.mouseX = pos.x;
   inputState.mouseY = pos.y;
 });
 
 window.addEventListener('mousedown', (e) => {
   effects.unlockAudio();
-
-  if (gameState !== 'playing') {
-    if (endScreenTimer >= GAME_CONFIG.endScreenLockDuration) {
-      restartGame();
-    }
-    return;
-  }
+  if (gameState !== 'playing') return;
 
   const pos = clientToArena(e.clientX, e.clientY);
+  inputState.useStickAim = false;
   inputState.mouseX = pos.x;
   inputState.mouseY = pos.y;
 
   if (e.button === 0) {
-    // 左クリック：セイバー近接攻撃
     inputState.saberPressed = true;
   } else if (e.button === 2) {
-    // 右クリック：押し始め＝弾き、押し続け＝通常防御
     if (!inputState.shieldHeld) {
       inputState.shieldPressed = true;
     }
@@ -364,28 +634,49 @@ window.addEventListener('mouseup', (e) => {
 window.addEventListener('keydown', (e) => {
   effects.unlockAudio();
 
+  if (gameState === 'base') {
+    if (e.code === 'Enter' || e.code === 'Space') {
+      e.preventDefault();
+      startMission1();
+    }
+    return;
+  }
+
+  if (gameState === 'victory' || gameState === 'defeat') {
+    if (
+      e.code === 'ArrowLeft' ||
+      e.code === 'ArrowRight' ||
+      e.code === 'KeyA' ||
+      e.code === 'KeyD' ||
+      e.code === 'Tab'
+    ) {
+      e.preventDefault();
+      resultSelection = resultSelection === 0 ? 1 : 0;
+      updateResultButtonHighlight();
+    } else if (e.code === 'Enter' || e.code === 'Space') {
+      e.preventDefault();
+      confirmResultSelection();
+    } else if (e.code === 'Escape') {
+      e.preventDefault();
+      resultSelection = 1;
+      confirmResultSelection();
+    }
+    return;
+  }
+
   if (e.code === 'Space') {
     e.preventDefault();
-    if (!e.repeat && gameState === 'playing') {
+    if (!e.repeat) {
       inputState.dodgePressed = true;
     }
   }
 
-  if (e.code === 'KeyT' && !e.repeat && gameState === 'playing') {
-    focusMode = !focusMode;
-    effects.playFocusToggle(focusMode);
+  if (e.code === 'KeyT' && !e.repeat) {
+    toggleFocusMode();
   }
 
-  if (e.code === 'KeyR' && !e.repeat && gameState === 'playing') {
+  if (e.code === 'KeyR' && !e.repeat) {
     inputState.healPressed = true;
-  }
-
-  if (e.code === 'Enter' && gameState !== 'playing') {
-    e.preventDefault();
-    if (endScreenTimer >= GAME_CONFIG.endScreenLockDuration) {
-      restartGame();
-    }
-    return;
   }
 
   keys.add(e.code);
@@ -483,28 +774,47 @@ function onMobDefeated(mob) {
   }
 }
 
-function updateCombat(dt) {
+function updateCombat(dt, padInput) {
   elapsedTime += dt;
   focusPulseTime += dt;
 
-  // 1. フォーカスモードのターゲット決定（一番近い敵を自動ロックオン）
-  lockedTarget = focusMode ? findNearestEnemy() : null;
+  // 1. フォーカスモード：一度ロックしたターゲットは生存中は絶対に切り替えない
+  if (focusMode) {
+    if (!isTargetAlive(lockedTarget)) {
+      lockedTarget = findNearestEnemy();
+    }
+  } else {
+    lockedTarget = null;
+  }
 
-  // 2. 入力集約
-  const moveX = (keys.has('KeyD') ? 1 : 0) - (keys.has('KeyA') ? 1 : 0);
-  const moveY = (keys.has('KeyS') ? 1 : 0) - (keys.has('KeyW') ? 1 : 0);
+  // 2. キーボード・マウス ＋ ゲームパッド入力の統合
+  const keyMoveX = (keys.has('KeyD') ? 1 : 0) - (keys.has('KeyA') ? 1 : 0);
+  const keyMoveY = (keys.has('KeyS') ? 1 : 0) - (keys.has('KeyW') ? 1 : 0);
+  const moveX = Math.abs(padInput.moveX) > 0.01 ? padInput.moveX : keyMoveX;
+  const moveY = Math.abs(padInput.moveY) > 0.01 ? padInput.moveY : keyMoveY;
+
+  let aimX = inputState.mouseX;
+  let aimY = inputState.mouseY;
+  if (lockedTarget) {
+    aimX = lockedTarget.x;
+    aimY = lockedTarget.y;
+  } else if (inputState.useStickAim) {
+    aimX = player.x + Math.cos(inputState.stickAimAngle) * 180;
+    aimY = player.y + Math.sin(inputState.stickAimAngle) * 180;
+  }
+
   const frameInput = {
     moveX,
     moveY,
     mouseX: inputState.mouseX,
     mouseY: inputState.mouseY,
-    aimX: lockedTarget ? lockedTarget.x : inputState.mouseX,
-    aimY: lockedTarget ? lockedTarget.y : inputState.mouseY,
-    dodgePressed: inputState.dodgePressed,
-    saberPressed: inputState.saberPressed,
-    shieldPressed: inputState.shieldPressed,
-    shieldHeld: inputState.shieldHeld,
-    healPressed: inputState.healPressed,
+    aimX,
+    aimY,
+    dodgePressed: inputState.dodgePressed || padInput.dodgePressed,
+    saberPressed: inputState.saberPressed || padInput.saberPressed,
+    shieldPressed: inputState.shieldPressed || padInput.shieldPressed,
+    shieldHeld: inputState.shieldHeld || padInput.shieldHeld,
+    healPressed: inputState.healPressed || padInput.healPressed,
   };
   inputState.dodgePressed = false;
   inputState.saberPressed = false;
@@ -516,7 +826,6 @@ function updateCombat(dt) {
 
   // 4. ステージフェーズごとの敵更新
   if (stagePhase === 'mobs') {
-    // 雑魚敵スポーン管理
     mobSpawnTimer -= dt;
     const aliveCount = mobs.filter((m) => m.alive).length;
     if (
@@ -651,9 +960,8 @@ function updateCombat(dt) {
       if (hitShieldZone || hitBodyZone) {
         const res = player.resolveIncomingAttack(b.x, b.y, b.damage, 'bullet', effects);
         if (res.outcome === 'parry') {
-          // 反射先：フォーカス対象 ＞ 発射元の敵（生存時） ＞ 一番近い敵 ＞ 進行逆方向
-          let reflectTarget = lockedTarget;
-          if (!reflectTarget && b.sourceEnemy && (b.sourceEnemy === boss ? boss.hp > 0 : b.sourceEnemy.alive)) {
+          let reflectTarget = isTargetAlive(lockedTarget) ? lockedTarget : null;
+          if (!reflectTarget && isTargetAlive(b.sourceEnemy)) {
             reflectTarget = b.sourceEnemy;
           }
           if (!reflectTarget) {
@@ -686,7 +994,6 @@ function updateCombat(dt) {
         }
       }
     } else if (b.owner === 'player') {
-      // 反射弾 vs 雑魚敵 または ボス
       if (stagePhase === 'mobs') {
         for (let j = mobs.length - 1; j >= 0; j--) {
           const m = mobs[j];
@@ -727,6 +1034,18 @@ function updateCombat(dt) {
 // HUD更新
 // ============================================================
 function updateHUD(dt) {
+  // パッド接続状態表示（基地＆戦闘HUD）
+  if (ui.basePadStatus) {
+    ui.basePadStatus.textContent = padState.connected ? 'GAMEPAD: CONNECTED' : 'GAMEPAD: OFF';
+    ui.basePadStatus.classList.toggle('connected', padState.connected);
+  }
+  if (ui.hudPadBadge) {
+    ui.hudPadBadge.classList.toggle('hidden', !padState.connected);
+    ui.hudPadBadge.classList.toggle('active', padState.connected);
+  }
+
+  if (gameState === 'base') return;
+
   // 上部HUD：雑魚進行ゲージ vs ボスHUD
   const showBossHud = stagePhase === 'boss_entering' || stagePhase === 'boss_fight';
   ui.progressHud.classList.toggle('hidden', showBossHud);
@@ -776,7 +1095,7 @@ function updateHUD(dt) {
 
   // フォーカス表示
   ui.focusBadge.classList.toggle('active', focusMode);
-  ui.focusBadge.textContent = focusMode ? 'FOCUS ON [T]' : 'FOCUS [T]';
+  ui.focusBadge.textContent = focusMode ? 'FOCUS LOCK [T / R3]' : 'FOCUS [T / R3]';
   canvas.classList.toggle('focus-active', focusMode && gameState === 'playing');
 
   // 回復アイテム残数表示
@@ -843,29 +1162,27 @@ function drawArenaBackground() {
 }
 
 function drawFocusLockOn(target) {
-  if (!focusMode || !target || gameState !== 'playing') return;
+  if (!focusMode || !isTargetAlive(target) || gameState !== 'playing') return;
   const r = target.radius + 16 + Math.sin(focusPulseTime * 7) * 2.5;
   const rot = focusPulseTime * 1.6;
 
   ctx.save();
   ctx.translate(target.x, target.y);
 
-  // 薄いターゲットリング
-  ctx.strokeStyle = 'rgba(110, 247, 255, 0.38)';
-  ctx.lineWidth = 1.8;
+  ctx.strokeStyle = 'rgba(110, 247, 255, 0.42)';
+  ctx.lineWidth = 2;
   ctx.beginPath();
   ctx.arc(0, 0, r, 0, Math.PI * 2);
   ctx.stroke();
 
-  // 回転する4方向のロックオンコーナー括弧
   ctx.rotate(rot);
   ctx.strokeStyle = '#6ef7ff';
-  ctx.lineWidth = 2.8;
+  ctx.lineWidth = 3;
   ctx.lineCap = 'round';
   for (let i = 0; i < 4; i++) {
     ctx.rotate(Math.PI / 2);
     ctx.beginPath();
-    ctx.moveTo(r + 7, 0);
+    ctx.moveTo(r + 8, 0);
     ctx.lineTo(r - 4, 0);
     ctx.stroke();
   }
@@ -883,35 +1200,30 @@ function drawFocusEdgeLightUp() {
   ctx.save();
   ctx.globalCompositeOperation = 'lighter';
 
-  // 上辺
   let g = ctx.createLinearGradient(0, 0, 0, edgeSize);
   g.addColorStop(0, `rgba(92, 242, 255, ${alpha})`);
   g.addColorStop(1, 'rgba(92, 242, 255, 0)');
   ctx.fillStyle = g;
   ctx.fillRect(0, 0, w, edgeSize);
 
-  // 下辺
   g = ctx.createLinearGradient(0, h, 0, h - edgeSize);
   g.addColorStop(0, `rgba(92, 242, 255, ${alpha})`);
   g.addColorStop(1, 'rgba(92, 242, 255, 0)');
   ctx.fillStyle = g;
   ctx.fillRect(0, h - edgeSize, w, edgeSize);
 
-  // 左辺
   g = ctx.createLinearGradient(0, 0, edgeSize, 0);
   g.addColorStop(0, `rgba(92, 242, 255, ${alpha})`);
   g.addColorStop(1, 'rgba(92, 242, 255, 0)');
   ctx.fillStyle = g;
   ctx.fillRect(0, 0, edgeSize, h);
 
-  // 右辺
   g = ctx.createLinearGradient(w, 0, w - edgeSize, 0);
   g.addColorStop(0, `rgba(92, 242, 255, ${alpha})`);
   g.addColorStop(1, 'rgba(92, 242, 255, 0)');
   ctx.fillStyle = g;
   ctx.fillRect(w - edgeSize, 0, edgeSize, h);
 
-  // 細い発光フレーム
   ctx.strokeStyle = `rgba(110, 247, 255, ${0.42 * pulse})`;
   ctx.lineWidth = 3;
   ctx.strokeRect(3, 3, w - 6, h - 6);
@@ -948,12 +1260,16 @@ function drawBossWarningBanner() {
 
 function drawReticle() {
   if (gameState !== 'playing') return;
-  const x = inputState.mouseX;
-  const y = inputState.mouseY;
+  let x = inputState.mouseX;
+  let y = inputState.mouseY;
+  if (inputState.useStickAim && !lockedTarget) {
+    x = player.x + Math.cos(inputState.stickAimAngle) * 115;
+    y = player.y + Math.sin(inputState.stickAimAngle) * 115;
+  }
 
   ctx.save();
   ctx.translate(x, y);
-  ctx.globalAlpha = focusMode && lockedTarget ? 0.35 : 0.9;
+  ctx.globalAlpha = focusMode && lockedTarget ? 0.3 : 0.9;
   ctx.strokeStyle = player.isParrying() ? '#ffffff' : 'rgba(110, 247, 255, 0.85)';
   ctx.lineWidth = 1.8;
 
@@ -977,6 +1293,7 @@ function drawReticle() {
 }
 
 function render() {
+  if (gameState === 'base') return;
   const w = GAME_CONFIG.arenaWidth;
   const h = GAME_CONFIG.arenaHeight;
 
@@ -986,7 +1303,6 @@ function render() {
 
   drawArenaBackground();
 
-  // エンティティ描画
   if (stagePhase === 'mobs') {
     for (const m of mobs) {
       m.draw(ctx);
@@ -996,31 +1312,19 @@ function render() {
     boss.draw(ctx);
   }
 
-  // フォーカスロックオン表示
   drawFocusLockOn(lockedTarget);
-
   player.draw(ctx);
 
-  // 弾丸描画
   for (const b of bullets) {
     b.draw(ctx);
   }
 
-  // 火花・斬撃・衝撃波・フローティングテキスト
   effects.drawWorld(ctx);
-
-  // マウス照準レティクル
   drawReticle();
-
   ctx.restore();
 
-  // フォーカス中の画面外縁ライトアップ（揺れの影響外）
   drawFocusEdgeLightUp();
-
-  // ボス接近警告バナー
   drawBossWarningBanner();
-
-  // 画面フラッシュ
   effects.drawOverlay(ctx, w, h);
 }
 
@@ -1033,15 +1337,17 @@ function loop(now) {
   const dt = Math.min(GAME_CONFIG.maxDeltaTime, Math.max(0, (now - lastTimestamp) / 1000));
   lastTimestamp = now;
 
+  const padInput = pollGamepad();
+
   if (gameState === 'playing') {
     if (hitstopTimer > 0) {
       hitstopTimer = Math.max(0, hitstopTimer - dt);
       effects.update(dt, true);
     } else {
-      updateCombat(dt);
+      updateCombat(dt, padInput);
       effects.update(dt, false);
     }
-  } else {
+  } else if (gameState === 'victory' || gameState === 'defeat') {
     endScreenTimer += dt;
     effects.update(dt, false);
   }
@@ -1051,9 +1357,24 @@ function loop(now) {
   requestAnimationFrame(loop);
 }
 
-// 初期化して開始
+// テスト・外部参照用に公開して基地画面から開始
 NS.GAME_CONFIG = GAME_CONFIG;
 NS.sectorIntersectsCircle = sectorIntersectsCircle;
-restartGame();
+NS._debug = {
+  getState: () => ({
+    gameState,
+    stagePhase,
+    focusMode,
+    lockedTarget,
+    mobs,
+    player,
+    boss,
+    resultSelection,
+  }),
+  startMission1,
+  goToBase,
+  finishGame,
+};
+goToBase();
 requestAnimationFrame(loop);
 })(window.DanmakuProto = window.DanmakuProto || {});
