@@ -1,10 +1,12 @@
-import { Bullet, BULLET_CONFIG } from './bullet.js';
-import { normalizeAngle } from './player.js';
+(function (NS) {
+'use strict';
+
+const { Bullet, BULLET_CONFIG, normalizeAngle } = NS;
 
 // ============================================================
 // 敵（テスト用ボス）設定定数（調整用パラメータ）
 // ============================================================
-export const ENEMY_CONFIG = {
+const ENEMY_CONFIG = {
   radius: 26,
   maxHp: 320,
   maxPosture: 100,
@@ -83,7 +85,7 @@ export const ENEMY_CONFIG = {
   parryGlintLeadTime: 0.15,
 };
 
-export class Enemy {
+class Enemy {
   constructor(x, y) {
     this.reset(x, y);
   }
@@ -1032,3 +1034,7 @@ export class Enemy {
     ctx.restore();
   }
 }
+
+NS.ENEMY_CONFIG = ENEMY_CONFIG;
+NS.Enemy = Enemy;
+})(window.DanmakuProto = window.DanmakuProto || {});

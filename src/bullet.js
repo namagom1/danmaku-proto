@@ -1,7 +1,10 @@
+(function (NS) {
+'use strict';
+
 // ============================================================
 // 弾丸（敵弾・反射弾）設定定数
 // ============================================================
-export const BULLET_CONFIG = {
+const BULLET_CONFIG = {
   radius: 9,
   reflectedRadius: 10,
   enemySpeed: 420,
@@ -16,7 +19,7 @@ export const BULLET_CONFIG = {
 // ============================================================
 // 当たり判定ユーティリティ
 // ============================================================
-export function circleIntersects(ax, ay, ar, bx, by, br) {
+function circleIntersects(ax, ay, ar, bx, by, br) {
   const dx = ax - bx;
   const dy = ay - by;
   const sum = ar + br;
@@ -26,7 +29,7 @@ export function circleIntersects(ax, ay, ar, bx, by, br) {
 /**
  * 線分 (x1, y1)-(x2, y2) と円 (cx, cy, r) の交差判定（高速弾のすり抜け防止）
  */
-export function segmentCircleIntersects(x1, y1, x2, y2, cx, cy, r) {
+function segmentCircleIntersects(x1, y1, x2, y2, cx, cy, r) {
   const dx = x2 - x1;
   const dy = y2 - y1;
   const lenSq = dx * dx + dy * dy;
@@ -43,7 +46,7 @@ export function segmentCircleIntersects(x1, y1, x2, y2, cx, cy, r) {
 // ============================================================
 // 弾丸クラス
 // ============================================================
-export class Bullet {
+class Bullet {
   constructor(x, y, angle, options = {}) {
     this.x = x;
     this.y = y;
@@ -193,3 +196,9 @@ export class Bullet {
     ctx.restore();
   }
 }
+
+NS.BULLET_CONFIG = BULLET_CONFIG;
+NS.circleIntersects = circleIntersects;
+NS.segmentCircleIntersects = segmentCircleIntersects;
+NS.Bullet = Bullet;
+})(window.DanmakuProto = window.DanmakuProto || {});

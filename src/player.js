@@ -1,7 +1,10 @@
+(function (NS) {
+'use strict';
+
 // ============================================================
 // プレイヤー設定定数（調整用パラメータ）
 // ============================================================
-export const PLAYER_CONFIG = {
+const PLAYER_CONFIG = {
   radius: 18,
   maxHp: 100,
   maxEnergy: 100,
@@ -48,13 +51,13 @@ export const PLAYER_CONFIG = {
   hurtInvulnDuration: 0.45,
 };
 
-export function normalizeAngle(a) {
+function normalizeAngle(a) {
   while (a > Math.PI) a -= Math.PI * 2;
   while (a < -Math.PI) a += Math.PI * 2;
   return a;
 }
 
-export class Player {
+class Player {
   constructor(x, y) {
     this.reset(x, y);
   }
@@ -625,3 +628,8 @@ export class Player {
     ctx.restore();
   }
 }
+
+NS.PLAYER_CONFIG = PLAYER_CONFIG;
+NS.normalizeAngle = normalizeAngle;
+NS.Player = Player;
+})(window.DanmakuProto = window.DanmakuProto || {});

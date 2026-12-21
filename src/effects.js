@@ -1,7 +1,10 @@
+(function (NS) {
+'use strict';
+
 // ============================================================
 // エフェクト・画面揺れ・簡易シンセSE 設定定数
 // ============================================================
-export const EFFECT_CONFIG = {
+const EFFECT_CONFIG = {
   // 画面揺れ
   shakeDecay: 28,
   shakeMaxOffset: 18,
@@ -180,7 +183,7 @@ class SynthAudio {
 // ============================================================
 // エフェクトマネージャー
 // ============================================================
-export class EffectManager {
+class EffectManager {
   constructor() {
     this.audio = new SynthAudio();
     this.reset();
@@ -768,3 +771,7 @@ export class EffectManager {
     }
   }
 }
+
+NS.EFFECT_CONFIG = EFFECT_CONFIG;
+NS.EffectManager = EffectManager;
+})(window.DanmakuProto = window.DanmakuProto || {});

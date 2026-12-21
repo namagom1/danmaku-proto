@@ -1,11 +1,12 @@
-import { Player, PLAYER_CONFIG, normalizeAngle } from './player.js';
-import { Enemy, ENEMY_CONFIG } from './enemy.js';
-import { EffectManager } from './effects.js';
+(function (NS) {
+'use strict';
+
+const { Player, PLAYER_CONFIG, normalizeAngle, Enemy, ENEMY_CONFIG, EffectManager } = NS;
 
 // ============================================================
 // ゲーム全体・ヒットストップ設定定数（調整用パラメータ）
 // ============================================================
-export const GAME_CONFIG = {
+const GAME_CONFIG = {
   arenaWidth: 1100,
   arenaHeight: 680,
   maxDeltaTime: 0.05,
@@ -32,7 +33,7 @@ export const GAME_CONFIG = {
 // ============================================================
 // 扇状 vs 円 の当たり判定
 // ============================================================
-export function sectorIntersectsCircle(sx, sy, sAngle, sArc, sRange, cx, cy, cr) {
+function sectorIntersectsCircle(sx, sy, sAngle, sArc, sRange, cx, cy, cr) {
   const dx = cx - sx;
   const dy = cy - sy;
   const dist = Math.hypot(dx, dy);
@@ -109,11 +110,21 @@ const inputState = {
 // ============================================================
 // Canvasリサイズ（アスペクト比維持 + DPR対応）
 // ============================================================
+const arenaWrap = document.getElementById('arena-wrap');
+
 function resizeCanvas() {
   const dpr = Math.min(window.devicePixelRatio || 1, 2);
   canvas.width = GAME_CONFIG.arenaWidth * dpr;
   canvas.height = GAME_CONFIG.arenaHeight * dpr;
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+  if (arenaWrap) {
+    const availW = Math.max(1, arenaWrap.clientWidth);
+    const availH = Math.max(1, arenaWrap.clientHeight);
+    const scale = Math.min(availW / GAME_CONFIG.arenaWidth, availH / GAME_CONFIG.arenaHeight);
+    canvas.style.width = `${Math.floor(GAME_CONFIG.arenaWidth * scale)}px`;
+    canvas.style.height = `${Math.floor(GAME_CONFIG.arenaHeight * scale)}px`;
+  }
 }
 resizeCanvas();
 window.addEventListener('resize', resizeCanvas);
@@ -630,5 +641,8 @@ function loop(now) {
 }
 
 // 初期化して開始
+NS.GAME_CONFIG = GAME_CONFIG;
+NS.sectorIntersectsCircle = sectorIntersectsCircle;
 restartGame();
 requestAnimationFrame(loop);
+})(window.DanmakuProto = window.DanmakuProto || {});

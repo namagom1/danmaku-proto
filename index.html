@@ -239,15 +239,14 @@
       align-items: center;
       justify-content: center;
       min-height: 0;
+      min-width: 0;
       width: 100%;
+      overflow: hidden;
     }
 
     #gameCanvas {
       max-width: 100%;
       max-height: 100%;
-      aspect-ratio: 1100 / 680;
-      width: auto;
-      height: 100%;
       border-radius: 10px;
       border: 1px solid #243652;
       box-shadow: 0 14px 40px rgba(0, 0, 0, 0.65);
@@ -358,7 +357,7 @@
 
     <!-- 中央：ゲームCanvas -->
     <main id="arena-wrap">
-      <canvas id="gameCanvas" class="hide-cursor"></canvas>
+      <canvas id="gameCanvas" width="1100" height="680" class="hide-cursor"></canvas>
       <div id="result-overlay" class="overlay hidden">
         <h1 id="result-title">VICTORY</h1>
         <p id="result-stats" class="stats"></p>
@@ -403,6 +402,10 @@
     </footer>
   </div>
 
-  <script type="module" src="./src/main.js"></script>
+  <script src="./src/effects.js"></script>
+  <script src="./src/bullet.js"></script>
+  <script src="./src/player.js"></script>
+  <script src="./src/enemy.js"></script>
+  <script src="./src/main.js"></script>
 </body>
 </html>
