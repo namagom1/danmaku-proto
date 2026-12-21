@@ -178,6 +178,38 @@ class SynthAudio {
   playLowEnergy() {
     this._tone('square', 165, 140, 0.08, 0.35);
   }
+
+  playHeal() {
+    // 澄んだ回復チャイム（上昇アルペジオ）
+    this._tone('sine', 523.25, 659.25, 0.14, 0.55, 0);
+    this._tone('sine', 659.25, 783.99, 0.16, 0.55, 0.06);
+    this._tone('triangle', 1046.5, 1318.5, 0.24, 0.45, 0.12);
+  }
+
+  playFocusToggle(enabled) {
+    if (enabled) {
+      this._tone('sine', 660, 1180, 0.09, 0.38);
+    } else {
+      this._tone('sine', 780, 440, 0.08, 0.32);
+    }
+  }
+
+  playBossWarning() {
+    this._tone('sawtooth', 220, 180, 0.22, 0.55, 0);
+    this._tone('sawtooth', 220, 180, 0.22, 0.55, 0.28);
+    this._tone('square', 110, 82, 0.45, 0.45, 0.55);
+  }
+
+  playBossLand() {
+    this._tone('sawtooth', 140, 38, 0.45, 0.95);
+    this._tone('triangle', 260, 62, 0.38, 0.75);
+    this._noise(0.3, 0.75, 900, 'lowpass');
+  }
+
+  playMobDefeat() {
+    this._tone('triangle', 480, 140, 0.16, 0.6);
+    this._noise(0.12, 0.45, 1600, 'bandpass');
+  }
 }
 
 // ============================================================
@@ -542,6 +574,72 @@ class EffectManager {
 
   playLowEnergy() {
     this.audio.playLowEnergy();
+  }
+
+  playHeal(x, y, amount) {
+    this.addFlash('#2ed573', 0.16, 0.18);
+    this.spawnRing(x, y, 10, 74, '#2ed573', 4, 0.28);
+    this.spawnRing(x, y, 6, 48, '#a8ffcb', 2.5, 0.2);
+    this.spawnSparks(x, y, 18, {
+      color: '#2ed573',
+      secondaryColor: '#c3ffe0',
+      speedMin: 80,
+      speedMax: 240,
+      spread: Math.PI * 2,
+      lifeMin: 0.22,
+      lifeMax: 0.45,
+      length: 10,
+      width: 2.8,
+      drag: 0.92,
+    });
+    this.spawnFloatingText(x, y - 30, `+${Math.round(amount)} HP`, '#5dff9e', 1.2, 0.8);
+    this.audio.playHeal();
+  }
+
+  playFocusToggle(enabled) {
+    this.audio.playFocusToggle(enabled);
+  }
+
+  playBossWarning() {
+    this.addFlash('#ff2a4b', 0.18, 0.28);
+    this.addShake(7);
+    this.audio.playBossWarning();
+  }
+
+  playBossLand(x, y) {
+    this.addShake(EFFECT_CONFIG.shakeEnemyBreak);
+    this.addFlash('#ff6a33', 0.26, 0.24);
+    this.spawnRing(x, y, 24, 210, '#ff4757', 8, 0.42);
+    this.spawnRing(x, y, 16, 150, '#ffe066', 4.5, 0.3);
+    this.spawnSparks(x, y, 36, {
+      color: '#ff6a33',
+      secondaryColor: '#ffe066',
+      speedMin: 180,
+      speedMax: 620,
+      spread: Math.PI * 2,
+      lifeMin: 0.2,
+      lifeMax: 0.46,
+      length: 18,
+      width: 3.4,
+    });
+    this.audio.playBossLand();
+  }
+
+  playMobDefeat(x, y, color = '#ff5e7e') {
+    this.addShake(5.5);
+    this.spawnRing(x, y, 8, 64, color, 3.5, 0.22);
+    this.spawnSparks(x, y, 18, {
+      color,
+      secondaryColor: '#ffe066',
+      speedMin: 120,
+      speedMax: 420,
+      spread: Math.PI * 2,
+      lifeMin: 0.14,
+      lifeMax: 0.34,
+      length: 12,
+      width: 2.6,
+    });
+    this.audio.playMobDefeat();
   }
 
   // ---- 更新・描画 ----

@@ -54,6 +54,7 @@ class Bullet {
     this.prevY = y;
     this.angle = angle;
     this.owner = options.owner ?? 'enemy';
+    this.sourceEnemy = options.sourceEnemy ?? null;
     this.speed = options.speed ?? BULLET_CONFIG.enemySpeed;
     this.radius = options.radius ?? BULLET_CONFIG.radius;
     this.damage = options.damage ?? BULLET_CONFIG.enemyDamage;

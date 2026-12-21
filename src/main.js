@@ -1,10 +1,19 @@
 (function (NS) {
 'use strict';
 
-const { Player, PLAYER_CONFIG, normalizeAngle, Enemy, ENEMY_CONFIG, EffectManager } = NS;
+const {
+  Player,
+  PLAYER_CONFIG,
+  normalizeAngle,
+  Enemy,
+  ENEMY_CONFIG,
+  MobShooter,
+  MobSaber,
+  EffectManager,
+} = NS;
 
 // ============================================================
-// ゲーム全体・ヒットストップ設定定数（調整用パラメータ）
+// ゲーム全体・ステージ進行・ヒットストップ設定定数（調整用パラメータ）
 // ============================================================
 const GAME_CONFIG = {
   arenaWidth: 1100,
@@ -16,6 +25,13 @@ const GAME_CONFIG = {
   playerStartY: 340,
   enemyStartX: 800,
   enemyStartY: 340,
+
+  // 雑魚敵ウェーブ・進行ゲージ設定
+  maxConcurrentMobs: 4,
+  initialMobCount: 2,
+  mobSpawnIntervalMin: 1.45,
+  mobSpawnIntervalMax: 2.25,
+  bossWarningDuration: 0.85,
 
   // ヒットストップ時間（秒）
   hitstopParryMelee: 0.115,
@@ -51,8 +67,15 @@ function sectorIntersectsCircle(sx, sy, sAngle, sArc, sRange, cx, cy, cr) {
 // ============================================================
 const canvas = document.getElementById('gameCanvas');
 const ctx = canvas.getContext('2d');
+const arenaWrap = document.getElementById('arena-wrap');
 
 const ui = {
+  progressHud: document.getElementById('progress-hud'),
+  bossHud: document.getElementById('boss-hud'),
+  stageProgressFill: document.getElementById('stage-progress-fill'),
+  stageProgressText: document.getElementById('stage-progress-text'),
+  bossWarningBadge: document.getElementById('boss-warning-badge'),
+
   enemyHpFill: document.getElementById('enemy-hp-fill'),
   enemyHpLag: document.getElementById('enemy-hp-lag'),
   enemyHpText: document.getElementById('enemy-hp-text'),
@@ -68,6 +91,9 @@ const ui = {
   playerEnergyText: document.getElementById('player-energy-text'),
   playerEnergyBar: document.getElementById('player-energy-bar'),
   playerStateBadge: document.getElementById('player-state-badge'),
+  focusBadge: document.getElementById('focus-badge'),
+  healSlots: document.getElementById('heal-slots'),
+  healCountText: document.getElementById('heal-count-text'),
 
   overlay: document.getElementById('result-overlay'),
   resultTitle: document.getElementById('result-title'),
@@ -80,10 +106,20 @@ const ui = {
 // ============================================================
 const effects = new EffectManager();
 const player = new Player(GAME_CONFIG.playerStartX, GAME_CONFIG.playerStartY);
-const enemy = new Enemy(GAME_CONFIG.enemyStartX, GAME_CONFIG.enemyStartY);
+const boss = new Enemy(GAME_CONFIG.enemyStartX, GAME_CONFIG.enemyStartY);
+let mobs = [];
 let bullets = [];
 
 let gameState = 'playing'; // 'playing' | 'victory' | 'defeat'
+let stagePhase = 'mobs'; // 'mobs' | 'boss_warning' | 'boss_entering' | 'boss_fight'
+let stageProgress = 0; // 0 ~ 100
+let mobSpawnTimer = 0;
+let bossWarningTimer = 0;
+
+let focusMode = false;
+let lockedTarget = null;
+let focusPulseTime = 0;
+
 let hitstopTimer = 0;
 let endScreenTimer = 0;
 let elapsedTime = 0;
@@ -91,6 +127,7 @@ let enemyHpLagRatio = 1;
 let playerHpLagRatio = 1;
 
 const stats = {
+  mobsDefeated: 0,
   meleeParries: 0,
   bulletDeflects: 0,
   breaks: 0,
@@ -105,13 +142,12 @@ const inputState = {
   shieldPressed: false,
   saberPressed: false,
   dodgePressed: false,
+  healPressed: false,
 };
 
 // ============================================================
 // Canvasリサイズ（アスペクト比維持 + DPR対応）
 // ============================================================
-const arenaWrap = document.getElementById('arena-wrap');
-
 function resizeCanvas() {
   const dpr = Math.min(window.devicePixelRatio || 1, 2);
   canvas.width = GAME_CONFIG.arenaWidth * dpr;
@@ -141,20 +177,91 @@ function clientToArena(clientX, clientY) {
 }
 
 // ============================================================
-// リスタート初期化
+// 雑魚敵スポーン（画面外から飛来／侵入）
+// ============================================================
+function randomOffscreenPoint() {
+  const w = GAME_CONFIG.arenaWidth;
+  const h = GAME_CONFIG.arenaHeight;
+  const margin = 48;
+  const edge = Math.floor(Math.random() * 4);
+  if (edge === 0) return { x: w + margin, y: 80 + Math.random() * (h - 160) }; // 右
+  if (edge === 1) return { x: -margin, y: 80 + Math.random() * (h - 160) }; // 左
+  if (edge === 2) return { x: 120 + Math.random() * (w - 240), y: -margin }; // 上
+  return { x: 120 + Math.random() * (w - 240), y: h + margin }; // 下
+}
+
+function spawnMob(forceKind = null) {
+  const w = GAME_CONFIG.arenaWidth;
+  const h = GAME_CONFIG.arenaHeight;
+  const start = randomOffscreenPoint();
+  const kind = forceKind || (Math.random() < 0.52 ? 'shooter' : 'saber');
+
+  if (kind === 'shooter') {
+    // 敵A：画面内側の見通しのよい静止ポイントへ飛来
+    let tx = 140 + Math.random() * (w - 280);
+    let ty = 100 + Math.random() * (h - 200);
+    // プレイヤーに近すぎる静止点は避ける
+    for (let tries = 0; tries < 6; tries++) {
+      if (Math.hypot(tx - player.x, ty - player.y) > 210) break;
+      tx = 140 + Math.random() * (w - 280);
+      ty = 100 + Math.random() * (h - 200);
+    }
+    mobs.push(new MobShooter(start.x, start.y, tx, ty));
+  } else {
+    // 敵B：画面外から漂うように接近
+    mobs.push(new MobSaber(start.x, start.y));
+  }
+}
+
+function getTargetableEnemies() {
+  if (stagePhase === 'mobs') {
+    return mobs.filter((m) => m.alive);
+  }
+  if ((stagePhase === 'boss_entering' || stagePhase === 'boss_fight') && boss.hp > 0) {
+    return [boss];
+  }
+  return [];
+}
+
+function findNearestEnemy() {
+  const list = getTargetableEnemies();
+  let best = null;
+  let bestDistSq = Infinity;
+  for (const e of list) {
+    const dx = e.x - player.x;
+    const dy = e.y - player.y;
+    const dSq = dx * dx + dy * dy;
+    if (dSq < bestDistSq) {
+      bestDistSq = dSq;
+      best = e;
+    }
+  }
+  return best;
+}
+
+// ============================================================
+// リスタート＆ステージ終了処理
 // ============================================================
 function restartGame() {
   player.reset(GAME_CONFIG.playerStartX, GAME_CONFIG.playerStartY);
-  enemy.reset(GAME_CONFIG.enemyStartX, GAME_CONFIG.enemyStartY);
+  boss.reset(GAME_CONFIG.enemyStartX, GAME_CONFIG.enemyStartY);
+  mobs = [];
   bullets = [];
   effects.reset();
 
   gameState = 'playing';
+  stagePhase = 'mobs';
+  stageProgress = 0;
+  mobSpawnTimer = 1.2;
+  bossWarningTimer = 0;
+  lockedTarget = null;
+
   hitstopTimer = 0;
   endScreenTimer = 0;
   elapsedTime = 0;
   enemyHpLagRatio = 1;
   playerHpLagRatio = 1;
+  stats.mobsDefeated = 0;
   stats.meleeParries = 0;
   stats.bulletDeflects = 0;
   stats.breaks = 0;
@@ -162,9 +269,30 @@ function restartGame() {
   inputState.shieldPressed = false;
   inputState.saberPressed = false;
   inputState.dodgePressed = false;
+  inputState.healPressed = false;
+
+  // 初期雑魚敵（敵A・敵Bを1体ずつ投入してすぐ遊び始められるように）
+  spawnMob('shooter');
+  spawnMob('saber');
 
   ui.overlay.classList.add('hidden');
   canvas.classList.add('hide-cursor');
+}
+
+function triggerBossSequence() {
+  stagePhase = 'boss_warning';
+  stageProgress = 100;
+  bossWarningTimer = GAME_CONFIG.bossWarningDuration;
+
+  // 残存雑魚・敵弾を衝撃波で一掃してボス戦へクリーンに移行
+  for (const m of mobs) {
+    if (m.alive) {
+      effects.playMobDefeat(m.x, m.y, '#ff9f43');
+    }
+  }
+  mobs = [];
+  bullets = [];
+  effects.playBossWarning();
 }
 
 function finishGame(result) {
@@ -175,13 +303,13 @@ function finishGame(result) {
 
   ui.overlay.classList.remove('hidden', 'victory', 'defeat');
   ui.overlay.classList.add(result);
-  ui.resultTitle.textContent = result === 'victory' ? 'VICTORY' : 'DEFEAT';
+  ui.resultTitle.textContent = result === 'victory' ? 'STAGE CLEAR' : 'DEFEAT';
   ui.resultStats.textContent =
-    `TIME ${elapsedTime.toFixed(1)}s  |  MELEE PARRY ${stats.meleeParries}  |  DEFLECT ${stats.bulletDeflects}  |  BREAK ${stats.breaks}`;
+    `TIME ${elapsedTime.toFixed(1)}s  |  MOBS ${stats.mobsDefeated}  |  PARRY ${stats.meleeParries}  |  DEFLECT ${stats.bulletDeflects}  |  BREAK ${stats.breaks}`;
   ui.resultHint.textContent = 'クリック または Enterキー でリスタート';
 
   if (result === 'victory') {
-    effects.playEnemyBreak(enemy.x, enemy.y);
+    effects.playEnemyBreak(boss.x, boss.y);
   } else {
     effects.playGuardBreak(player.x, player.y);
   }
@@ -191,7 +319,9 @@ function finishGame(result) {
 // 入力イベント登録（Canvas上の右クリックメニュー完全無効化）
 // ============================================================
 canvas.addEventListener('contextmenu', (e) => e.preventDefault());
-document.getElementById('arena-wrap').addEventListener('contextmenu', (e) => e.preventDefault());
+if (arenaWrap) {
+  arenaWrap.addEventListener('contextmenu', (e) => e.preventDefault());
+}
 
 window.addEventListener('mousemove', (e) => {
   const pos = clientToArena(e.clientX, e.clientY);
@@ -241,6 +371,15 @@ window.addEventListener('keydown', (e) => {
     }
   }
 
+  if (e.code === 'KeyT' && !e.repeat && gameState === 'playing') {
+    focusMode = !focusMode;
+    effects.playFocusToggle(focusMode);
+  }
+
+  if (e.code === 'KeyR' && !e.repeat && gameState === 'playing') {
+    inputState.healPressed = true;
+  }
+
   if (e.code === 'Enter' && gameState !== 'playing') {
     e.preventDefault();
     if (endScreenTimer >= GAME_CONFIG.endScreenLockDuration) {
@@ -262,6 +401,7 @@ window.addEventListener('blur', () => {
   inputState.shieldPressed = false;
   inputState.saberPressed = false;
   inputState.dodgePressed = false;
+  inputState.healPressed = false;
 });
 
 // ============================================================
@@ -271,26 +411,86 @@ function triggerHitstop(duration) {
   hitstopTimer = Math.max(hitstopTimer, duration);
 }
 
-function resolveBodySeparation() {
-  const dx = player.x - enemy.x;
-  const dy = player.y - enemy.y;
+function resolveBodySeparationWith(entity, isBoss) {
+  const dx = player.x - entity.x;
+  const dy = player.y - entity.y;
   const dist = Math.hypot(dx, dy);
-  const minDist = player.radius + enemy.radius + 4;
+  const minDist = player.radius + entity.radius + 4;
   if (dist > 0.001 && dist < minDist) {
     const overlap = minDist - dist;
     const nx = dx / dist;
     const ny = dy / dist;
-    player.x += nx * overlap * 0.65;
-    player.y += ny * overlap * 0.65;
-    enemy.x -= nx * overlap * 0.35;
-    enemy.y -= ny * overlap * 0.35;
+    const playerShare = isBoss ? 0.72 : 0.45;
+    player.x += nx * overlap * playerShare;
+    player.y += ny * overlap * playerShare;
+    entity.x -= nx * overlap * (1 - playerShare);
+    entity.y -= ny * overlap * (1 - playerShare);
+  }
+}
+
+function handleEnemyMeleeAgainstPlayer(attacker, melee) {
+  if (
+    !sectorIntersectsCircle(
+      melee.x,
+      melee.y,
+      melee.angle,
+      melee.arcAngle,
+      melee.range,
+      player.x,
+      player.y,
+      player.radius
+    )
+  ) {
+    return;
+  }
+
+  const res = player.resolveIncomingAttack(
+    attacker.x,
+    attacker.y,
+    melee.damage,
+    'melee',
+    effects
+  );
+
+  if (res.outcome === 'parry') {
+    const parryRes = attacker.onMeleeParried(player.x, player.y, effects);
+    effects.playParryMelee(res.contactX, res.contactY, res.attackAngle);
+    stats.meleeParries += 1;
+    if (parryRes && parryRes.broke) {
+      stats.breaks += 1;
+      triggerHitstop(GAME_CONFIG.hitstopBreak);
+    } else {
+      triggerHitstop(GAME_CONFIG.hitstopParryMelee);
+    }
+  } else if (res.outcome === 'guard') {
+    attacker.markMeleeResolved();
+    effects.playGuardBlock(res.contactX, res.contactY, res.attackAngle, true);
+  } else if (res.outcome === 'guard_break') {
+    attacker.markMeleeResolved();
+    triggerHitstop(GAME_CONFIG.hitstopGuardBreak);
+  } else if (res.outcome === 'hit') {
+    attacker.markMeleeResolved();
+    effects.playHitPlayer(player.x, player.y);
+    triggerHitstop(GAME_CONFIG.hitstopPlayerHit);
+  }
+}
+
+function onMobDefeated(mob) {
+  stats.mobsDefeated += 1;
+  stageProgress = Math.min(100, stageProgress + mob.progressValue);
+  if (stageProgress >= 100 && stagePhase === 'mobs') {
+    triggerBossSequence();
   }
 }
 
 function updateCombat(dt) {
   elapsedTime += dt;
+  focusPulseTime += dt;
 
-  // 1. 入力集約
+  // 1. フォーカスモードのターゲット決定（一番近い敵を自動ロックオン）
+  lockedTarget = focusMode ? findNearestEnemy() : null;
+
+  // 2. 入力集約
   const moveX = (keys.has('KeyD') ? 1 : 0) - (keys.has('KeyA') ? 1 : 0);
   const moveY = (keys.has('KeyS') ? 1 : 0) - (keys.has('KeyW') ? 1 : 0);
   const frameInput = {
@@ -298,97 +498,140 @@ function updateCombat(dt) {
     moveY,
     mouseX: inputState.mouseX,
     mouseY: inputState.mouseY,
+    aimX: lockedTarget ? lockedTarget.x : inputState.mouseX,
+    aimY: lockedTarget ? lockedTarget.y : inputState.mouseY,
     dodgePressed: inputState.dodgePressed,
     saberPressed: inputState.saberPressed,
     shieldPressed: inputState.shieldPressed,
     shieldHeld: inputState.shieldHeld,
+    healPressed: inputState.healPressed,
   };
-  // 1フレームエッジ入力を消費
   inputState.dodgePressed = false;
   inputState.saberPressed = false;
   inputState.shieldPressed = false;
+  inputState.healPressed = false;
 
-  // 2. プレイヤー・敵の更新
+  // 3. プレイヤー更新
   player.update(dt, frameInput, GAME_CONFIG.arenaWidth, GAME_CONFIG.arenaHeight, effects);
-  enemy.update(dt, player, GAME_CONFIG.arenaWidth, GAME_CONFIG.arenaHeight, bullets, effects);
-  resolveBodySeparation();
 
-  // 3. プレイヤー斬撃 vs 敵
-  const saber = player.getActiveSaberHitbox();
-  if (saber && enemy.lastHitSaberSwingId !== saber.swingId) {
+  // 4. ステージフェーズごとの敵更新
+  if (stagePhase === 'mobs') {
+    // 雑魚敵スポーン管理
+    mobSpawnTimer -= dt;
+    const aliveCount = mobs.filter((m) => m.alive).length;
     if (
-      sectorIntersectsCircle(
-        saber.x,
-        saber.y,
-        saber.angle,
-        saber.arcAngle,
-        saber.range,
-        enemy.x,
-        enemy.y,
-        enemy.radius
-      )
+      (aliveCount === 0 || (mobSpawnTimer <= 0 && aliveCount < GAME_CONFIG.maxConcurrentMobs)) &&
+      stageProgress < 100
     ) {
-      enemy.lastHitSaberSwingId = saber.swingId;
-      const res = enemy.takeDamage(saber.damage, ENEMY_CONFIG.saberPostureChip, effects);
-      if (res.broke) {
-        stats.breaks += 1;
-        triggerHitstop(GAME_CONFIG.hitstopBreak);
+      spawnMob();
+      mobSpawnTimer =
+        GAME_CONFIG.mobSpawnIntervalMin +
+        Math.random() * (GAME_CONFIG.mobSpawnIntervalMax - GAME_CONFIG.mobSpawnIntervalMin);
+    }
+
+    for (let i = mobs.length - 1; i >= 0; i--) {
+      const m = mobs[i];
+      m.update(dt, player, GAME_CONFIG.arenaWidth, GAME_CONFIG.arenaHeight, bullets, effects);
+      if (m.alive) {
+        resolveBodySeparationWith(m, false);
       } else {
-        triggerHitstop(
-          res.isBreakCrit ? GAME_CONFIG.hitstopSaberBreakHit : GAME_CONFIG.hitstopSaberHit
-        );
+        mobs.splice(i, 1);
       }
     }
+  } else if (stagePhase === 'boss_warning') {
+    bossWarningTimer -= dt;
+    if (bossWarningTimer <= 0) {
+      stagePhase = 'boss_entering';
+      boss.startEntrance(
+        GAME_CONFIG.arenaWidth + 140,
+        GAME_CONFIG.arenaHeight * 0.5,
+        GAME_CONFIG.enemyStartX,
+        GAME_CONFIG.enemyStartY
+      );
+    }
+  } else if (stagePhase === 'boss_entering') {
+    boss.update(dt, player, GAME_CONFIG.arenaWidth, GAME_CONFIG.arenaHeight, bullets, effects);
+    resolveBodySeparationWith(boss, true);
+    if (boss.state !== 'entering') {
+      stagePhase = 'boss_fight';
+    }
+  } else if (stagePhase === 'boss_fight') {
+    boss.update(dt, player, GAME_CONFIG.arenaWidth, GAME_CONFIG.arenaHeight, bullets, effects);
+    resolveBodySeparationWith(boss, true);
   }
 
-  // 4. 敵近接攻撃 vs プレイヤー
-  const enemyMelee = enemy.getActiveMeleeAttack();
-  if (enemyMelee) {
-    if (
-      sectorIntersectsCircle(
-        enemyMelee.x,
-        enemyMelee.y,
-        enemyMelee.angle,
-        enemyMelee.arcAngle,
-        enemyMelee.range,
-        player.x,
-        player.y,
-        player.radius
-      )
-    ) {
-      const res = player.resolveIncomingAttack(
-        enemy.x,
-        enemy.y,
-        enemyMelee.damage,
-        'melee',
-        effects
-      );
-
-      if (res.outcome === 'parry') {
-        const parryRes = enemy.onMeleeParried(player.x, player.y, effects);
-        effects.playParryMelee(res.contactX, res.contactY, res.attackAngle);
-        stats.meleeParries += 1;
-        if (parryRes.broke) {
+  // 5. プレイヤー斬撃 vs 全アクティブ敵
+  const saber = player.getActiveSaberHitbox();
+  if (saber) {
+    if (stagePhase === 'mobs') {
+      for (let i = mobs.length - 1; i >= 0; i--) {
+        const m = mobs[i];
+        if (!m.alive || m.lastHitSaberSwingId === saber.swingId) continue;
+        if (
+          sectorIntersectsCircle(
+            saber.x,
+            saber.y,
+            saber.angle,
+            saber.arcAngle,
+            saber.range,
+            m.x,
+            m.y,
+            m.radius
+          )
+        ) {
+          m.lastHitSaberSwingId = saber.swingId;
+          const res = m.takeDamage(saber.damage, effects);
+          triggerHitstop(res.isStunCrit ? GAME_CONFIG.hitstopSaberBreakHit : GAME_CONFIG.hitstopSaberHit);
+          if (res.defeated) {
+            mobs.splice(i, 1);
+            onMobDefeated(m);
+            if (stagePhase !== 'mobs') break;
+          }
+        }
+      }
+    } else if (stagePhase === 'boss_fight' && boss.lastHitSaberSwingId !== saber.swingId) {
+      if (
+        sectorIntersectsCircle(
+          saber.x,
+          saber.y,
+          saber.angle,
+          saber.arcAngle,
+          saber.range,
+          boss.x,
+          boss.y,
+          boss.radius
+        )
+      ) {
+        boss.lastHitSaberSwingId = saber.swingId;
+        const res = boss.takeDamage(saber.damage, ENEMY_CONFIG.saberPostureChip, effects);
+        if (res.broke) {
           stats.breaks += 1;
           triggerHitstop(GAME_CONFIG.hitstopBreak);
         } else {
-          triggerHitstop(GAME_CONFIG.hitstopParryMelee);
+          triggerHitstop(
+            res.isBreakCrit ? GAME_CONFIG.hitstopSaberBreakHit : GAME_CONFIG.hitstopSaberHit
+          );
         }
-      } else if (res.outcome === 'guard') {
-        enemy.markMeleeResolved();
-        effects.playGuardBlock(res.contactX, res.contactY, res.attackAngle, true);
-      } else if (res.outcome === 'guard_break') {
-        enemy.markMeleeResolved();
-        triggerHitstop(GAME_CONFIG.hitstopGuardBreak);
-      } else if (res.outcome === 'hit') {
-        enemy.markMeleeResolved();
-        effects.playHitPlayer(player.x, player.y);
-        triggerHitstop(GAME_CONFIG.hitstopPlayerHit);
       }
     }
   }
 
-  // 5. 弾丸更新＆当たり判定
+  // 6. 敵近接攻撃 vs プレイヤー
+  if (stagePhase === 'mobs') {
+    for (const m of mobs) {
+      const melee = m.getActiveMeleeAttack();
+      if (melee) {
+        handleEnemyMeleeAgainstPlayer(m, melee);
+      }
+    }
+  } else if (stagePhase === 'boss_fight') {
+    const bossMelee = boss.getActiveMeleeAttack();
+    if (bossMelee) {
+      handleEnemyMeleeAgainstPlayer(boss, bossMelee);
+    }
+  }
+
+  // 7. 弾丸更新＆当たり判定
   for (let i = bullets.length - 1; i >= 0; i--) {
     const b = bullets[i];
     b.update(dt, GAME_CONFIG.arenaWidth, GAME_CONFIG.arenaHeight);
@@ -398,7 +641,6 @@ function updateCombat(dt) {
     }
 
     if (b.owner === 'enemy') {
-      // シールド展開中は前方120度のシールド外周で先に受け止め・反射判定（手触り重視）
       const angleToBullet = Math.atan2(b.y - player.y, b.x - player.x);
       const hitShieldZone =
         player.isShieldActive() &&
@@ -409,8 +651,21 @@ function updateCombat(dt) {
       if (hitShieldZone || hitBodyZone) {
         const res = player.resolveIncomingAttack(b.x, b.y, b.damage, 'bullet', effects);
         if (res.outcome === 'parry') {
-          b.reflect(enemy.x, enemy.y);
-          // 反射直後にシールド外へ押し出し
+          // 反射先：フォーカス対象 ＞ 発射元の敵（生存時） ＞ 一番近い敵 ＞ 進行逆方向
+          let reflectTarget = lockedTarget;
+          if (!reflectTarget && b.sourceEnemy && (b.sourceEnemy === boss ? boss.hp > 0 : b.sourceEnemy.alive)) {
+            reflectTarget = b.sourceEnemy;
+          }
+          if (!reflectTarget) {
+            reflectTarget = findNearestEnemy();
+          }
+
+          if (reflectTarget) {
+            b.reflect(reflectTarget.x, reflectTarget.y);
+          } else {
+            b.reflect(b.x - b.vx, b.y - b.vy);
+          }
+
           b.x = res.contactX + Math.cos(b.angle) * 6;
           b.y = res.contactY + Math.sin(b.angle) * 6;
           b.prevX = b.x;
@@ -431,10 +686,24 @@ function updateCombat(dt) {
         }
       }
     } else if (b.owner === 'player') {
-      // 反射弾 vs 敵
-      if (b.hitsCircle(enemy.x, enemy.y, enemy.radius)) {
+      // 反射弾 vs 雑魚敵 または ボス
+      if (stagePhase === 'mobs') {
+        for (let j = mobs.length - 1; j >= 0; j--) {
+          const m = mobs[j];
+          if (m.alive && b.hitsCircle(m.x, m.y, m.radius)) {
+            b.alive = false;
+            const res = m.takeDamage(b.damage, effects);
+            triggerHitstop(GAME_CONFIG.hitstopSaberHit);
+            if (res.defeated) {
+              mobs.splice(j, 1);
+              onMobDefeated(m);
+            }
+            break;
+          }
+        }
+      } else if (stagePhase === 'boss_fight' && b.hitsCircle(boss.x, boss.y, boss.radius)) {
         b.alive = false;
-        const res = enemy.takeDamage(b.damage, 0, effects);
+        const res = boss.takeDamage(b.damage, 0, effects);
         triggerHitstop(
           res.isBreakCrit ? GAME_CONFIG.hitstopSaberBreakHit : GAME_CONFIG.hitstopSaberHit
         );
@@ -446,8 +715,8 @@ function updateCombat(dt) {
     }
   }
 
-  // 6. 勝敗判定
-  if (enemy.hp <= 0) {
+  // 8. 勝敗判定
+  if (stagePhase === 'boss_fight' && boss.hp <= 0) {
     finishGame('victory');
   } else if (player.hp <= 0) {
     finishGame('defeat');
@@ -458,29 +727,43 @@ function updateCombat(dt) {
 // HUD更新
 // ============================================================
 function updateHUD(dt) {
-  const enemyHpRatio = Math.max(0, enemy.hp / enemy.maxHp);
-  const playerHpRatio = Math.max(0, player.hp / player.maxHp);
-  enemyHpLagRatio += (enemyHpRatio - enemyHpLagRatio) * Math.min(1, dt * 7);
-  playerHpLagRatio += (playerHpRatio - playerHpLagRatio) * Math.min(1, dt * 7);
+  // 上部HUD：雑魚進行ゲージ vs ボスHUD
+  const showBossHud = stagePhase === 'boss_entering' || stagePhase === 'boss_fight';
+  ui.progressHud.classList.toggle('hidden', showBossHud);
+  ui.bossHud.classList.toggle('hidden', !showBossHud);
 
-  ui.enemyHpFill.style.width = `${enemyHpRatio * 100}%`;
-  ui.enemyHpLag.style.width = `${Math.max(enemyHpRatio, enemyHpLagRatio) * 100}%`;
-  ui.enemyHpText.textContent = `${Math.ceil(enemy.hp)} / ${enemy.maxHp}`;
-
-  if (enemy.isBroken) {
-    const breakRatio = Math.max(0, enemy.breakTimer / ENEMY_CONFIG.breakDuration);
-    ui.enemyPostureFill.style.width = `${breakRatio * 100}%`;
-    ui.enemyPostureRow.classList.add('is-broken');
-    ui.enemyBreakBadge.classList.remove('hidden');
-    ui.enemyPostureText.textContent = `BREAK ${enemy.breakTimer.toFixed(1)}s (x${ENEMY_CONFIG.breakDamageMultiplier})`;
+  if (!showBossHud) {
+    const pct = Math.min(100, Math.round(stageProgress));
+    ui.stageProgressFill.style.width = `${pct}%`;
+    ui.stageProgressFill.classList.toggle('full', stagePhase === 'boss_warning');
+    ui.stageProgressText.textContent =
+      stagePhase === 'boss_warning' ? '100% - BOSS APPROACHING!' : `${pct}%`;
+    ui.bossWarningBadge.classList.toggle('hidden', stagePhase !== 'boss_warning');
   } else {
-    const postureRatio = Math.max(0, enemy.posture / enemy.maxPosture);
-    ui.enemyPostureFill.style.width = `${postureRatio * 100}%`;
-    ui.enemyPostureRow.classList.remove('is-broken');
-    ui.enemyBreakBadge.classList.add('hidden');
-    ui.enemyPostureText.textContent = `${Math.ceil(enemy.posture)} / ${enemy.maxPosture}`;
+    const enemyHpRatio = Math.max(0, boss.hp / boss.maxHp);
+    enemyHpLagRatio += (enemyHpRatio - enemyHpLagRatio) * Math.min(1, dt * 7);
+    ui.enemyHpFill.style.width = `${enemyHpRatio * 100}%`;
+    ui.enemyHpLag.style.width = `${Math.max(enemyHpRatio, enemyHpLagRatio) * 100}%`;
+    ui.enemyHpText.textContent = `${Math.ceil(boss.hp)} / ${boss.maxHp}`;
+
+    if (boss.isBroken) {
+      const breakRatio = Math.max(0, boss.breakTimer / ENEMY_CONFIG.breakDuration);
+      ui.enemyPostureFill.style.width = `${breakRatio * 100}%`;
+      ui.enemyPostureRow.classList.add('is-broken');
+      ui.enemyBreakBadge.classList.remove('hidden');
+      ui.enemyPostureText.textContent = `BREAK ${boss.breakTimer.toFixed(1)}s (x${ENEMY_CONFIG.breakDamageMultiplier})`;
+    } else {
+      const postureRatio = Math.max(0, boss.posture / boss.maxPosture);
+      ui.enemyPostureFill.style.width = `${postureRatio * 100}%`;
+      ui.enemyPostureRow.classList.remove('is-broken');
+      ui.enemyBreakBadge.classList.add('hidden');
+      ui.enemyPostureText.textContent = `${Math.ceil(boss.posture)} / ${boss.maxPosture}`;
+    }
   }
 
+  // 下部HUD：プレイヤー中央太型ライフ＆エネルギー
+  const playerHpRatio = Math.max(0, player.hp / player.maxHp);
+  playerHpLagRatio += (playerHpRatio - playerHpLagRatio) * Math.min(1, dt * 7);
   ui.playerHpFill.style.width = `${playerHpRatio * 100}%`;
   ui.playerHpLag.style.width = `${Math.max(playerHpRatio, playerHpLagRatio) * 100}%`;
   ui.playerHpText.textContent = `${Math.ceil(player.hp)} / ${player.maxHp}`;
@@ -491,7 +774,20 @@ function updateHUD(dt) {
   ui.playerEnergyBar.classList.toggle('low-flash', player.lowEnergyFlashTimer > 0);
   ui.playerEnergyBar.classList.toggle('guard-broken', player.guardBreakTimer > 0);
 
-  // 状態バッジ
+  // フォーカス表示
+  ui.focusBadge.classList.toggle('active', focusMode);
+  ui.focusBadge.textContent = focusMode ? 'FOCUS ON [T]' : 'FOCUS [T]';
+  canvas.classList.toggle('focus-active', focusMode && gameState === 'playing');
+
+  // 回復アイテム残数表示
+  ui.healCountText.textContent = `${player.healsRemaining}/${PLAYER_CONFIG.maxHeals}`;
+  if (ui.healSlots && ui.healSlots.children) {
+    for (let i = 0; i < ui.healSlots.children.length; i++) {
+      ui.healSlots.children[i].classList.toggle('used', i >= player.healsRemaining);
+    }
+  }
+
+  // プレイヤー状態バッジ
   let badgeText = 'READY';
   let badgeClass = 'ready';
   if (player.guardBreakTimer > 0) {
@@ -512,17 +808,15 @@ function updateHUD(dt) {
 }
 
 // ============================================================
-// 背景・照準・全体描画
+// 背景・フォーカス外縁ライトアップ・ロックオン・全体描画
 // ============================================================
 function drawArenaBackground() {
   const w = GAME_CONFIG.arenaWidth;
   const h = GAME_CONFIG.arenaHeight;
 
-  // 暗いベース背景
   ctx.fillStyle = '#0b0f18';
   ctx.fillRect(0, 0, w, h);
 
-  // 微細な幾何学グリッド
   ctx.strokeStyle = 'rgba(72, 110, 155, 0.11)';
   ctx.lineWidth = 1;
   const grid = 55;
@@ -537,17 +831,119 @@ function drawArenaBackground() {
   }
   ctx.stroke();
 
-  // 中央アリーナサークル装飾
   ctx.strokeStyle = 'rgba(76, 232, 255, 0.08)';
   ctx.lineWidth = 2;
   ctx.beginPath();
   ctx.arc(w * 0.5, h * 0.5, 220, 0, Math.PI * 2);
   ctx.stroke();
 
-  // 外枠グロー
   ctx.strokeStyle = 'rgba(92, 160, 220, 0.32)';
   ctx.lineWidth = 3;
   ctx.strokeRect(8, 8, w - 16, h - 16);
+}
+
+function drawFocusLockOn(target) {
+  if (!focusMode || !target || gameState !== 'playing') return;
+  const r = target.radius + 16 + Math.sin(focusPulseTime * 7) * 2.5;
+  const rot = focusPulseTime * 1.6;
+
+  ctx.save();
+  ctx.translate(target.x, target.y);
+
+  // 薄いターゲットリング
+  ctx.strokeStyle = 'rgba(110, 247, 255, 0.38)';
+  ctx.lineWidth = 1.8;
+  ctx.beginPath();
+  ctx.arc(0, 0, r, 0, Math.PI * 2);
+  ctx.stroke();
+
+  // 回転する4方向のロックオンコーナー括弧
+  ctx.rotate(rot);
+  ctx.strokeStyle = '#6ef7ff';
+  ctx.lineWidth = 2.8;
+  ctx.lineCap = 'round';
+  for (let i = 0; i < 4; i++) {
+    ctx.rotate(Math.PI / 2);
+    ctx.beginPath();
+    ctx.moveTo(r + 7, 0);
+    ctx.lineTo(r - 4, 0);
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+function drawFocusEdgeLightUp() {
+  if (!focusMode || gameState !== 'playing') return;
+  const w = GAME_CONFIG.arenaWidth;
+  const h = GAME_CONFIG.arenaHeight;
+  const pulse = 0.78 + 0.22 * Math.sin(focusPulseTime * 4.5);
+  const edgeSize = 54;
+  const alpha = 0.22 * pulse;
+
+  ctx.save();
+  ctx.globalCompositeOperation = 'lighter';
+
+  // 上辺
+  let g = ctx.createLinearGradient(0, 0, 0, edgeSize);
+  g.addColorStop(0, `rgba(92, 242, 255, ${alpha})`);
+  g.addColorStop(1, 'rgba(92, 242, 255, 0)');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, w, edgeSize);
+
+  // 下辺
+  g = ctx.createLinearGradient(0, h, 0, h - edgeSize);
+  g.addColorStop(0, `rgba(92, 242, 255, ${alpha})`);
+  g.addColorStop(1, 'rgba(92, 242, 255, 0)');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, h - edgeSize, w, edgeSize);
+
+  // 左辺
+  g = ctx.createLinearGradient(0, 0, edgeSize, 0);
+  g.addColorStop(0, `rgba(92, 242, 255, ${alpha})`);
+  g.addColorStop(1, 'rgba(92, 242, 255, 0)');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, edgeSize, h);
+
+  // 右辺
+  g = ctx.createLinearGradient(w, 0, w - edgeSize, 0);
+  g.addColorStop(0, `rgba(92, 242, 255, ${alpha})`);
+  g.addColorStop(1, 'rgba(92, 242, 255, 0)');
+  ctx.fillStyle = g;
+  ctx.fillRect(w - edgeSize, 0, edgeSize, h);
+
+  // 細い発光フレーム
+  ctx.strokeStyle = `rgba(110, 247, 255, ${0.42 * pulse})`;
+  ctx.lineWidth = 3;
+  ctx.strokeRect(3, 3, w - 6, h - 6);
+
+  ctx.restore();
+}
+
+function drawBossWarningBanner() {
+  if (stagePhase !== 'boss_warning') return;
+  const w = GAME_CONFIG.arenaWidth;
+  const h = GAME_CONFIG.arenaHeight;
+  const flash = 0.65 + 0.35 * Math.sin(elapsedTime * 22);
+
+  ctx.save();
+  ctx.fillStyle = `rgba(255, 32, 64, ${0.14 * flash})`;
+  ctx.fillRect(0, h * 0.5 - 52, w, 104);
+
+  ctx.strokeStyle = `rgba(255, 71, 87, ${0.85 * flash})`;
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.moveTo(0, h * 0.5 - 52);
+  ctx.lineTo(w, h * 0.5 - 52);
+  ctx.moveTo(0, h * 0.5 + 52);
+  ctx.lineTo(w, h * 0.5 + 52);
+  ctx.stroke();
+
+  ctx.font = '900 38px "Segoe UI", system-ui, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillStyle = `rgba(255, 224, 102, ${0.95 * flash})`;
+  ctx.fillText('WARNING  //  BOSS APPROACHING', w * 0.5, h * 0.5);
+  ctx.restore();
 }
 
 function drawReticle() {
@@ -557,6 +953,7 @@ function drawReticle() {
 
   ctx.save();
   ctx.translate(x, y);
+  ctx.globalAlpha = focusMode && lockedTarget ? 0.35 : 0.9;
   ctx.strokeStyle = player.isParrying() ? '#ffffff' : 'rgba(110, 247, 255, 0.85)';
   ctx.lineWidth = 1.8;
 
@@ -589,11 +986,19 @@ function render() {
 
   drawArenaBackground();
 
-  // 予備動作は床面レイヤーに描画
-  enemy.drawTelegraph(ctx);
-
   // エンティティ描画
-  enemy.draw(ctx);
+  if (stagePhase === 'mobs') {
+    for (const m of mobs) {
+      m.draw(ctx);
+    }
+  } else if (stagePhase === 'boss_entering' || stagePhase === 'boss_fight') {
+    boss.drawTelegraph(ctx);
+    boss.draw(ctx);
+  }
+
+  // フォーカスロックオン表示
+  drawFocusLockOn(lockedTarget);
+
   player.draw(ctx);
 
   // 弾丸描画
@@ -604,12 +1009,18 @@ function render() {
   // 火花・斬撃・衝撃波・フローティングテキスト
   effects.drawWorld(ctx);
 
-  // 照準レティクル
+  // マウス照準レティクル
   drawReticle();
 
   ctx.restore();
 
-  // 画面フラッシュ（揺れの影響外）
+  // フォーカス中の画面外縁ライトアップ（揺れの影響外）
+  drawFocusEdgeLightUp();
+
+  // ボス接近警告バナー
+  drawBossWarningBanner();
+
+  // 画面フラッシュ
   effects.drawOverlay(ctx, w, h);
 }
 

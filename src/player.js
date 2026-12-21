@@ -49,6 +49,11 @@ const PLAYER_CONFIG = {
 
   // 被弾無敵
   hurtInvulnDuration: 0.45,
+
+  // 回復アイテム（Rキー：40%回復・1ステージ3回まで）
+  maxHeals: 3,
+  healRatio: 0.4,
+  healCooldown: 0.35,
 };
 
 function normalizeAngle(a) {
@@ -104,6 +109,29 @@ class Player {
     this.isGuarding = false;
     this.guardBreakTimer = 0;
     this.parryFlashTimer = 0;
+
+    // 回復アイテム
+    this.healsRemaining = PLAYER_CONFIG.maxHeals;
+    this.healCooldownTimer = 0;
+    this.healFlashTimer = 0;
+  }
+
+  tryHeal(effects) {
+    if (this.hp <= 0 || this.healsRemaining <= 0 || this.healCooldownTimer > 0) {
+      return false;
+    }
+    if (this.hp >= this.maxHp) {
+      effects.spawnFloatingText(this.x, this.y - 28, 'HP FULL', '#93c5fd', 0.9, 0.5);
+      return false;
+    }
+    const amount = Math.round(this.maxHp * PLAYER_CONFIG.healRatio);
+    const before = this.hp;
+    this.hp = Math.min(this.maxHp, this.hp + amount);
+    this.healsRemaining -= 1;
+    this.healCooldownTimer = PLAYER_CONFIG.healCooldown;
+    this.healFlashTimer = 0.28;
+    effects.playHeal(this.x, this.y, this.hp - before);
+    return true;
   }
 
   isParrying() {
@@ -224,10 +252,19 @@ class Player {
     if (this.parryFlashTimer > 0) this.parryFlashTimer = Math.max(0, this.parryFlashTimer - dt);
     if (this.lowEnergyFlashTimer > 0) this.lowEnergyFlashTimer = Math.max(0, this.lowEnergyFlashTimer - dt);
     if (this.energyRegenDelayTimer > 0) this.energyRegenDelayTimer = Math.max(0, this.energyRegenDelayTimer - dt);
+    if (this.healCooldownTimer > 0) this.healCooldownTimer = Math.max(0, this.healCooldownTimer - dt);
+    if (this.healFlashTimer > 0) this.healFlashTimer = Math.max(0, this.healFlashTimer - dt);
 
-    // マウス方向へ照準（回避中・ガードブレイク硬直中は向きを固定）
+    // 回復アイテム使用（Rキー）
+    if (input.healPressed) {
+      this.tryHeal(effects);
+    }
+
+    // 照準（フォーカスモード時はロックオン対象方向、通常時はマウス方向）
     if (this.dodgeTimer <= 0 && this.guardBreakTimer <= 0) {
-      this.angle = Math.atan2(input.mouseY - this.y, input.mouseX - this.x);
+      const aimX = input.aimX !== undefined ? input.aimX : input.mouseX;
+      const aimY = input.aimY !== undefined ? input.aimY : input.mouseY;
+      this.angle = Math.atan2(aimY - this.y, aimX - this.x);
     }
 
     // ガードブレイク硬直処理
@@ -485,6 +522,19 @@ class Player {
       ctx.lineWidth = 4;
       ctx.beginPath();
       ctx.arc(0, 0, this.radius + 14, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // 回復直後のグリーンオーラ
+    if (this.healFlashTimer > 0) {
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.globalAlpha = this.healFlashTimer / 0.28;
+      ctx.strokeStyle = '#2ed573';
+      ctx.lineWidth = 5;
+      ctx.beginPath();
+      ctx.arc(0, 0, this.radius + 12, 0, Math.PI * 2);
       ctx.stroke();
       ctx.restore();
     }
