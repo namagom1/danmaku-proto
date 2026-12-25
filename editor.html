@@ -1,0 +1,1228 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Skill Tree Editor // Parry Action</title>
+  <style>
+    :root {
+      --bg-page: #05080f;
+      --bg-panel: #0c1322;
+      --bg-panel-alt: #10192b;
+      --bg-input: #070d18;
+      --border-panel: #1f304a;
+      --border-strong: #2e486e;
+      --text-main: #e6f0ff;
+      --text-dim: #8aa0bf;
+      --text-muted: #607596;
+      --accent: #38d9ff;
+      --accent-glow: rgba(56, 217, 255, 0.35);
+      --amber: #ff8a3d;
+      --green: #34d399;
+      --purple: #a855f7;
+      --danger: #ff4d5a;
+      --warning: #ffe066;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html,
+    body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: var(--bg-page);
+      color: var(--text-main);
+      font-family: "Segoe UI", "Yu Gothic UI", system-ui, sans-serif;
+      font-size: 13px;
+    }
+
+    .hidden {
+      display: none !important;
+    }
+
+    /* ======================================================
+       全体レイアウト（上部ツールバー + 中央Canvas + 右インスペクタ）
+       ====================================================== */
+    .editor-shell {
+      display: grid;
+      grid-template-rows: auto 1fr;
+      grid-template-columns: 1fr 370px;
+      grid-template-areas:
+        "toolbar toolbar"
+        "canvas sidebar";
+      width: 100vw;
+      height: 100vh;
+    }
+
+    /* ---- 上部ツールバー ---- */
+    .toolbar {
+      grid-area: toolbar;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+      padding: 8px 12px;
+      background: linear-gradient(180deg, #10192c 0%, #0b111e 100%);
+      border-bottom: 1px solid var(--border-panel);
+      z-index: 20;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding-right: 10px;
+      border-right: 1px solid var(--border-panel);
+    }
+
+    .brand-dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 2px;
+      transform: rotate(45deg);
+      background: var(--accent);
+      box-shadow: 0 0 10px var(--accent);
+    }
+
+    .brand-title {
+      font-size: 13px;
+      font-weight: 900;
+      letter-spacing: 0.1em;
+      color: #f0f7ff;
+      white-space: nowrap;
+    }
+
+    .tb-group {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      padding-right: 8px;
+      border-right: 1px solid var(--border-panel);
+    }
+
+    .tb-group:last-child {
+      border-right: none;
+      padding-right: 0;
+      margin-left: auto;
+    }
+
+    .tb-btn {
+      padding: 6px 10px;
+      border-radius: 6px;
+      border: 1px solid #263b59;
+      background: rgba(16, 26, 44, 0.92);
+      color: #cfe0f5;
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: border-color 0.12s, background 0.12s, color 0.12s, box-shadow 0.12s;
+    }
+
+    .tb-btn:hover:not(:disabled) {
+      border-color: #5ea5e6;
+      background: rgba(26, 44, 72, 0.96);
+      color: #ffffff;
+    }
+
+    .tb-btn.active {
+      border-color: var(--accent);
+      background: rgba(20, 62, 92, 0.95);
+      color: #ffffff;
+      box-shadow: 0 0 12px rgba(56, 217, 255, 0.25);
+    }
+
+    .tb-btn.accent {
+      border-color: #2196c4;
+      background: linear-gradient(135deg, rgba(16, 138, 184, 0.35), rgba(56, 217, 255, 0.2));
+      color: #9ff4ff;
+    }
+
+    .tb-btn.accent:hover:not(:disabled) {
+      border-color: var(--accent);
+      background: linear-gradient(135deg, rgba(16, 160, 210, 0.5), rgba(56, 217, 255, 0.35));
+      color: #ffffff;
+    }
+
+    .tb-btn:disabled {
+      opacity: 0.38;
+      cursor: not-allowed;
+    }
+
+    .tb-select {
+      padding: 5px 8px;
+      border-radius: 6px;
+      border: 1px solid #2a4366;
+      background: var(--bg-input);
+      color: var(--text-main);
+      font-size: 12px;
+      font-weight: 600;
+    }
+
+    .subbar-pill {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 3px 8px;
+      border-radius: 7px;
+      background: rgba(56, 217, 255, 0.08);
+      border: 1px solid rgba(56, 217, 255, 0.35);
+      font-size: 11px;
+      color: #a9efff;
+    }
+
+    .status-pill {
+      font-size: 11px;
+      color: var(--text-dim);
+      padding: 4px 8px;
+      border-radius: 999px;
+      background: rgba(138, 160, 191, 0.08);
+      border: 1px solid rgba(138, 160, 191, 0.18);
+      white-space: nowrap;
+    }
+
+    /* ---- 中央Canvas領域 ---- */
+    #canvas-wrap {
+      grid-area: canvas;
+      position: relative;
+      overflow: hidden;
+      background: #05080f;
+      min-width: 0;
+      min-height: 0;
+    }
+
+    #editorCanvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+
+    .canvas-overlay-bottom {
+      position: absolute;
+      left: 12px;
+      right: 12px;
+      bottom: 10px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      pointer-events: none;
+    }
+
+    .mode-hint {
+      padding: 5px 11px;
+      border-radius: 8px;
+      background: rgba(8, 13, 24, 0.84);
+      border: 1px solid rgba(46, 72, 110, 0.65);
+      color: #a8bdd9;
+      font-size: 11px;
+      backdrop-filter: blur(4px);
+    }
+
+    .legend-bar {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 5px 10px;
+      border-radius: 8px;
+      background: rgba(8, 13, 24, 0.84);
+      border: 1px solid rgba(46, 72, 110, 0.65);
+      font-size: 11px;
+      color: #9db4d2;
+      white-space: nowrap;
+    }
+
+    .legend-dot {
+      display: inline-block;
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      margin-right: 4px;
+      vertical-align: -1px;
+    }
+
+    /* ---- 右サイドバー（インスペクタ） ---- */
+    .sidebar {
+      grid-area: sidebar;
+      display: flex;
+      flex-direction: column;
+      background: var(--bg-panel);
+      border-left: 1px solid var(--border-panel);
+      min-height: 0;
+      overflow: hidden;
+    }
+
+    .sidebar-header {
+      padding: 11px 14px;
+      background: var(--bg-panel-alt);
+      border-bottom: 1px solid var(--border-panel);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    #inspector-title {
+      font-size: 13px;
+      font-weight: 800;
+      letter-spacing: 0.06em;
+      color: #f0f6ff;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .title-badge {
+      font-size: 10px;
+      font-weight: 900;
+      padding: 2px 7px;
+      border-radius: 999px;
+      border: 1px solid var(--accent);
+      letter-spacing: 0.08em;
+    }
+
+    #inspector-body {
+      flex: 1;
+      overflow-y: auto;
+      padding: 12px 14px 24px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    #inspector-body::-webkit-scrollbar {
+      width: 7px;
+    }
+    #inspector-body::-webkit-scrollbar-thumb {
+      background: #243856;
+      border-radius: 4px;
+    }
+
+    .insp-actions-top {
+      display: flex;
+      justify-content: flex-end;
+      gap: 6px;
+    }
+
+    .insp-section {
+      background: rgba(9, 15, 27, 0.72);
+      border: 1px solid #1b2c45;
+      border-radius: 9px;
+      padding: 10px 11px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .insp-section-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+    }
+
+    .insp-section-title {
+      font-size: 10px;
+      font-weight: 800;
+      letter-spacing: 0.14em;
+      color: var(--text-dim);
+    }
+
+    .field {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .field > span {
+      font-size: 11px;
+      font-weight: 700;
+      color: #a8bedb;
+    }
+
+    .field input[type="text"],
+    .field input[type="number"],
+    .field select,
+    .field textarea,
+    .inline-control input[type="text"],
+    .inline-control input[type="number"],
+    .inline-control select {
+      width: 100%;
+      padding: 6px 8px;
+      border-radius: 6px;
+      border: 1px solid #243957;
+      background: var(--bg-input);
+      color: var(--text-main);
+      font-family: inherit;
+      font-size: 12px;
+      outline: none;
+      transition: border-color 0.12s;
+    }
+
+    .field textarea {
+      resize: vertical;
+      line-height: 1.45;
+    }
+
+    .field input:focus,
+    .field select:focus,
+    .field textarea:focus,
+    .inline-control input:focus,
+    .inline-control select:focus {
+      border-color: var(--accent);
+    }
+
+    .field-row-2 {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+
+    .field-row-3 {
+      display: grid;
+      grid-template-columns: 1fr 1fr 1fr;
+      gap: 6px;
+    }
+
+    .xy-inputs {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 4px;
+    }
+
+    .inline-control {
+      display: flex;
+      gap: 6px;
+      align-items: center;
+    }
+
+    .inline-control > :first-child {
+      flex: 1;
+      min-width: 0;
+    }
+
+    .checkbox-row {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      font-size: 11.5px;
+      color: #a8bedb;
+      cursor: pointer;
+    }
+
+    .btn-sm,
+    .btn-full {
+      padding: 5px 10px;
+      border-radius: 6px;
+      border: 1px solid #2b4366;
+      background: #142238;
+      color: #d9e9ff;
+      font-size: 11.5px;
+      font-weight: 700;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: background 0.12s, border-color 0.12s;
+    }
+
+    .btn-full {
+      width: 100%;
+      padding: 8px 12px;
+      font-size: 12px;
+    }
+
+    .btn-sm:hover,
+    .btn-full:hover {
+      border-color: #62aaf2;
+      background: #1d3252;
+    }
+
+    .btn-sm.accent,
+    .btn-full.accent {
+      border-color: #20a7d6;
+      background: rgba(20, 120, 165, 0.35);
+      color: #a8f4ff;
+    }
+
+    .btn-sm.accent:hover,
+    .btn-full.accent:hover {
+      border-color: var(--accent);
+      background: rgba(28, 150, 198, 0.52);
+      color: #ffffff;
+    }
+
+    .btn-sm.danger,
+    .icon-btn.danger {
+      border-color: rgba(255, 77, 90, 0.55);
+      background: rgba(255, 77, 90, 0.14);
+      color: #ff9ba3;
+    }
+
+    .btn-sm.danger:hover,
+    .icon-btn.danger:hover {
+      border-color: var(--danger);
+      background: rgba(255, 77, 90, 0.32);
+      color: #ffffff;
+    }
+
+    .icon-btn {
+      width: 26px;
+      height: 26px;
+      border-radius: 5px;
+      border: 1px solid #2b4366;
+      background: #142238;
+      color: #d9e9ff;
+      font-size: 14px;
+      font-weight: 800;
+      cursor: pointer;
+      flex-shrink: 0;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .btn-grid-2 {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 6px;
+    }
+
+    .btn-grid-4 {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 5px;
+    }
+
+    /* ---- 数値効果ビルダー ---- */
+    .effects-list {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .effect-row {
+      display: grid;
+      grid-template-columns: 1fr 50px 64px 26px;
+      gap: 4px;
+      align-items: center;
+    }
+
+    .effect-row select,
+    .effect-row input {
+      padding: 5px 5px;
+      border-radius: 5px;
+      border: 1px solid #243957;
+      background: var(--bg-input);
+      color: var(--text-main);
+      font-size: 11.5px;
+    }
+
+    /* ---- 特殊フラグタグ ---- */
+    .flags-wrap {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 5px;
+      min-height: 24px;
+      align-items: center;
+    }
+
+    .flag-tag {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 3px 8px;
+      border-radius: 999px;
+      background: rgba(168, 85, 247, 0.2);
+      border: 1px solid rgba(192, 132, 252, 0.6);
+      color: #e9d5ff;
+      font-size: 11px;
+      font-family: "Consolas", monospace;
+    }
+
+    .flag-remove {
+      background: none;
+      border: none;
+      color: #f3c6ff;
+      cursor: pointer;
+      font-weight: 900;
+      font-size: 12px;
+      line-height: 1;
+    }
+
+    .flag-remove:hover {
+      color: #ff6b81;
+    }
+
+    .suggest-wrap {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 4px;
+      margin-top: 4px;
+    }
+
+    .suggest-chip {
+      padding: 2px 7px;
+      border-radius: 999px;
+      border: 1px dashed #2e486d;
+      background: rgba(15, 26, 44, 0.65);
+      color: #8aa4c7;
+      font-size: 10.5px;
+      font-family: "Consolas", monospace;
+      cursor: pointer;
+    }
+
+    .suggest-chip:hover {
+      border-color: var(--purple);
+      color: #e9d5ff;
+    }
+
+    /* ---- リスト・サマリー・カラー ---- */
+    .stats-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 6px;
+    }
+
+    .stat-box {
+      background: #080e1a;
+      border: 1px solid #1d2e47;
+      border-radius: 7px;
+      padding: 8px 6px;
+      text-align: center;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+
+    .stat-num {
+      font-size: 18px;
+      font-weight: 900;
+      color: var(--accent);
+    }
+
+    .stat-lbl {
+      font-size: 10px;
+      color: var(--text-dim);
+    }
+
+    .type-counts-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      font-size: 11px;
+      color: var(--text-dim);
+      padding-top: 2px;
+    }
+
+    .type-counts-row b {
+      color: var(--text-main);
+    }
+
+    .list-stack,
+    .conn-list {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+      max-height: 185px;
+      overflow-y: auto;
+    }
+
+    .list-chip-btn {
+      width: 100%;
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      padding: 6px 8px;
+      border-radius: 6px;
+      border: 1px solid #1e314d;
+      background: #0b1424;
+      color: #d6e6fb;
+      font-size: 11.5px;
+      text-align: left;
+      cursor: pointer;
+    }
+
+    .list-chip-btn:hover {
+      border-color: var(--accent);
+      background: #12213a;
+    }
+
+    .list-chip-name {
+      flex: 1;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .list-chip-meta {
+      font-size: 10px;
+      color: var(--text-dim);
+      white-space: nowrap;
+    }
+
+    .color-dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      flex-shrink: 0;
+    }
+
+    .conn-row {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+    }
+
+    .conn-jump {
+      flex: 1;
+      padding: 5px 8px;
+      border-radius: 5px;
+      border: 1px solid #1f3350;
+      background: #0a1220;
+      color: #cfe0f5;
+      font-size: 11.5px;
+      text-align: left;
+      cursor: pointer;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .conn-jump:hover {
+      border-color: var(--accent);
+    }
+
+    .color-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .color-row input[type="color"] {
+      width: 38px;
+      height: 28px;
+      border: 1px solid #2e486e;
+      border-radius: 6px;
+      background: #070d18;
+      cursor: pointer;
+      padding: 2px;
+    }
+
+    .swatch-row {
+      display: flex;
+      gap: 5px;
+      flex-wrap: wrap;
+    }
+
+    .color-swatch {
+      width: 20px;
+      height: 20px;
+      border-radius: 50%;
+      border: 2px solid rgba(255, 255, 255, 0.28);
+      cursor: pointer;
+    }
+
+    .color-swatch:hover {
+      transform: scale(1.14);
+      border-color: #ffffff;
+    }
+
+    .empty-note {
+      font-size: 11.5px;
+      color: var(--text-muted);
+      line-height: 1.5;
+    }
+
+    .empty-inline {
+      font-size: 11px;
+      color: var(--text-muted);
+    }
+
+    .param-plan-box {
+      font-size: 11px;
+      padding: 6px 8px;
+      border-radius: 6px;
+      background: rgba(56, 217, 255, 0.08);
+      border: 1px solid rgba(56, 217, 255, 0.25);
+      color: #bceeff;
+      line-height: 1.45;
+    }
+
+    .shortcut-list {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+      font-size: 11px;
+      color: #9ab2d1;
+      line-height: 1.5;
+    }
+
+    .shortcut-list kbd {
+      display: inline-block;
+      padding: 1px 5px;
+      border-radius: 4px;
+      background: #142238;
+      border: 1px solid #2b4469;
+      color: #e8f4ff;
+      font-family: "Consolas", monospace;
+      font-size: 10.5px;
+    }
+
+    /* ======================================================
+       ゲーム内風ホバーツールチップ
+       ====================================================== */
+    #node-tooltip {
+      position: fixed;
+      z-index: 60;
+      width: 295px;
+      pointer-events: none;
+      background: rgba(8, 13, 24, 0.96);
+      border: 1px solid var(--tt-accent, #38d9ff);
+      border-top: 3px solid var(--tt-accent, #38d9ff);
+      border-radius: 10px;
+      padding: 11px 13px;
+      box-shadow: 0 14px 36px rgba(0, 0, 0, 0.78), 0 0 22px rgba(56, 217, 255, 0.14);
+      backdrop-filter: blur(6px);
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+    }
+
+    .tt-id-row {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      margin-bottom: 2px;
+    }
+
+    .tt-badge {
+      font-size: 9.5px;
+      font-weight: 900;
+      letter-spacing: 0.1em;
+      padding: 1px 6px;
+      border-radius: 4px;
+      background: rgba(255, 255, 255, 0.08);
+      color: var(--tt-accent, #38d9ff);
+      border: 1px solid var(--tt-accent, #38d9ff);
+    }
+
+    .tt-id {
+      font-size: 10.5px;
+      font-family: "Consolas", monospace;
+      color: #8aa0bf;
+    }
+
+    .tt-name {
+      font-size: 15px;
+      font-weight: 900;
+      color: #f4f9ff;
+      line-height: 1.3;
+    }
+
+    .tt-sub {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+      font-size: 11px;
+      color: #93accb;
+      padding-bottom: 6px;
+      border-bottom: 1px solid #1c2e48;
+    }
+
+    .tt-cluster-pill {
+      font-size: 10px;
+      font-weight: 700;
+      padding: 1px 6px;
+      border-radius: 999px;
+      border: 1px solid currentColor;
+    }
+
+    .tt-merit {
+      font-size: 12px;
+      color: #d6f5e8;
+      line-height: 1.5;
+    }
+
+    .tt-effects {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      padding: 6px 8px;
+      border-radius: 6px;
+      background: rgba(16, 28, 48, 0.8);
+      border: 1px solid #1e3352;
+    }
+
+    .tt-eff-line {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      gap: 8px;
+      font-size: 11.5px;
+    }
+
+    .tt-eff-line small {
+      color: #7c95b5;
+      font-size: 10px;
+    }
+
+    .tt-eff-line.pos b {
+      color: #5cf2ff;
+    }
+
+    .tt-eff-line.neg b {
+      color: #ff8066;
+    }
+
+    .tt-flags {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 4px;
+    }
+
+    .tt-flag {
+      font-size: 10.5px;
+      font-family: "Consolas", monospace;
+      padding: 2px 7px;
+      border-radius: 999px;
+      background: rgba(168, 85, 247, 0.22);
+      border: 1px solid rgba(192, 132, 252, 0.55);
+      color: #ebd6ff;
+    }
+
+    .tt-demerit {
+      font-size: 11.5px;
+      color: #ff9ba3;
+      background: rgba(255, 77, 90, 0.12);
+      border: 1px solid rgba(255, 77, 90, 0.35);
+      border-radius: 6px;
+      padding: 6px 8px;
+      line-height: 1.45;
+    }
+
+    .tt-empty {
+      font-size: 11px;
+      color: #6c82a3;
+      font-style: italic;
+    }
+
+    /* ======================================================
+       モーダル & トースト
+       ====================================================== */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 80;
+      background: rgba(4, 7, 14, 0.76);
+      backdrop-filter: blur(4px);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+    }
+
+    .modal-card {
+      width: 100%;
+      max-width: 640px;
+      max-height: 88vh;
+      overflow-y: auto;
+      background: #0d1626;
+      border: 1px solid #2b456b;
+      border-radius: 12px;
+      box-shadow: 0 24px 64px rgba(0, 0, 0, 0.78);
+      padding: 18px 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .modal-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      border-bottom: 1px solid #1e314d;
+      padding-bottom: 10px;
+    }
+
+    .modal-header h2 {
+      font-size: 16px;
+      font-weight: 900;
+      letter-spacing: 0.06em;
+    }
+
+    .modal-desc {
+      font-size: 12px;
+      color: #9cb4d4;
+      line-height: 1.6;
+    }
+
+    .modal-code-ta {
+      width: 100%;
+      min-height: 220px;
+      padding: 10px;
+      border-radius: 8px;
+      border: 1px solid #263d5e;
+      background: #060b14;
+      color: #d6ebff;
+      font-family: "Consolas", "Courier New", monospace;
+      font-size: 11.5px;
+      line-height: 1.45;
+      resize: vertical;
+    }
+
+    .modal-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      justify-content: flex-end;
+    }
+
+    .csv-result {
+      padding: 8px 10px;
+      border-radius: 7px;
+      font-size: 12px;
+      line-height: 1.5;
+    }
+
+    .csv-result.success {
+      background: rgba(52, 211, 153, 0.14);
+      border: 1px solid rgba(52, 211, 153, 0.45);
+      color: #a7f3d0;
+    }
+
+    .csv-result.error {
+      background: rgba(255, 77, 90, 0.14);
+      border: 1px solid rgba(255, 77, 90, 0.45);
+      color: #fda4af;
+    }
+
+    #toast-container {
+      position: fixed;
+      left: 50%;
+      top: 58px;
+      transform: translateX(-50%);
+      z-index: 95;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 6px;
+      pointer-events: none;
+    }
+
+    .toast {
+      padding: 8px 16px;
+      border-radius: 8px;
+      background: rgba(12, 22, 38, 0.96);
+      border: 1px solid #355582;
+      color: #eaf4ff;
+      font-size: 12.5px;
+      font-weight: 700;
+      box-shadow: 0 10px 28px rgba(0, 0, 0, 0.55);
+      opacity: 0;
+      transform: translateY(-8px);
+      transition: opacity 0.2s, transform 0.2s;
+    }
+
+    .toast.show {
+      opacity: 1;
+      transform: translateY(0);
+    }
+
+    .toast.toast-success {
+      border-color: var(--green);
+      color: #bbf7d0;
+    }
+
+    .toast.toast-error {
+      border-color: var(--danger);
+      color: #fecdd3;
+    }
+  </style>
+</head>
+<body>
+  <div class="editor-shell">
+    <!-- 上部ツールバー -->
+    <header class="toolbar">
+      <div class="brand">
+        <span class="brand-dot"></span>
+        <span class="brand-title">SKILL TREE EDITOR</span>
+      </div>
+
+      <!-- モード切替 -->
+      <div class="tb-group">
+        <button type="button" class="tb-btn active" data-mode="select" title="ショートカット: 1 / V">選択</button>
+        <button type="button" class="tb-btn" data-mode="add" title="ショートカット: 2 / A">ノード追加</button>
+        <button type="button" class="tb-btn" data-mode="connect" title="ショートカット: 3">線をつなぐ/切る</button>
+        <button type="button" class="tb-btn" data-mode="stamp" title="ショートカット: 4 / C">クラスター配置</button>
+      </div>
+
+      <!-- ノード追加サブバー -->
+      <div id="subbar-add" class="subbar-pill hidden">
+        <span>追加種別:</span>
+        <select id="add-node-type" class="tb-select"></select>
+      </div>
+
+      <!-- クラスタースタンプサブバー -->
+      <div id="subbar-stamp" class="subbar-pill hidden">
+        <span>雛形:</span>
+        <select id="stamp-template-select" class="tb-select"></select>
+        <button type="button" class="tb-btn" id="btn-rotate-stamp" title="Q/Eキーでも回転可能">回転 +30°</button>
+        <span id="stamp-rot-badge">0°</span>
+      </div>
+
+      <!-- スナップ＆表示切替 -->
+      <div class="tb-group">
+        <button type="button" class="tb-btn active" id="btn-toggle-snap">スナップ: ON</button>
+        <button type="button" class="tb-btn active" id="btn-toggle-clusters">クラスター枠</button>
+        <button type="button" class="tb-btn active" id="btn-toggle-guides">領域ガイド</button>
+      </div>
+
+      <!-- Undo / Redo / Fit -->
+      <div class="tb-group">
+        <button type="button" class="tb-btn" id="btn-undo" title="Ctrl+Z">↶ Undo</button>
+        <button type="button" class="tb-btn" id="btn-redo" title="Ctrl+Y">↷ Redo</button>
+        <button type="button" class="tb-btn" id="btn-fit-view" title="Fキー">全体表示</button>
+        <span class="status-pill" id="zoom-badge">100%</span>
+      </div>
+
+      <!-- テンプレート / JSON / CSV -->
+      <div class="tb-group">
+        <button type="button" class="tb-btn accent" id="btn-open-template">基本骨格を生成</button>
+        <button type="button" class="tb-btn" id="btn-open-json">JSON読込/書出</button>
+        <button type="button" class="tb-btn" id="btn-open-csv">CSVインポート</button>
+        <a href="./glossary.html" target="_blank" rel="noopener" class="tb-btn" style="text-decoration:none;">用語集</a>
+        <span class="status-pill" id="save-status">自動保存待機</span>
+      </div>
+    </header>
+
+    <!-- 中央Canvas -->
+    <main id="canvas-wrap">
+      <canvas id="editorCanvas"></canvas>
+      <div class="canvas-overlay-bottom">
+        <div id="mode-hint" class="mode-hint"></div>
+        <div class="legend-bar">
+          <span><i class="legend-dot" style="background:#38d9ff"></i>12-4時: 機銃/回避</span>
+          <span><i class="legend-dot" style="background:#ff8a3d"></i>4-8時: 近接/パリィ</span>
+          <span><i class="legend-dot" style="background:#34d399"></i>8-12時: DoT/耐久</span>
+        </div>
+      </div>
+    </main>
+
+    <!-- 右サイドバー（インスペクタ） -->
+    <aside class="sidebar">
+      <div class="sidebar-header">
+        <div id="inspector-title">ツリー概要 / インスペクタ</div>
+      </div>
+      <div id="inspector-body"></div>
+    </aside>
+  </div>
+
+  <!-- ホバーツールチップ -->
+  <div id="node-tooltip" class="hidden"></div>
+
+  <!-- トースト通知 -->
+  <div id="toast-container"></div>
+
+  <!-- モーダル：基本骨格を生成 -->
+  <div id="modal-template" class="modal-backdrop hidden">
+    <div class="modal-card" style="max-width:460px;">
+      <div class="modal-header">
+        <h2>基本骨格を生成</h2>
+        <button type="button" class="icon-btn" data-close-modal>×</button>
+      </div>
+      <p class="modal-desc">
+        中央の逆三角形（2時・6時・10時）から導入経路を伸ばし、3層の六角形（1層:6 / 2層:12 / 3層:18、外縁6頂点はキーストーン）を正三角グリッド上に自動配置します。<br />
+        ※ 実行後も <b>Ctrl+Z (Undo)</b> で元に戻せます。
+      </p>
+      <div class="field-row-2">
+        <label class="field">
+          <span>導入ノード数（各経路）</span>
+          <select id="tpl-intro-count">
+            <option value="2" selected>2個（計45ノード）</option>
+            <option value="3">3個（計48ノード）</option>
+            <option value="4">4個（計51ノード）</option>
+          </select>
+        </label>
+        <label class="field">
+          <span>グリッド間隔 (px)</span>
+          <input type="number" id="tpl-grid-size" value="64" min="40" max="120" step="4" />
+        </label>
+      </div>
+      <div class="modal-actions">
+        <button type="button" class="btn-sm" data-close-modal>キャンセル</button>
+        <button type="button" class="btn-sm accent" id="btn-confirm-template">基本骨格を生成する</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- モーダル：JSON読込 / 書出 -->
+  <div id="modal-json" class="modal-backdrop hidden">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h2>JSON 読込 / 書出 (src/data/skillTree.json 共通形式)</h2>
+        <button type="button" class="icon-btn" data-close-modal>×</button>
+      </div>
+      <p class="modal-desc">
+        ゲーム本体からそのまま <code>fetch('./src/data/skillTree.json')</code> で読み込める共通JSON形式です。ダウンロードしたファイルで <code>src/data/skillTree.json</code> を上書き保存できます。
+      </p>
+      <div class="modal-actions" style="justify-content:flex-start;">
+        <button type="button" class="btn-sm accent" id="btn-json-download">skillTree.json をダウンロード</button>
+        <button type="button" class="btn-sm" id="btn-json-copy">クリップボードにコピー</button>
+        <button type="button" class="btn-sm" id="btn-json-upload">JSONファイルを選択して読込</button>
+        <button type="button" class="btn-sm" id="btn-json-reload-default">初期JSONを再読込</button>
+        <input type="file" id="json-file-input" accept=".json,application/json" class="hidden" />
+      </div>
+      <textarea id="json-textarea" class="modal-code-ta" spellcheck="false"></textarea>
+      <div class="modal-actions">
+        <button type="button" class="btn-sm" data-close-modal>閉じる</button>
+        <button type="button" class="btn-sm accent" id="btn-json-apply-text">テキストのJSONを反映</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- モーダル：CSVインポート -->
+  <div id="modal-csv" class="modal-backdrop hidden">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h2>スプレッドシート CSV インポート</h2>
+        <button type="button" class="icon-btn" data-close-modal>×</button>
+      </div>
+      <p class="modal-desc">
+        見出し行に <code>ID, 層区分, 方向, テーマ領域, ノード種別, 参考接続先, スキル名, 効果メリット, デメリット, 数値パラメータ案, 実装ステータス, 備考メモ</code> を含むCSV（またはスプレッドシートからの直接コピー＆ペースト）を読み込み、既存ノードのIDと一致する項目のスキル名・効果文・デメリット・メモを一括反映します。
+      </p>
+      <div class="modal-actions" style="justify-content:flex-start;">
+        <button type="button" class="btn-sm accent" id="btn-csv-upload">CSVファイルを選択</button>
+        <input type="file" id="csv-file-input" accept=".csv,.tsv,text/csv,text/plain" class="hidden" />
+      </div>
+      <textarea
+        id="csv-textarea"
+        class="modal-code-ta"
+        spellcheck="false"
+        placeholder="ID,層区分,方向,テーマ領域,ノード種別,参考接続先,スキル名,効果メリット,デメリット,数値パラメータ案,実装ステータス,備考メモ&#10;IN-02-1,導入経路,2時,機銃/回避,導入ノード,ST-02,高速装填,機銃の連射速度を上げる,,gunFireRate +12%,draft,序盤向け"
+      ></textarea>
+      <div style="display:flex;flex-direction:column;gap:6px;">
+        <label class="checkbox-row">
+          <input type="checkbox" id="csv-opt-type-theme" />
+          <span>CSVの「ノード種別」「テーマ領域」も既存ノードへ上書き反映する</span>
+        </label>
+        <label class="checkbox-row">
+          <input type="checkbox" id="csv-opt-parse-effects" />
+          <span>「数値パラメータ案」（例: <code>gunDamage +15%, dodgeCost -10</code>）を数値効果へ自動変換する</span>
+        </label>
+      </div>
+      <div id="csv-result-box" class="hidden"></div>
+      <div class="modal-actions">
+        <button type="button" class="btn-sm" data-close-modal>閉じる</button>
+        <button type="button" class="btn-sm accent" id="btn-csv-apply">一致ノードへ一括反映</button>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="./src/editor/editorApp.js"></script>
+</body>
+</html>

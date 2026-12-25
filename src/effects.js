@@ -5,7 +5,8 @@
 // エフェクト・画面揺れ・簡易シンセSE 設定定数
 // ============================================================
 const EFFECT_CONFIG = {
-  // 画面揺れ
+  // 画面揺れ（一旦オフ）
+  shakeEnabled: false,
   shakeDecay: 28,
   shakeMaxOffset: 18,
   shakeParryMelee: 13,
@@ -28,15 +29,19 @@ const EFFECT_CONFIG = {
   // 簡易シンセSE (Web Audio API)
   audioEnabled: true,
   masterVolume: 0.22,
+  maxConcurrentVoices: 14, // 同時発音ボイス数上限（爆音・音割れ防止）
 };
 
 // ============================================================
-// 簡易 Web Audio API シンセSE（外部ファイル不要）
+// 簡易 Web Audio API シンセSE（外部ファイル不要・上限＆リミッター付き）
 // ============================================================
 class SynthAudio {
   constructor() {
     this.ctx = null;
+    this.outputNode = null;
     this.enabled = EFFECT_CONFIG.audioEnabled;
+    this.channelState = new Map();
+    this.voiceEnds = [];
   }
 
   unlock() {
@@ -48,6 +53,22 @@ class SynthAudio {
         return;
       }
       this.ctx = new AudioCtx();
+      // マスターバスにコンプレッサー（リミッター）を挟み、同時再生時の爆音・音割れを物理的に防止
+      const masterGain = this.ctx.createGain();
+      masterGain.gain.value = 1.0;
+      if (typeof this.ctx.createDynamicsCompressor === 'function') {
+        const comp = this.ctx.createDynamicsCompressor();
+        comp.threshold.value = -14;
+        comp.knee.value = 10;
+        comp.ratio.value = 12;
+        comp.attack.value = 0.002;
+        comp.release.value = 0.12;
+        masterGain.connect(comp);
+        comp.connect(this.ctx.destination);
+      } else {
+        masterGain.connect(this.ctx.destination);
+      }
+      this.outputNode = masterGain;
     }
     if (this.ctx.state === 'suspended') {
       this.ctx.resume().catch(() => {});
@@ -58,9 +79,56 @@ class SynthAudio {
     return this.enabled && this.ctx && this.ctx.state === 'running';
   }
 
+  /**
+   * カテゴリ別の最小再生間隔＆同時発音数上限チェック（ミサイル一斉着弾・多段ヒット等の爆音対策）
+   */
+  _acquireChannel(name, minInterval = 0.05, maxConcurrent = 2, duration = 0.15) {
+    if (!this._canPlay()) return false;
+    const now = this.ctx.currentTime;
+    let st = this.channelState.get(name);
+    if (!st) {
+      st = { lastPlayedAt: -999, activeUntil: [] };
+      this.channelState.set(name, st);
+    }
+    // 再生終了済みの枠を解放
+    if (st.activeUntil.length > 0) {
+      st.activeUntil = st.activeUntil.filter((t) => t > now);
+    }
+    if (now - st.lastPlayedAt < minInterval) {
+      return false;
+    }
+    if (st.activeUntil.length >= maxConcurrent) {
+      return false;
+    }
+    st.lastPlayedAt = now;
+    st.activeUntil.push(now + duration);
+    return true;
+  }
+
+  /**
+   * 全体の同時発音ボイス数をチェック＆混雑時のゲイン減衰係数を返す
+   */
+  _acquireVoice(endTime) {
+    if (!this._canPlay()) return 0;
+    const now = this.ctx.currentTime;
+    if (this.voiceEnds.length > 0) {
+      this.voiceEnds = this.voiceEnds.filter((t) => t > now);
+    }
+    if (this.voiceEnds.length >= EFFECT_CONFIG.maxConcurrentVoices) {
+      return 0;
+    }
+    this.voiceEnds.push(endTime);
+    const active = this.voiceEnds.length;
+    // 同時発音が増えるほど穏やかにゲインを抑えて音圧爆発を防止
+    return active <= 3 ? 1 : 1 / Math.sqrt(active / 3);
+  }
+
   _tone(type, freqStart, freqEnd, duration, gainPeak, delay = 0) {
     if (!this._canPlay()) return;
     const now = this.ctx.currentTime + delay;
+    const scale = this._acquireVoice(now + duration + 0.02);
+    if (scale <= 0) return;
+
     const osc = this.ctx.createOscillator();
     const gain = this.ctx.createGain();
     osc.type = type;
@@ -68,12 +136,12 @@ class SynthAudio {
     if (freqEnd !== freqStart) {
       osc.frequency.exponentialRampToValueAtTime(Math.max(20, freqEnd), now + duration);
     }
-    const peak = gainPeak * EFFECT_CONFIG.masterVolume;
+    const peak = Math.max(0.0002, gainPeak * EFFECT_CONFIG.masterVolume * scale);
     gain.gain.setValueAtTime(0.0001, now);
     gain.gain.linearRampToValueAtTime(peak, now + 0.006);
     gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
     osc.connect(gain);
-    gain.connect(this.ctx.destination);
+    gain.connect(this.outputNode || this.ctx.destination);
     osc.start(now);
     osc.stop(now + duration + 0.02);
   }
@@ -81,6 +149,9 @@ class SynthAudio {
   _noise(duration, gainPeak, filterFreq = 1800, filterType = 'bandpass', delay = 0) {
     if (!this._canPlay()) return;
     const now = this.ctx.currentTime + delay;
+    const scale = this._acquireVoice(now + duration + 0.02);
+    if (scale <= 0) return;
+
     const sampleRate = this.ctx.sampleRate;
     const bufferSize = Math.max(1, Math.floor(sampleRate * duration));
     const buffer = this.ctx.createBuffer(1, bufferSize, sampleRate);
@@ -96,90 +167,121 @@ class SynthAudio {
     filter.frequency.setValueAtTime(filterFreq, now);
 
     const gain = this.ctx.createGain();
-    const peak = gainPeak * EFFECT_CONFIG.masterVolume;
+    const peak = Math.max(0.0002, gainPeak * EFFECT_CONFIG.masterVolume * scale);
     gain.gain.setValueAtTime(peak, now);
     gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
 
     source.connect(filter);
     filter.connect(gain);
-    gain.connect(this.ctx.destination);
+    gain.connect(this.outputNode || this.ctx.destination);
     source.start(now);
     source.stop(now + duration + 0.02);
   }
 
   playParryMelee() {
+    if (!this._acquireChannel('parryMelee', 0.05, 2, 0.24)) return;
     // 鋭く澄んだ金属弾き音（倍音重ね）
-    this._tone('triangle', 1280, 960, 0.22, 0.95);
-    this._tone('sine', 2460, 1980, 0.28, 0.65);
-    this._tone('square', 420, 160, 0.08, 0.45);
-    this._noise(0.09, 0.55, 3400, 'highpass');
+    this._tone('triangle', 1280, 960, 0.22, 0.9);
+    this._tone('sine', 2460, 1980, 0.28, 0.6);
+    this._tone('square', 420, 160, 0.08, 0.42);
+    this._noise(0.09, 0.5, 3400, 'highpass');
   }
 
   playParryBullet() {
+    if (!this._acquireChannel('parryBullet', 0.045, 2, 0.16)) return;
     // スターウォーズ風の鋭い反射レーザー音
-    this._tone('sawtooth', 980, 2200, 0.09, 0.55);
-    this._tone('sine', 1960, 1180, 0.16, 0.65, 0.02);
-    this._noise(0.05, 0.35, 4200, 'highpass');
+    this._tone('sawtooth', 980, 2200, 0.09, 0.52);
+    this._tone('sine', 1960, 1180, 0.16, 0.6, 0.02);
+    this._noise(0.05, 0.32, 4200, 'highpass');
   }
 
   playGuard(isHeavy) {
-    this._tone('triangle', isHeavy ? 240 : 320, 95, 0.11, isHeavy ? 0.8 : 0.6);
-    this._noise(0.07, 0.4, 900, 'lowpass');
+    if (!this._acquireChannel('guard', 0.05, 2, 0.11)) return;
+    this._tone('triangle', isHeavy ? 240 : 320, 95, 0.11, isHeavy ? 0.75 : 0.55);
+    this._noise(0.07, 0.36, 900, 'lowpass');
   }
 
   playGuardBreak() {
-    this._tone('sawtooth', 360, 75, 0.32, 0.9);
-    this._tone('square', 190, 55, 0.28, 0.7, 0.04);
-    this._noise(0.24, 0.75, 1600, 'bandpass');
+    if (!this._acquireChannel('guardBreak', 0.12, 1, 0.3)) return;
+    this._tone('sawtooth', 360, 75, 0.32, 0.85);
+    this._tone('square', 190, 55, 0.28, 0.65, 0.04);
+    this._noise(0.24, 0.68, 1600, 'bandpass');
   }
 
   playEnemyBreak() {
+    if (!this._acquireChannel('enemyBreak', 0.1, 1, 0.35)) return;
     // 重厚なブレイク衝撃＋高音の決まり音
-    this._tone('sawtooth', 160, 48, 0.42, 0.95);
-    this._tone('triangle', 740, 1480, 0.26, 0.7, 0.03);
-    this._tone('sine', 1480, 2220, 0.36, 0.55, 0.07);
-    this._noise(0.22, 0.65, 1400, 'bandpass');
+    this._tone('sawtooth', 160, 48, 0.42, 0.85);
+    this._tone('triangle', 740, 1480, 0.26, 0.65, 0.03);
+    this._tone('sine', 1480, 2220, 0.36, 0.5, 0.07);
+    this._noise(0.22, 0.55, 1400, 'bandpass');
   }
 
   playSaberSwing() {
+    if (!this._acquireChannel('saberSwing', 0.05, 2, 0.11)) return;
     this._tone('sine', 420, 180, 0.1, 0.35);
-    this._noise(0.11, 0.32, 2200, 'bandpass');
+    this._noise(0.11, 0.3, 2200, 'bandpass');
   }
 
   playEnemySwing(isHeavy) {
-    this._tone('sawtooth', isHeavy ? 210 : 260, 85, 0.15, 0.4);
-    this._noise(0.14, 0.4, isHeavy ? 1100 : 1600, 'bandpass');
+    if (!this._acquireChannel('enemySwing', 0.06, 2, 0.15)) return;
+    this._tone('sawtooth', isHeavy ? 210 : 260, 85, 0.15, 0.38);
+    this._noise(0.14, 0.36, isHeavy ? 1100 : 1600, 'bandpass');
   }
 
   playHitEnemy(isBreakCrit) {
+    if (!this._acquireChannel('hitEnemy', 0.055, 2, 0.12)) return;
     if (isBreakCrit) {
-      this._tone('square', 520, 180, 0.12, 0.75);
-      this._tone('triangle', 1120, 760, 0.16, 0.65);
+      this._tone('square', 520, 180, 0.12, 0.65);
+      this._tone('triangle', 1120, 760, 0.16, 0.55);
     } else {
-      this._tone('triangle', 340, 130, 0.09, 0.65);
+      this._tone('triangle', 340, 130, 0.09, 0.52);
     }
-    this._noise(0.06, 0.45, 2000, 'bandpass');
+    this._noise(0.06, 0.35, 2000, 'bandpass');
   }
 
   playHitPlayer() {
-    this._tone('sawtooth', 190, 62, 0.2, 0.9);
-    this._noise(0.14, 0.6, 800, 'lowpass');
+    if (!this._acquireChannel('hitPlayer', 0.08, 1, 0.2)) return;
+    this._tone('sawtooth', 190, 62, 0.2, 0.85);
+    this._noise(0.14, 0.55, 800, 'lowpass');
   }
 
   playDodge() {
+    if (!this._acquireChannel('dodge', 0.06, 2, 0.09)) return;
     this._tone('sine', 340, 620, 0.09, 0.3);
-    this._noise(0.09, 0.28, 2800, 'highpass');
+    this._noise(0.09, 0.26, 2800, 'highpass');
   }
 
   playEnemyFire() {
-    this._tone('sawtooth', 620, 260, 0.11, 0.35);
+    if (!this._acquireChannel('enemyFire', 0.06, 2, 0.11)) return;
+    this._tone('sawtooth', 620, 260, 0.11, 0.32);
+  }
+
+  playGunFire() {
+    if (!this._acquireChannel('gunFire', 0.055, 2, 0.05)) return;
+    this._tone('square', 720, 260, 0.035, 0.14);
+  }
+
+  playPulse(isEcho = false) {
+    if (!this._acquireChannel('pulse', 0.07, 2, 0.15)) return;
+    this._tone('sine', isEcho ? 520 : 420, isEcho ? 1480 : 1280, 0.14, isEcho ? 0.28 : 0.38);
+    this._noise(0.1, 0.24, 2200, 'bandpass');
+  }
+
+  playBeamHum() {
+    if (!this._acquireChannel('beamHum', 0.11, 2, 0.14)) return;
+    this._tone('sawtooth', 165, 185, 0.12, 0.18);
+    this._tone('triangle', 520, 480, 0.11, 0.12);
+    this._noise(0.1, 0.12, 1600, 'bandpass');
   }
 
   playLowEnergy() {
-    this._tone('square', 165, 140, 0.08, 0.35);
+    if (!this._acquireChannel('lowEnergy', 0.12, 1, 0.09)) return;
+    this._tone('square', 165, 140, 0.08, 0.32);
   }
 
   playHeal() {
+    if (!this._acquireChannel('heal', 0.12, 1, 0.3)) return;
     // 澄んだ回復チャイム（上昇アルペジオ）
     this._tone('sine', 523.25, 659.25, 0.14, 0.55, 0);
     this._tone('sine', 659.25, 783.99, 0.16, 0.55, 0.06);
@@ -187,6 +289,7 @@ class SynthAudio {
   }
 
   playFocusToggle(enabled) {
+    if (!this._acquireChannel('focus', 0.04, 1, 0.09)) return;
     if (enabled) {
       this._tone('sine', 660, 1180, 0.09, 0.38);
     } else {
@@ -195,20 +298,38 @@ class SynthAudio {
   }
 
   playBossWarning() {
+    if (!this._acquireChannel('bossWarn', 0.4, 1, 0.9)) return;
     this._tone('sawtooth', 220, 180, 0.22, 0.55, 0);
     this._tone('sawtooth', 220, 180, 0.22, 0.55, 0.28);
     this._tone('square', 110, 82, 0.45, 0.45, 0.55);
   }
 
   playBossLand() {
-    this._tone('sawtooth', 140, 38, 0.45, 0.95);
-    this._tone('triangle', 260, 62, 0.38, 0.75);
-    this._noise(0.3, 0.75, 900, 'lowpass');
+    if (!this._acquireChannel('bossLand', 0.2, 1, 0.45)) return;
+    this._tone('sawtooth', 140, 38, 0.45, 0.85);
+    this._tone('triangle', 260, 62, 0.38, 0.65);
+    this._noise(0.3, 0.65, 900, 'lowpass');
   }
 
   playMobDefeat() {
-    this._tone('triangle', 480, 140, 0.16, 0.6);
-    this._noise(0.12, 0.45, 1600, 'bandpass');
+    if (!this._acquireChannel('mobDefeat', 0.065, 2, 0.16)) return;
+    this._tone('triangle', 480, 140, 0.16, 0.5);
+    this._noise(0.12, 0.38, 1600, 'bandpass');
+  }
+
+  playMissileLaunch() {
+    if (!this._acquireChannel('missileLaunch', 0.06, 2, 0.08)) return;
+    this._tone('sawtooth', 360, 160, 0.07, 0.2);
+    this._noise(0.06, 0.18, 2400, 'highpass');
+  }
+
+  playMissileChainExplosion(chainDepth = 0) {
+    if (!this._acquireChannel('missileExplosion', 0.065, 2, 0.22)) return;
+    // 連鎖数に応じて倍音ピッチが上がる気持ちいい誘爆音（同時多発時の音圧抑制込み）
+    const pitchBoost = Math.min(12, chainDepth) * 48;
+    this._tone('sawtooth', 165 + pitchBoost * 0.2, 46, 0.22, 0.5);
+    this._tone('triangle', 520 + pitchBoost, 280 + pitchBoost * 0.5, 0.15, 0.34);
+    this._noise(0.16, 0.4, 1100, 'lowpass');
   }
 }
 
@@ -239,6 +360,7 @@ class EffectManager {
   }
 
   addShake(amount) {
+    if (!EFFECT_CONFIG.shakeEnabled) return;
     this.shakeIntensity = Math.min(
       EFFECT_CONFIG.shakeMaxOffset,
       Math.max(this.shakeIntensity, amount) + amount * 0.25
@@ -246,6 +368,7 @@ class EffectManager {
   }
 
   getShakeOffset() {
+    if (!EFFECT_CONFIG.shakeEnabled) return { x: 0, y: 0 };
     return { x: this.shakeX, y: this.shakeY };
   }
 
@@ -273,7 +396,12 @@ class EffectManager {
       drag = 0.9,
     } = opts;
 
-    for (let i = 0; i < count; i++) {
+    const MAX_SPARKS = 260;
+    const allowed = Math.min(count, Math.max(0, MAX_SPARKS - this.sparks.length + Math.min(count, 40)));
+    if (this.sparks.length + allowed > MAX_SPARKS) {
+      this.sparks.splice(0, this.sparks.length + allowed - MAX_SPARKS);
+    }
+    for (let i = 0; i < allowed; i++) {
       const a = angle + (Math.random() - 0.5) * spread;
       const spd = speedMin + Math.random() * (speedMax - speedMin);
       const life = lifeMin + Math.random() * (lifeMax - lifeMin);
@@ -303,6 +431,10 @@ class EffectManager {
       size = 3.2,
     } = opts;
 
+    const MAX_GATHER = 120;
+    if (this.gatherParticles.length + count > MAX_GATHER) {
+      this.gatherParticles.splice(0, Math.min(this.gatherParticles.length, this.gatherParticles.length + count - MAX_GATHER));
+    }
     for (let i = 0; i < count; i++) {
       const a = Math.random() * Math.PI * 2;
       const dist = radiusMin + Math.random() * (radiusMax - radiusMin);
@@ -321,6 +453,7 @@ class EffectManager {
   }
 
   spawnRing(x, y, startRadius, endRadius, color, lineWidth = 4, duration = 0.24) {
+    if (this.rings.length >= 48) this.rings.shift();
     this.rings.push({
       x,
       y,
@@ -334,6 +467,7 @@ class EffectManager {
   }
 
   spawnSlashArc(x, y, angle, arcAngle, radius, color, duration = 0.16, swingDir = 1, isHeavy = false) {
+    if (this.slashes.length >= 32) this.slashes.shift();
     this.slashes.push({
       x,
       y,
@@ -361,6 +495,7 @@ class EffectManager {
   }
 
   spawnFloatingText(x, y, text, color = '#ffffff', scale = 1, duration = 0.65) {
+    if (this.texts.length >= 45) this.texts.shift();
     this.texts.push({
       x,
       y,
@@ -640,6 +775,48 @@ class EffectManager {
       width: 2.6,
     });
     this.audio.playMobDefeat();
+  }
+
+  playMissileLaunch(x, y, angle) {
+    this.spawnSparks(x, y, 4, {
+      color: '#ff9f43',
+      secondaryColor: '#ffe066',
+      speedMin: 55,
+      speedMax: 150,
+      angle: angle + Math.PI,
+      spread: 0.8,
+      lifeMin: 0.08,
+      lifeMax: 0.16,
+      length: 8,
+      width: 2.2,
+    });
+    this.audio.playMissileLaunch();
+  }
+
+  playMissileChainExplosion(x, y, chainDepth = 0, radius = 112) {
+    this.addShake(Math.min(11, 5.5 + chainDepth * 0.65));
+    if (chainDepth === 0) {
+      this.addFlash('#ff9f43', 0.18, 0.12);
+    }
+    this.spawnRing(x, y, 12, radius, '#ff8c1a', 6, 0.28);
+    this.spawnRing(x, y, 8, radius * 0.72, '#fff0a6', 3.5, 0.2);
+    this.spawnSparks(x, y, 18, {
+      color: '#ff8c1a',
+      secondaryColor: '#fff3b0',
+      speedMin: 140,
+      speedMax: 480,
+      spread: Math.PI * 2,
+      lifeMin: 0.14,
+      lifeMax: 0.32,
+      length: 14,
+      width: 3,
+    });
+    if (chainDepth === 0) {
+      this.spawnFloatingText(x, y - 26, 'CHAIN!!', '#ffb347', 1.2, 0.65);
+    } else if (chainDepth >= 2 && chainDepth % 2 === 0) {
+      this.spawnFloatingText(x, y - 24, `x${chainDepth + 1}`, '#ffe066', 1.05, 0.45);
+    }
+    this.audio.playMissileChainExplosion(chainDepth);
   }
 
   // ---- 更新・描画 ----

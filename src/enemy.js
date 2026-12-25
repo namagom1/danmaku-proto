@@ -1,14 +1,172 @@
 (function (NS) {
 'use strict';
 
-const { Bullet, BULLET_CONFIG, normalizeAngle } = NS;
+const { Bullet, BULLET_CONFIG, Missile, MISSILE_CONFIG, normalizeAngle } = NS;
+
+function getSkillStats() {
+  return typeof NS.getActiveSkillStats === 'function' ? NS.getActiveSkillStats() : null;
+}
+
+function getDiffScale() {
+  if (typeof NS.getActiveDifficultyScaling === 'function') {
+    return NS.getActiveDifficultyScaling();
+  }
+  return { hpMult: 1, postureMult: 1, damageMult: 1 };
+}
+
+function getMasterCharges() {
+  return typeof NS.getPlayerMasterCharges === 'function' ? NS.getPlayerMasterCharges() : 0;
+}
+
+function notifyEnemyBroken(entity) {
+  if (typeof NS.onEnemyBroken === 'function') {
+    NS.onEnemyBroken(entity);
+  }
+}
+
+function getEffectiveBreakMultiplier(baseMult, isMelee = false) {
+  const s = getSkillStats();
+  if (!s || typeof NS.calculateBreakMultiplier !== 'function') return baseMult;
+  return NS.calculateBreakMultiplier(s, baseMult, getMasterCharges(), isMelee);
+}
+
+function getEffectiveBreakDuration(baseDur) {
+  const s = getSkillStats();
+  if (!s || !s.enemyBreakDuration) return baseDur;
+  return NS.evalBucket(baseDur, s.enemyBreakDuration, 0.3);
+}
+
+function getPostureDamageMultiplier(isParry = false, entity = null) {
+  const s = getSkillStats();
+  let inc = 0;
+  let more = 1;
+  if (s && s.postureDamage) {
+    inc += s.postureDamage.inc;
+    more *= s.postureDamage.more;
+  }
+  if (isParry && s && s.parryPostureDamage) {
+    inc += s.parryPostureDamage.inc;
+    more *= s.parryPostureDamage.more;
+  }
+  const mc = getMasterCharges();
+  if (mc > 0 && s && s.masterChargePostureMorePct > 0) {
+    more *= 1 + (mc * s.masterChargePostureMorePct) / 100;
+  }
+  // 帯磁：体幹ゲージへのダメージが20%（帯磁効果でスケール）上昇
+  const a = entity && entity.ailments;
+  if (a && a.magnetTimer > 0 && a.magnetPostureVulnPct > 0) {
+    more *= 1 + a.magnetPostureVulnPct / 100;
+  }
+  return Math.max(0.1, (1 + inc / 100) * more);
+}
+
+function hasAnyAilment(entity) {
+  const a = entity && entity.ailments;
+  if (!a) return false;
+  return a.traumaTimer > 0 || a.magnetTimer > 0;
+}
+
+function applyAilmentBonusToDamage(entity, dmg) {
+  let out = dmg;
+  const a = entity && entity.ailments;
+  // 外傷：ライフへのダメージが20%（外傷効果でスケール）上昇
+  if (a && a.traumaTimer > 0 && a.traumaVulnPct > 0) {
+    out *= 1 + a.traumaVulnPct / 100;
+  }
+  // メルトダウンMOD：熱ダメージを受けている敵への融解（被ダメージ上昇）
+  const hb = entity && entity.heatBurn;
+  if (hb && hb.dps > 0.5 && hb.meltdownVulnPct > 0) {
+    out *= 1 + hb.meltdownVulnPct / 100;
+  }
+  const s = getSkillStats();
+  if (hasAnyAilment(entity) && s && s.ailmentTargetDamageMore) {
+    out *= Math.max(0.1, 1 + s.ailmentTargetDamageMore.inc / 100) * s.ailmentTargetDamageMore.more;
+  }
+  return out;
+}
+
+/**
+ * 継続ダメージ（熱エリア等・非ヒット扱い）を毎フレーム滑らかに適用する
+ * ・ヒットフラッシュ／ヒット音／ヒット時トリガー（覇者チャージ・スプリット等）は一切発生させない
+ */
+function applySmoothDotDamage(entity, rawDamage, postureChip = 0, effects = null, isBoss = false) {
+  if (!entity || !(rawDamage > 0)) return { finalDamage: 0, defeated: false, broke: false };
+  if (entity.kind === 'training_dummy' && typeof entity.takeDotDamage === 'function') {
+    return entity.takeDotDamage(rawDamage, postureChip, effects);
+  }
+  if (entity.alive === false || entity.hp <= 0) {
+    return { finalDamage: 0, defeated: false, broke: false };
+  }
+
+  let mult = 1;
+  if (entity.isBroken) {
+    const baseMult = isBoss
+      ? (entity.cfg && entity.cfg.breakDamageMultiplier) || ENEMY_CONFIG.breakDamageMultiplier
+      : MOB_CONFIG.saberStunDamageMult;
+    mult = getEffectiveBreakMultiplier(baseMult, false);
+  }
+  const finalDamage = applyAilmentBonusToDamage(entity, rawDamage * mult);
+  entity.hp = Math.max(0, entity.hp - finalDamage);
+
+  let broke = false;
+  if (postureChip > 0 && !entity.isBroken && typeof entity.applyPostureDamage === 'function') {
+    const pr = entity.applyPostureDamage(postureChip, effects);
+    if (pr && pr.broke) broke = true;
+  }
+
+  if (entity.isBroken && entity.hp > 0) {
+    tryBreakExecute(entity, effects);
+  }
+
+  const defeated = entity.hp <= 0;
+  if (defeated && !isBoss) {
+    entity.alive = false;
+    if (effects) {
+      if (entity.kind === 'destructible_target') {
+        effects.playEnemyBreak(entity.x, entity.y);
+        effects.spawnFloatingText(entity.x, entity.y - entity.radius - 20, 'TARGET DESTROYED!', '#ffe066', 1.3, 0.9);
+      } else {
+        effects.playMobDefeat(entity.x, entity.y, '#ff9f43');
+      }
+    }
+  } else if (defeated && isBoss && entity.unitColor) {
+    entity.alive = false;
+    if (effects) {
+      effects.playEnemyBreak(entity.x, entity.y);
+      effects.spawnFloatingText(entity.x, entity.y - 40, `${entity.bossName} DOWN!`, entity.unitColor, 1.3, 0.9);
+    }
+  }
+
+  return { finalDamage, defeated, broke };
+}
+
+function tryBreakExecute(entity, effects) {
+  const s = getSkillStats();
+  if (!s || !(s.breakExecuteThresholdPct > 0)) return false;
+  if (entity.hp <= 0) return false;
+  if (entity.hp <= entity.maxHp * (s.breakExecuteThresholdPct / 100)) {
+    entity.hp = 0;
+    effects.spawnFloatingText(
+      entity.x,
+      entity.y - entity.radius - 36,
+      'EXECUTE!!',
+      '#ff4757',
+      1.55,
+      0.95
+    );
+    effects.spawnRing(entity.x, entity.y, entity.radius * 0.5, entity.radius * 2.5, '#ff4757', 5, 0.34);
+    effects.playEnemyBreak(entity.x, entity.y);
+    return true;
+  }
+  return false;
+}
 
 // ============================================================
 // 敵（テスト用ボス）設定定数（調整用パラメータ）
 // ============================================================
 const ENEMY_CONFIG = {
   radius: 52, // 従来の約2倍サイズ
-  maxHp: 360,
+  maxHp: 1400,
   maxPosture: 100,
   moveSpeed: 150,
 
@@ -90,6 +248,77 @@ const ENEMY_CONFIG = {
 };
 
 // ============================================================
+// Mission 2 ボス：MISSILE MAN 設定定数（調整用パラメータ）
+// ============================================================
+const MISSILE_MAN_CONFIG = {
+  bossName: 'MISSILE MAN',
+  radius: 50,
+  maxHp: 1700,
+  maxPosture: 110,
+
+  // 飛来演出
+  entranceFlyDuration: 0.72,
+  entrancePostLandDelay: 0.55,
+
+  // 体幹＆ブレイク
+  breakDuration: 3.0,
+  breakDamageMultiplier: 2.75,
+  postureRegenDelay: 3.6,
+  postureRegenRate: 9,
+  parryMeleePostureDamage: 35,
+  saberPostureChip: 3,
+
+  // ゆらゆらランダム移動（正面にプレイヤーを捉え続ける）
+  swaySpeed: 155,
+  swayWanderIntervalMin: 0.65,
+  swayWanderIntervalMax: 1.35,
+  preferredMinDist: 230,
+  preferredMaxDist: 420,
+
+  // 行動間隔＆間合い
+  closeRange: 220,
+  actionCooldownMin: 0.55,
+  actionCooldownMax: 0.95,
+
+  // 左右ミサイル連射（各10発・計20発）
+  missileTelegraph: 0.44,
+  missilePairsCount: 10, // 左右それぞれ10発ずつ
+  missileFireInterval: 0.095,
+  missileRecover: 0.28,
+  missileToDashSlashChance: 0.78, // ミサイル後は高確率でダッシュ斬りへ派生
+
+  // ダッシュ斬り（振りかぶり → 突進しながら斬撃）
+  dashSlashTelegraph: 0.52,
+  dashSlashLockRemaining: 0.18,
+  dashSlashPullbackDist: 40,
+  dashSlashDuration: 0.25,
+  dashSlashMaxDist: 360,
+  dashSlashRange: 174,
+  dashSlashArc: (140 * Math.PI) / 180,
+  dashSlashDamage: 24,
+  dashSlashRecover: 0.48,
+
+  // 遠距離：3連射弾（赤い収束粒子）
+  shotTelegraph: 0.42,
+  shotBurstCount: 3,
+  shotBurstInterval: 0.24,
+  shotSpeed: BULLET_CONFIG.enemySpeed,
+  shotRecover: 0.4,
+  shotGatherInterval: 0.03,
+
+  // 近距離：薙ぎ払い
+  sweepTelegraph: 0.48,
+  sweepLockRemaining: 0.16,
+  sweepActive: 0.13,
+  sweepRange: 176,
+  sweepArc: (145 * Math.PI) / 180,
+  sweepDamage: 22,
+  sweepRecover: 0.42,
+
+  parryGlintLeadTime: 0.15,
+};
+
+// ============================================================
 // 雑魚敵（敵A: 飛来射撃 / 敵B: 漂流セイバー）設定定数
 // ============================================================
 const MOB_CONFIG = {
@@ -102,7 +331,7 @@ const MOB_CONFIG = {
   shooterTelegraph: 0.46,
   shooterBulletSpeed: 375,
   shooterBulletDamage: 12,
-  shooterProgressValue: 13,
+  shooterProgressValue: 7,
 
   // 敵B：漂うように接近し、セイバーを振る
   saberRadius: 18,
@@ -119,12 +348,13 @@ const MOB_CONFIG = {
   saberRecover: 0.52,
   saberParryStun: 1.25,
   saberStunDamageMult: 2.0,
-  saberProgressValue: 15,
+  saberProgressValue: 8,
   parryGlintLeadTime: 0.15,
 };
 
 class Enemy {
   constructor(x, y) {
+    this.bossName = 'TEST SENTINEL';
     this.reset(x, y);
   }
 
@@ -136,14 +366,17 @@ class Enemy {
     this.angle = Math.PI;
     this.radius = ENEMY_CONFIG.radius;
 
-    this.hp = ENEMY_CONFIG.maxHp;
-    this.maxHp = ENEMY_CONFIG.maxHp;
-    this.posture = ENEMY_CONFIG.maxPosture;
-    this.maxPosture = ENEMY_CONFIG.maxPosture;
+    const diff = getDiffScale();
+    this.damageMult = diff.damageMult;
+    this.maxHp = Math.round(ENEMY_CONFIG.maxHp * diff.hpMult);
+    this.hp = this.maxHp;
+    this.maxPosture = Math.round(ENEMY_CONFIG.maxPosture * diff.postureMult);
+    this.posture = this.maxPosture;
     this.postureRegenDelayTimer = 0;
 
     this.isBroken = false;
     this.breakTimer = 0;
+    this.currentBreakDuration = ENEMY_CONFIG.breakDuration;
     this.hitFlashTimer = 0;
     this.parryStaggerTimer = 0;
     this.lastHitSaberSwingId = -1;
@@ -218,7 +451,7 @@ class Enemy {
         angle: this.attackAngle,
         range: ENEMY_CONFIG.sweepRange,
         arcAngle: ENEMY_CONFIG.sweepArc,
-        damage: ENEMY_CONFIG.sweepDamage,
+        damage: Math.round(ENEMY_CONFIG.sweepDamage * (this.damageMult || 1)),
       };
     }
     if (this.state === 'melee_combo') {
@@ -229,7 +462,7 @@ class Enemy {
         angle: this.attackAngle,
         range: ENEMY_CONFIG.comboRange,
         arcAngle: ENEMY_CONFIG.comboArc,
-        damage: ENEMY_CONFIG.comboDamage,
+        damage: Math.round(ENEMY_CONFIG.comboDamage * (this.damageMult || 1)),
       };
     }
     if (this.state === 'lunge_slash') {
@@ -240,7 +473,7 @@ class Enemy {
         angle: this.attackAngle,
         range: ENEMY_CONFIG.lungeSlashRange,
         arcAngle: ENEMY_CONFIG.lungeSlashArc,
-        damage: ENEMY_CONFIG.lungeDamage,
+        damage: Math.round(ENEMY_CONFIG.lungeDamage * (this.damageMult || 1)),
       };
     }
     return null;
@@ -252,7 +485,17 @@ class Enemy {
 
   onMeleeParried(playerX, playerY, effects) {
     this.attackHitResolved = true;
-    this.posture = Math.max(0, this.posture - ENEMY_CONFIG.parryMeleePostureDamage);
+    const s = getSkillStats();
+    // パリィ時、敵の現在体幹ゲージのX%に等しい値をダメージとして与える (CL-45-06)
+    if (s && s.parryPostureRatioDmgPct > 0 && this.posture > 0) {
+      const postureRatioDmg = this.posture * (s.parryPostureRatioDmgPct / 100);
+      this.hp = Math.max(0, this.hp - postureRatioDmg);
+      this.hitFlashTimer = 0.13;
+      effects.playHitEnemy(this.x, this.y, postureRatioDmg, false);
+    }
+
+    const postureMult = getPostureDamageMultiplier(true, this);
+    this.posture = Math.max(0, this.posture - ENEMY_CONFIG.parryMeleePostureDamage * postureMult);
     this.postureRegenDelayTimer = ENEMY_CONFIG.postureRegenDelay;
     this.parryStaggerTimer = 0.14;
 
@@ -268,17 +511,32 @@ class Enemy {
     return { broke: false };
   }
 
-  takeDamage(rawDamage, postureChip, effects) {
+  applyPostureDamage(rawPosture, effects) {
+    if (this.isBroken || rawPosture <= 0) return { broke: false };
+    const postureMult = getPostureDamageMultiplier(false, this);
+    this.posture = Math.max(0, this.posture - rawPosture * postureMult);
+    this.postureRegenDelayTimer = ENEMY_CONFIG.postureRegenDelay;
+    if (this.posture <= 0) {
+      this.enterBreak(effects);
+      return { broke: true };
+    }
+    return { broke: false };
+  }
+
+  takeDamage(rawDamage, postureChip, effects, isMelee = false) {
     const isBreakCrit = this.isBroken;
-    const multiplier = isBreakCrit ? ENEMY_CONFIG.breakDamageMultiplier : 1;
-    const finalDamage = rawDamage * multiplier;
+    const multiplier = isBreakCrit
+      ? getEffectiveBreakMultiplier(ENEMY_CONFIG.breakDamageMultiplier, isMelee)
+      : 1;
+    const finalDamage = applyAilmentBonusToDamage(this, rawDamage * multiplier);
 
     this.hp = Math.max(0, this.hp - finalDamage);
     this.hitFlashTimer = 0.13;
 
     let broke = false;
     if (!this.isBroken && postureChip > 0) {
-      this.posture = Math.max(0, this.posture - postureChip);
+      const postureMult = getPostureDamageMultiplier(false, this);
+      this.posture = Math.max(0, this.posture - postureChip * postureMult);
       this.postureRegenDelayTimer = ENEMY_CONFIG.postureRegenDelay;
       if (this.posture <= 0) {
         this.enterBreak(effects);
@@ -287,19 +545,33 @@ class Enemy {
     }
 
     effects.playHitEnemy(this.x, this.y, finalDamage, isBreakCrit);
-    return { finalDamage, isBreakCrit, broke };
+    const executed = this.isBroken ? tryBreakExecute(this, effects) : false;
+    return { finalDamage, isBreakCrit, broke, executed };
+  }
+
+  // 余波など「他補正で一切スケールされない特殊ダメージ」専用
+  takeSpecialDamage(rawDamage, effects) {
+    const finalDamage = Math.max(0, rawDamage);
+    this.hp = Math.max(0, this.hp - finalDamage);
+    this.hitFlashTimer = 0.13;
+    effects.playHitEnemy(this.x, this.y, finalDamage, false);
+    const executed = this.isBroken ? tryBreakExecute(this, effects) : false;
+    return { finalDamage, isBreakCrit: false, broke: false, executed };
   }
 
   enterBreak(effects) {
     this.isBroken = true;
     this.posture = 0;
-    this.breakTimer = ENEMY_CONFIG.breakDuration;
+    this.currentBreakDuration = getEffectiveBreakDuration(ENEMY_CONFIG.breakDuration);
+    this.breakTimer = this.currentBreakDuration;
     this.state = 'broken';
     this.phase = 'idle';
     this.attackHitResolved = true;
     this.vx = 0;
     this.vy = 0;
     effects.playEnemyBreak(this.x, this.y);
+    notifyEnemyBroken(this);
+    tryBreakExecute(this, effects);
   }
 
   update(dt, player, arenaWidth, arenaHeight, bullets, effects) {
@@ -307,7 +579,15 @@ class Enemy {
     if (this.parryStaggerTimer > 0) this.parryStaggerTimer = Math.max(0, this.parryStaggerTimer - dt);
 
     // ---- 飛来登場演出 ----
-    if (this.state === 'entering') {
+    if (this.state === 'stunned') {
+      this.timer -= dt;
+      if (this.timer <= 0) {
+        this.state = 'hover';
+        this.isBroken = false;
+        this.timer = 0.7;
+      }
+      return;
+    } else if (this.state === 'entering') {
       this.entranceTimer -= dt;
       if (this.phase === 'fly') {
         const p = 1 - Math.max(0, this.entranceTimer) / ENEMY_CONFIG.entranceFlyDuration;
@@ -568,7 +848,8 @@ class Enemy {
     const muzzleDist = this.radius + 12;
     const bx = this.x + Math.cos(angle) * muzzleDist;
     const by = this.y + Math.sin(angle) * muzzleDist;
-    bullets.push(new Bullet(bx, by, angle, { owner: 'enemy', speed, sourceEnemy: this }));
+    const dmg = Math.round(BULLET_CONFIG.enemyDamage * (this.damageMult || 1));
+    bullets.push(new Bullet(bx, by, angle, { owner: 'enemy', speed, damage: dmg, sourceEnemy: this }));
     effects.playEnemyFire(bx, by, angle);
   }
 
@@ -856,7 +1137,65 @@ class Enemy {
   }
 
   // ---- 床面ガイドは使用せず、本体モーションと粒子で予兆を表現 ----
-  drawTelegraph() {}
+  drawTelegraph(ctx) {
+    if (this.isBroken || this.state !== 'dash_slash' || this.phase !== 'telegraph') return;
+    const progress = 1 - Math.max(0, this.phaseTimer) / Math.max(0.01, this.phaseDuration);
+    const isLocked = this.phaseTimer <= MISSILE_MAN_CONFIG.dashSlashLockRemaining;
+    const dist = Math.hypot(this.dashTargetX - this.x, this.dashTargetY - this.y);
+    const angle = this.attackAngle;
+
+    ctx.save();
+    ctx.translate(this.x, this.y);
+    ctx.rotate(angle);
+
+    // 突進進路の警告レーン
+    const laneHalfW = this.radius * 0.85;
+    const laneAlpha = isLocked ? 0.34 : 0.14 + progress * 0.14;
+    const grad = ctx.createLinearGradient(0, 0, dist, 0);
+    grad.addColorStop(0, `rgba(255, 140, 26, ${laneAlpha})`);
+    grad.addColorStop(0.7, `rgba(255, 42, 75, ${laneAlpha * 1.15})`);
+    grad.addColorStop(1, `rgba(255, 224, 102, ${laneAlpha * 0.6})`);
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, -laneHalfW, dist, laneHalfW * 2);
+
+    // レーン外枠の破線
+    ctx.strokeStyle = isLocked ? '#fff0a6' : 'rgba(255, 120, 48, 0.85)';
+    ctx.lineWidth = isLocked ? 3 : 2;
+    ctx.setLineDash([12, 8]);
+    ctx.beginPath();
+    ctx.moveTo(0, -laneHalfW);
+    ctx.lineTo(dist, -laneHalfW);
+    ctx.moveTo(0, laneHalfW);
+    ctx.lineTo(dist, laneHalfW);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    // 進行方向を示すアニメーション矢印（>>>）
+    const chevronCount = Math.max(2, Math.floor(dist / 70));
+    const shift = (progress * 180) % 70;
+    ctx.strokeStyle = isLocked ? '#ffffff' : '#ffe066';
+    ctx.lineWidth = 3;
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    for (let i = 0; i < chevronCount; i++) {
+      const cx = 36 + i * 70 + shift * 0.45;
+      if (cx > dist - 14) continue;
+      ctx.beginPath();
+      ctx.moveTo(cx - 12, -14);
+      ctx.lineTo(cx + 4, 0);
+      ctx.lineTo(cx - 12, 14);
+      ctx.stroke();
+    }
+
+    // 収束警告リング
+    ctx.strokeStyle = isLocked ? '#ff4757' : '#ffb347';
+    ctx.lineWidth = isLocked ? 4 : 2.5;
+    ctx.beginPath();
+    ctx.arc(0, 0, this.radius + 14 + (1 - progress) * 44, 0, Math.PI * 2);
+    ctx.stroke();
+
+    ctx.restore();
+  }
 
   // ---- 敵本体描画 ----
   draw(ctx) {
@@ -870,8 +1209,10 @@ class Enemy {
 
     // ブレイク状態の残り時間リング＆無防備オーラ
     if (this.isBroken) {
-      const ratio = Math.max(0, this.breakTimer / ENEMY_CONFIG.breakDuration);
+      const effDur = this.currentBreakDuration || ENEMY_CONFIG.breakDuration;
+      const ratio = Math.max(0, this.breakTimer / effDur);
       const pulse = 0.6 + 0.4 * Math.sin(this.breakTimer * 18);
+      const effMult = getEffectiveBreakMultiplier(ENEMY_CONFIG.breakDamageMultiplier);
 
       ctx.save();
       ctx.strokeStyle = 'rgba(255, 224, 102, 0.22)';
@@ -896,7 +1237,7 @@ class Enemy {
       ctx.font = '900 15px "Segoe UI", system-ui, sans-serif';
       ctx.textAlign = 'center';
       ctx.fillStyle = '#ffe066';
-      ctx.fillText(`BREAK x${ENEMY_CONFIG.breakDamageMultiplier}`, 0, -this.radius - 26);
+      ctx.fillText(`BREAK x${effMult.toFixed(2)}`, 0, -this.radius - 26);
       ctx.restore();
     }
 
@@ -1142,20 +1483,25 @@ class Enemy {
 class MobShooter {
   constructor(startX, startY, targetX, targetY) {
     this.kind = 'shooter';
+    this.rewardType = 'mob_shooter';
     this.x = startX;
     this.y = startY;
     this.startX = startX;
     this.startY = startY;
     this.targetX = targetX;
     this.targetY = targetY;
+    const diff = getDiffScale();
+    this.damageMult = diff.damageMult;
     this.radius = MOB_CONFIG.shooterRadius;
-    this.hp = MOB_CONFIG.shooterMaxHp;
-    this.maxHp = MOB_CONFIG.shooterMaxHp;
+    this.maxHp = Math.round(MOB_CONFIG.shooterMaxHp * diff.hpMult);
+    this.hp = this.maxHp;
+    this.posture = 26;
+    this.isBroken = false;
     this.alive = true;
     this.progressValue = MOB_CONFIG.shooterProgressValue;
 
     this.angle = Math.atan2(targetY - startY, targetX - startX);
-    this.state = 'entering'; // 'entering' | 'hover' | 'telegraph'
+    this.state = 'entering'; // 'entering' | 'hover' | 'telegraph' | 'stunned'
     this.timer = MOB_CONFIG.shooterFlyDuration;
     this.chargeParticleTimer = 0;
     this.hitFlashTimer = 0;
@@ -1167,16 +1513,55 @@ class MobShooter {
     return null;
   }
 
-  takeDamage(rawDamage, effects) {
-    this.hp = Math.max(0, this.hp - rawDamage);
+  applyPostureDamage(rawPosture, effects) {
+    if (this.state === 'stunned' || rawPosture <= 0) return { broke: false };
+    this.posture -= rawPosture * getPostureDamageMultiplier(false, this);
+    if (this.posture <= 0) {
+      this.posture = 26;
+      this.state = 'stunned';
+      this.isBroken = true;
+      this.timer = getEffectiveBreakDuration(MOB_CONFIG.saberParryStun);
+      effects.spawnFloatingText(this.x, this.y - 24, 'BREAK!', '#ffe066', 1.05, 0.6);
+      effects.spawnRing(this.x, this.y, this.radius, this.radius + 28, '#ffe066', 3, 0.24);
+      notifyEnemyBroken(this);
+      if (tryBreakExecute(this, effects)) {
+        this.alive = false;
+        effects.playMobDefeat(this.x, this.y, '#ff4757');
+        return { broke: true, executed: true };
+      }
+      return { broke: true };
+    }
+    return { broke: false };
+  }
+
+  takeDamage(rawDamage, effects, isMelee = false) {
+    const isBreakCrit = this.state === 'stunned';
+    const mult = isBreakCrit ? getEffectiveBreakMultiplier(MOB_CONFIG.saberStunDamageMult, isMelee) : 1;
+    const finalDamage = applyAilmentBonusToDamage(this, rawDamage * mult);
+    this.hp = Math.max(0, this.hp - finalDamage);
     this.hitFlashTimer = 0.12;
-    effects.playHitEnemy(this.x, this.y, rawDamage, false);
+    effects.playHitEnemy(this.x, this.y, finalDamage, isBreakCrit);
+    const executed = isBreakCrit ? tryBreakExecute(this, effects) : false;
     if (this.hp <= 0) {
       this.alive = false;
-      effects.playMobDefeat(this.x, this.y, '#ff3b6b');
-      return { defeated: true };
+      effects.playMobDefeat(this.x, this.y, executed ? '#ff4757' : '#ff3b6b');
+      return { defeated: true, isStunCrit: isBreakCrit, executed, finalDamage };
     }
-    return { defeated: false };
+    return { defeated: false, isStunCrit: isBreakCrit, executed: false, finalDamage };
+  }
+
+  takeSpecialDamage(rawDamage, effects) {
+    const finalDamage = Math.max(0, rawDamage);
+    this.hp = Math.max(0, this.hp - finalDamage);
+    this.hitFlashTimer = 0.12;
+    effects.playHitEnemy(this.x, this.y, finalDamage, false);
+    const executed = this.state === 'stunned' ? tryBreakExecute(this, effects) : false;
+    if (this.hp <= 0) {
+      this.alive = false;
+      effects.playMobDefeat(this.x, this.y, executed ? '#ff4757' : '#ff3b6b');
+      return { defeated: true, isStunCrit: false, executed, finalDamage };
+    }
+    return { defeated: false, isStunCrit: false, executed: false, finalDamage };
   }
 
   update(dt, player, _arenaWidth, _arenaHeight, bullets, effects) {
@@ -1186,7 +1571,15 @@ class MobShooter {
 
     const angleToPlayer = Math.atan2(player.y - this.y, player.x - this.x);
 
-    if (this.state === 'entering') {
+    if (this.state === 'stunned') {
+      this.timer -= dt;
+      if (this.timer <= 0) {
+        this.state = 'hover';
+        this.isBroken = false;
+        this.timer = 0.7;
+      }
+      return;
+    } else if (this.state === 'entering') {
       this.timer -= dt;
       const p = 1 - Math.max(0, this.timer) / MOB_CONFIG.shooterFlyDuration;
       const ease = 1 - Math.pow(1 - p, 3);
@@ -1236,7 +1629,7 @@ class MobShooter {
           new Bullet(mx, my, this.angle, {
             owner: 'enemy',
             speed: MOB_CONFIG.shooterBulletSpeed,
-            damage: MOB_CONFIG.shooterBulletDamage,
+            damage: Math.round(MOB_CONFIG.shooterBulletDamage * (this.damageMult || 1)),
             sourceEnemy: this,
           })
         );
@@ -1318,11 +1711,16 @@ class MobShooter {
 class MobSaber {
   constructor(startX, startY) {
     this.kind = 'saber';
+    this.rewardType = 'mob_saber';
     this.x = startX;
     this.y = startY;
+    const diff = getDiffScale();
+    this.damageMult = diff.damageMult;
     this.radius = MOB_CONFIG.saberRadius;
-    this.hp = MOB_CONFIG.saberMaxHp;
-    this.maxHp = MOB_CONFIG.saberMaxHp;
+    this.maxHp = Math.round(MOB_CONFIG.saberMaxHp * diff.hpMult);
+    this.hp = this.maxHp;
+    this.posture = 30;
+    this.isBroken = false;
     this.alive = true;
     this.progressValue = MOB_CONFIG.saberProgressValue;
 
@@ -1349,7 +1747,7 @@ class MobSaber {
       angle: this.attackAngle,
       range: MOB_CONFIG.saberRange,
       arcAngle: MOB_CONFIG.saberArc,
-      damage: MOB_CONFIG.saberDamage,
+      damage: Math.round(MOB_CONFIG.saberDamage * (this.damageMult || 1)),
     };
   }
 
@@ -1360,26 +1758,71 @@ class MobSaber {
   onMeleeParried(playerX, playerY, effects) {
     this.attackHitResolved = true;
     this.state = 'stunned';
-    this.timer = MOB_CONFIG.saberParryStun;
+    this.isBroken = true;
+    this.timer = getEffectiveBreakDuration(MOB_CONFIG.saberParryStun);
     const pushAngle = Math.atan2(this.y - playerY, this.x - playerX);
     this.x += Math.cos(pushAngle) * 28;
     this.y += Math.sin(pushAngle) * 28;
-    effects.spawnFloatingText(this.x, this.y - 26, 'STUN!', '#ffe066', 1.0, 0.6);
+    effects.spawnFloatingText(this.x, this.y - 26, 'BREAK!', '#ffe066', 1.1, 0.65);
+    effects.spawnRing(this.x, this.y, this.radius, this.radius + 32, '#ffe066', 3, 0.24);
+    notifyEnemyBroken(this);
+    if (tryBreakExecute(this, effects)) {
+      this.alive = false;
+      effects.playMobDefeat(this.x, this.y, '#ff4757');
+      return { broke: true, executed: true };
+    }
+    return { broke: true };
+  }
+
+  applyPostureDamage(rawPosture, effects) {
+    if (this.state === 'stunned' || rawPosture <= 0) return { broke: false };
+    this.posture = (this.posture ?? 30) - rawPosture * getPostureDamageMultiplier(false, this);
+    if (this.posture <= 0) {
+      this.posture = 30;
+      this.state = 'stunned';
+      this.isBroken = true;
+      this.timer = getEffectiveBreakDuration(MOB_CONFIG.saberParryStun);
+      effects.spawnFloatingText(this.x, this.y - 26, 'BREAK!', '#ffe066', 1.1, 0.65);
+      effects.spawnRing(this.x, this.y, this.radius, this.radius + 32, '#ffe066', 3, 0.24);
+      notifyEnemyBroken(this);
+      if (tryBreakExecute(this, effects)) {
+        this.alive = false;
+        effects.playMobDefeat(this.x, this.y, '#ff4757');
+        return { broke: true, executed: true };
+      }
+      return { broke: true };
+    }
     return { broke: false };
   }
 
-  takeDamage(rawDamage, effects) {
+  takeDamage(rawDamage, effects, isMelee = false) {
     const isStunCrit = this.state === 'stunned';
-    const finalDamage = rawDamage * (isStunCrit ? MOB_CONFIG.saberStunDamageMult : 1);
+    const mult = isStunCrit ? getEffectiveBreakMultiplier(MOB_CONFIG.saberStunDamageMult, isMelee) : 1;
+    const finalDamage = applyAilmentBonusToDamage(this, rawDamage * mult);
     this.hp = Math.max(0, this.hp - finalDamage);
     this.hitFlashTimer = 0.12;
     effects.playHitEnemy(this.x, this.y, finalDamage, isStunCrit);
+    const executed = isStunCrit ? tryBreakExecute(this, effects) : false;
     if (this.hp <= 0) {
       this.alive = false;
-      effects.playMobDefeat(this.x, this.y, '#ff8c42');
-      return { defeated: true, isStunCrit };
+      effects.playMobDefeat(this.x, this.y, executed ? '#ff4757' : '#ff8c42');
+      return { defeated: true, isStunCrit, executed, finalDamage };
     }
-    return { defeated: false, isStunCrit };
+    return { defeated: false, isStunCrit, executed: false, finalDamage };
+  }
+
+  takeSpecialDamage(rawDamage, effects) {
+    const finalDamage = Math.max(0, rawDamage);
+    this.hp = Math.max(0, this.hp - finalDamage);
+    this.hitFlashTimer = 0.12;
+    effects.playHitEnemy(this.x, this.y, finalDamage, false);
+    const executed = this.state === 'stunned' ? tryBreakExecute(this, effects) : false;
+    if (this.hp <= 0) {
+      this.alive = false;
+      effects.playMobDefeat(this.x, this.y, executed ? '#ff4757' : '#ff8c42');
+      return { defeated: true, isStunCrit: false, executed, finalDamage };
+    }
+    return { defeated: false, isStunCrit: false, executed: false, finalDamage };
   }
 
   update(dt, player, arenaWidth, arenaHeight, _bullets, effects) {
@@ -1396,6 +1839,7 @@ class MobSaber {
       this.timer -= dt;
       if (this.timer <= 0) {
         this.state = 'drift';
+        this.isBroken = false;
       }
     } else if (this.state === 'drift') {
       // 漂うようにゆるやかな横揺れを伴って接近
@@ -1489,6 +1933,11 @@ class MobSaber {
       ctx.arc(0, 0, this.radius + 9, 0, Math.PI * 2);
       ctx.stroke();
       ctx.setLineDash([]);
+
+      ctx.font = '900 11px "Segoe UI", system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#ffe066';
+      ctx.fillText('BREAK!', 0, -this.radius - 18);
     }
 
     let drawAngle = this.angle;
@@ -1588,9 +2037,1806 @@ class MobSaber {
   }
 }
 
+// ============================================================
+// Mission 2 ボス：MISSILE MAN
+// ・プレイヤーを正面に捉えながらゆらゆらランダム移動
+// ・体の左右方向へオレンジ色ミサイルを10発ずつ連射（加速＆ゆる誘導）
+// ・ミサイル後は高確率でダッシュ斬り（振りかぶり→突進しながら斬撃）
+// ・その他、距離に応じて弾丸発射・近接攻撃
+// ============================================================
+class MissileMan {
+  constructor(x, y) {
+    this.bossName = MISSILE_MAN_CONFIG.bossName;
+    this.reset(x, y);
+  }
+
+  reset(x, y) {
+    this.x = x;
+    this.y = y;
+    this.vx = 0;
+    this.vy = 0;
+    this.angle = Math.PI;
+    this.radius = MISSILE_MAN_CONFIG.radius;
+
+    const diff = getDiffScale();
+    this.damageMult = diff.damageMult;
+    this.maxHp = Math.round(MISSILE_MAN_CONFIG.maxHp * diff.hpMult);
+    this.hp = this.maxHp;
+    this.maxPosture = Math.round(MISSILE_MAN_CONFIG.maxPosture * diff.postureMult);
+    this.posture = this.maxPosture;
+    this.postureRegenDelayTimer = 0;
+
+    this.isBroken = false;
+    this.breakTimer = 0;
+    this.currentBreakDuration = ENEMY_CONFIG.breakDuration;
+    this.hitFlashTimer = 0;
+    this.parryStaggerTimer = 0;
+    this.lastHitSaberSwingId = -1;
+
+    // 飛来演出用
+    this.entranceStartX = x;
+    this.entranceStartY = y;
+    this.entranceTargetX = x;
+    this.entranceTargetY = y;
+    this.entranceTimer = 0;
+    this.entranceLanded = false;
+
+    // AIステート
+    this.state = 'sway'; // 'entering' | 'sway' | 'missile_barrage' | 'dash_slash' | 'shot_burst' | 'melee_sweep' | 'broken'
+    this.phase = 'idle'; // 'idle' | 'telegraph' | 'firing' | 'active' | 'between' | 'recover' | 'fly' | 'landed'
+    this.stateTimer = 0.75;
+    this.phaseTimer = 0;
+    this.phaseDuration = 0;
+
+    // ゆらゆらランダム移動
+    this.swayTime = Math.random() * 10;
+    this.wanderTimer = 0;
+    this.wanderAngle = Math.random() * Math.PI * 2;
+    this.desiredVx = 0;
+    this.desiredVy = 0;
+
+    // 攻撃用
+    this.attackAngle = Math.PI;
+    this.swingDir = 1;
+    this.activeAttackId = 0;
+    this.attackHitResolved = false;
+    this.missilePairsLeft = 0;
+    this.missileShotIndex = 0;
+    this.burstShotsLeft = 0;
+    this.chargeParticleTimer = 0;
+
+    // ダッシュ斬り用
+    this.dashOriginX = x;
+    this.dashOriginY = y;
+    this.dashStartX = x;
+    this.dashStartY = y;
+    this.dashTargetX = x;
+    this.dashTargetY = y;
+    this.dashSlashEffectFired = false;
+
+    this.lastPattern = '';
+  }
+
+  startEntrance(startX, startY, targetX, targetY) {
+    this.reset(targetX, targetY);
+    this.x = startX;
+    this.y = startY;
+    this.entranceStartX = startX;
+    this.entranceStartY = startY;
+    this.entranceTargetX = targetX;
+    this.entranceTargetY = targetY;
+    this.entranceTimer = MISSILE_MAN_CONFIG.entranceFlyDuration;
+    this.entranceLanded = false;
+    this.state = 'entering';
+    this.phase = 'fly';
+    this.angle = Math.atan2(targetY - startY, targetX - startX);
+  }
+
+  getActiveMeleeAttack() {
+    if (this.isBroken || this.phase !== 'active' || this.attackHitResolved) {
+      return null;
+    }
+    if (this.state === 'dash_slash') {
+      return {
+        id: this.activeAttackId,
+        x: this.x,
+        y: this.y,
+        angle: this.attackAngle,
+        range: MISSILE_MAN_CONFIG.dashSlashRange,
+        arcAngle: MISSILE_MAN_CONFIG.dashSlashArc,
+        damage: Math.round(MISSILE_MAN_CONFIG.dashSlashDamage * (this.damageMult || 1)),
+      };
+    }
+    if (this.state === 'melee_sweep') {
+      return {
+        id: this.activeAttackId,
+        x: this.x,
+        y: this.y,
+        angle: this.attackAngle,
+        range: MISSILE_MAN_CONFIG.sweepRange,
+        arcAngle: MISSILE_MAN_CONFIG.sweepArc,
+        damage: Math.round(MISSILE_MAN_CONFIG.sweepDamage * (this.damageMult || 1)),
+      };
+    }
+    return null;
+  }
+
+  markMeleeResolved() {
+    this.attackHitResolved = true;
+  }
+
+  onMeleeParried(playerX, playerY, effects) {
+    this.attackHitResolved = true;
+    const s = getSkillStats();
+    // パリィ時、敵の現在体幹ゲージのX%に等しい値をダメージとして与える (CL-45-06)
+    if (s && s.parryPostureRatioDmgPct > 0 && this.posture > 0) {
+      const postureRatioDmg = this.posture * (s.parryPostureRatioDmgPct / 100);
+      this.hp = Math.max(0, this.hp - postureRatioDmg);
+      this.hitFlashTimer = 0.13;
+      effects.playHitEnemy(this.x, this.y, postureRatioDmg, false);
+    }
+
+    const postureMult = getPostureDamageMultiplier(true, this);
+    this.posture = Math.max(0, this.posture - MISSILE_MAN_CONFIG.parryMeleePostureDamage * postureMult);
+    this.postureRegenDelayTimer = MISSILE_MAN_CONFIG.postureRegenDelay;
+    this.parryStaggerTimer = 0.16;
+
+    // ダッシュ斬りを弾かれたら突進を止めて硬直へ
+    if (this.state === 'dash_slash' && this.phase === 'active') {
+      this.phase = 'recover';
+      this.phaseDuration = MISSILE_MAN_CONFIG.dashSlashRecover;
+      this.phaseTimer = this.phaseDuration;
+    }
+
+    const pushAngle = Math.atan2(this.y - playerY, this.x - playerX);
+    this.x += Math.cos(pushAngle) * 18;
+    this.y += Math.sin(pushAngle) * 18;
+
+    if (this.posture <= 0 && !this.isBroken) {
+      this.enterBreak(effects);
+      return { broke: true };
+    }
+    return { broke: false };
+  }
+
+  applyPostureDamage(rawPosture, effects) {
+    if (this.isBroken || rawPosture <= 0) return { broke: false };
+    const postureMult = getPostureDamageMultiplier(false, this);
+    this.posture = Math.max(0, this.posture - rawPosture * postureMult);
+    this.postureRegenDelayTimer = MISSILE_MAN_CONFIG.postureRegenDelay;
+    if (this.posture <= 0) {
+      this.enterBreak(effects);
+      return { broke: true };
+    }
+    return { broke: false };
+  }
+
+  takeDamage(rawDamage, postureDamage, effects, isMelee = false) {
+    const isBreakCrit = this.isBroken;
+    const multiplier = isBreakCrit
+      ? getEffectiveBreakMultiplier(MISSILE_MAN_CONFIG.breakDamageMultiplier, isMelee)
+      : 1;
+    const finalDamage = applyAilmentBonusToDamage(this, rawDamage * multiplier);
+
+    this.hp = Math.max(0, this.hp - finalDamage);
+    this.hitFlashTimer = 0.13;
+
+    let broke = false;
+    if (!this.isBroken && postureDamage > 0) {
+      const postureMult = getPostureDamageMultiplier(false, this);
+      this.posture = Math.max(0, this.posture - postureDamage * postureMult);
+      this.postureRegenDelayTimer = MISSILE_MAN_CONFIG.postureRegenDelay;
+      if (this.posture <= 0) {
+        this.enterBreak(effects);
+        broke = true;
+      }
+    }
+
+    effects.playHitEnemy(this.x, this.y, finalDamage, isBreakCrit);
+    const executed = this.isBroken ? tryBreakExecute(this, effects) : false;
+    return { finalDamage, isBreakCrit, broke, executed };
+  }
+
+  takeSpecialDamage(rawDamage, effects) {
+    const finalDamage = Math.max(0, rawDamage);
+    this.hp = Math.max(0, this.hp - finalDamage);
+    this.hitFlashTimer = 0.13;
+    effects.playHitEnemy(this.x, this.y, finalDamage, false);
+    const executed = this.isBroken ? tryBreakExecute(this, effects) : false;
+    return { finalDamage, isBreakCrit: false, broke: false, executed };
+  }
+
+  enterBreak(effects) {
+    this.isBroken = true;
+    this.posture = 0;
+    this.currentBreakDuration = getEffectiveBreakDuration(MISSILE_MAN_CONFIG.breakDuration);
+    this.breakTimer = this.currentBreakDuration;
+    this.state = 'broken';
+    this.phase = 'idle';
+    this.attackHitResolved = true;
+    this.vx = 0;
+    this.vy = 0;
+    effects.playEnemyBreak(this.x, this.y);
+    notifyEnemyBroken(this);
+    tryBreakExecute(this, effects);
+  }
+
+  update(dt, player, arenaWidth, arenaHeight, bullets, effects) {
+    if (this.hitFlashTimer > 0) this.hitFlashTimer = Math.max(0, this.hitFlashTimer - dt);
+    if (this.parryStaggerTimer > 0) this.parryStaggerTimer = Math.max(0, this.parryStaggerTimer - dt);
+    this.swayTime += dt;
+
+    // ---- 飛来登場演出 ----
+    if (this.state === 'stunned') {
+      this.timer -= dt;
+      if (this.timer <= 0) {
+        this.state = 'hover';
+        this.isBroken = false;
+        this.timer = 0.7;
+      }
+      return;
+    } else if (this.state === 'entering') {
+      this.entranceTimer -= dt;
+      if (this.phase === 'fly') {
+        const p = 1 - Math.max(0, this.entranceTimer) / MISSILE_MAN_CONFIG.entranceFlyDuration;
+        const ease = 1 - Math.pow(1 - p, 3);
+        this.x = this.entranceStartX + (this.entranceTargetX - this.entranceStartX) * ease;
+        this.y = this.entranceStartY + (this.entranceTargetY - this.entranceStartY) * ease;
+        this.angle = Math.atan2(player.y - this.y, player.x - this.x);
+        if (Math.random() < 0.75) {
+          effects.spawnAfterimage(this.x, this.y, this.radius, this.angle, '#ff8c1a', 0.22);
+        }
+        if (this.entranceTimer <= 0) {
+          this.x = this.entranceTargetX;
+          this.y = this.entranceTargetY;
+          this.phase = 'landed';
+          this.entranceLanded = true;
+          this.entranceTimer = MISSILE_MAN_CONFIG.entrancePostLandDelay;
+          effects.playBossLand(this.x, this.y);
+        }
+      } else {
+        this.angle = this._turnToward(
+          this.angle,
+          Math.atan2(player.y - this.y, player.x - this.x),
+          8 * dt
+        );
+        if (this.entranceTimer <= 0) {
+          // 登場直後にまずミサイル連射を見せて個性を際立たせる
+          this._startMissileBarrage(Math.atan2(player.y - this.y, player.x - this.x));
+        }
+      }
+      return;
+    }
+
+    // ---- 体幹ブレイク状態 ----
+    if (this.isBroken) {
+      this.breakTimer -= dt;
+      if (this.breakTimer <= 0) {
+        this.isBroken = false;
+        this.posture = this.maxPosture;
+        this.postureRegenDelayTimer = 0;
+        this._returnToSway();
+        effects.spawnRing(this.x, this.y, this.radius, this.radius + 50, '#ff9f43', 3.5, 0.26);
+      }
+      this._clampToArena(arenaWidth, arenaHeight);
+      return;
+    }
+
+    // ---- 非ブレイク時の体幹自動回復 ----
+    if (this.postureRegenDelayTimer > 0) {
+      this.postureRegenDelayTimer = Math.max(0, this.postureRegenDelayTimer - dt);
+    } else if (this.posture < this.maxPosture) {
+      this.posture = Math.min(this.maxPosture, this.posture + MISSILE_MAN_CONFIG.postureRegenRate * dt);
+    }
+
+    const dx = player.x - this.x;
+    const dy = player.y - this.y;
+    const dist = Math.hypot(dx, dy);
+    const angleToPlayer = Math.atan2(dy, dx);
+
+    if (this.state === 'sway') {
+      this._updateSwayMovement(dt, dist, angleToPlayer, arenaWidth, arenaHeight, 1.0);
+      this.stateTimer -= dt;
+      if (this.stateTimer <= 0) {
+        this._chooseNextAction(dist, angleToPlayer, player, arenaWidth, arenaHeight);
+      }
+    } else if (this.state === 'missile_barrage') {
+      this._updateMissileBarrage(dt, dist, angleToPlayer, player, arenaWidth, arenaHeight, bullets, effects);
+    } else if (this.state === 'dash_slash') {
+      this._updateDashSlash(dt, player, angleToPlayer, arenaWidth, arenaHeight, effects);
+    } else if (this.state === 'shot_burst') {
+      this._updateShotBurst(dt, angleToPlayer, bullets, effects);
+    } else if (this.state === 'melee_sweep') {
+      this._updateMeleeSweep(dt, angleToPlayer, effects);
+    }
+
+    this._clampToArena(arenaWidth, arenaHeight);
+  }
+
+  _updateSwayMovement(dt, dist, angleToPlayer, arenaWidth, arenaHeight, speedScale = 1) {
+    // 常にプレイヤーを正面に捉える
+    this.angle = this._turnToward(this.angle, angleToPlayer, 10 * dt);
+
+    // ゆらゆらとランダムに漂い移動
+    this.wanderTimer -= dt;
+    if (this.wanderTimer <= 0) {
+      this.wanderTimer =
+        MISSILE_MAN_CONFIG.swayWanderIntervalMin +
+        Math.random() *
+          (MISSILE_MAN_CONFIG.swayWanderIntervalMax - MISSILE_MAN_CONFIG.swayWanderIntervalMin);
+
+      // 適度な間合いを保ちつつランダム方向へゆらゆら移動
+      if (dist < MISSILE_MAN_CONFIG.preferredMinDist) {
+        this.wanderAngle = angleToPlayer + Math.PI + (Math.random() - 0.5) * 1.4;
+      } else if (dist > MISSILE_MAN_CONFIG.preferredMaxDist) {
+        this.wanderAngle = angleToPlayer + (Math.random() - 0.5) * 1.3;
+      } else {
+        this.wanderAngle = angleToPlayer + (Math.random() < 0.5 ? 1 : -1) * (1.1 + Math.random() * 0.9);
+      }
+
+      // 壁際は中央寄りへ穏やかに戻す
+      const margin = 135;
+      if (
+        this.x < margin ||
+        this.x > arenaWidth - margin ||
+        this.y < margin ||
+        this.y > arenaHeight - margin
+      ) {
+        this.wanderAngle =
+          Math.atan2(arenaHeight * 0.5 - this.y, arenaWidth * 0.5 - this.x) +
+          (Math.random() - 0.5) * 0.8;
+      }
+    }
+
+    const baseSpeed = MISSILE_MAN_CONFIG.swaySpeed * speedScale;
+    const swayOffset = Math.sin(this.swayTime * 2.4) * 0.55 + Math.cos(this.swayTime * 1.5) * 0.35;
+    const moveAngle = this.wanderAngle + swayOffset;
+
+    // 毎フレームの壁反発ベクトル（画面端でのスタック防止）
+    const pad = this.radius + 16;
+    const margin = 155;
+    let wallRx = 0;
+    let wallRy = 0;
+    if (this.x - pad < margin) wallRx += (1 - Math.max(0, this.x - pad) / margin) * 240;
+    if (arenaWidth - pad - this.x < margin) wallRx -= (1 - Math.max(0, arenaWidth - pad - this.x) / margin) * 240;
+    if (this.y - pad < margin) wallRy += (1 - Math.max(0, this.y - pad) / margin) * 240;
+    if (arenaHeight - pad - this.y < margin) wallRy -= (1 - Math.max(0, arenaHeight - pad - this.y) / margin) * 240;
+
+    this.desiredVx = Math.cos(moveAngle) * baseSpeed + wallRx * speedScale;
+    this.desiredVy = Math.sin(moveAngle) * baseSpeed + wallRy * speedScale;
+
+    const blend = Math.min(1, dt * 4.5);
+    this.vx += (this.desiredVx - this.vx) * blend;
+    this.vy += (this.desiredVy - this.vy) * blend;
+    this.x += this.vx * dt;
+    this.y += this.vy * dt;
+  }
+
+  _chooseNextAction(dist, angleToPlayer, player, arenaWidth, arenaHeight) {
+    let choice;
+    if (dist <= MISSILE_MAN_CONFIG.closeRange) {
+      // 近距離：近接薙ぎ払い／ダッシュ斬り／たまにミサイル
+      const r = Math.random();
+      if (r < 0.52) choice = 'melee_sweep';
+      else if (r < 0.8) choice = 'dash_slash';
+      else choice = 'missile_barrage';
+    } else {
+      // 中〜遠距離：ミサイル連射を主軸に、弾丸発射やダッシュ斬り
+      const r = Math.random();
+      if (r < 0.52) choice = 'missile_barrage';
+      else if (r < 0.78) choice = 'shot_burst';
+      else choice = 'dash_slash';
+    }
+
+    if (choice === this.lastPattern && Math.random() < 0.55) {
+      choice =
+        dist <= MISSILE_MAN_CONFIG.closeRange
+          ? choice === 'melee_sweep'
+            ? 'dash_slash'
+            : 'melee_sweep'
+          : choice === 'missile_barrage'
+            ? 'shot_burst'
+            : 'missile_barrage';
+    }
+    this.lastPattern = choice;
+
+    if (choice === 'missile_barrage') {
+      this._startMissileBarrage(angleToPlayer);
+    } else if (choice === 'dash_slash') {
+      this._startDashSlash(angleToPlayer, player, arenaWidth, arenaHeight);
+    } else if (choice === 'shot_burst') {
+      this.state = 'shot_burst';
+      this.phase = 'telegraph';
+      this.phaseDuration = MISSILE_MAN_CONFIG.shotTelegraph;
+      this.phaseTimer = this.phaseDuration;
+      this.attackAngle = angleToPlayer;
+      this.burstShotsLeft = MISSILE_MAN_CONFIG.shotBurstCount;
+      this.chargeParticleTimer = 0;
+    } else {
+      this.state = 'melee_sweep';
+      this.phase = 'telegraph';
+      this.phaseDuration = MISSILE_MAN_CONFIG.sweepTelegraph;
+      this.phaseTimer = this.phaseDuration;
+      this.attackAngle = angleToPlayer;
+      this.swingDir *= -1;
+      this.attackHitResolved = false;
+    }
+  }
+
+  _startMissileBarrage(angleToPlayer) {
+    this.state = 'missile_barrage';
+    this.phase = 'telegraph';
+    this.phaseDuration = MISSILE_MAN_CONFIG.missileTelegraph;
+    this.phaseTimer = this.phaseDuration;
+    this.attackAngle = angleToPlayer;
+    this.missilePairsLeft = MISSILE_MAN_CONFIG.missilePairsCount;
+    this.missileShotIndex = 0;
+    this.chargeParticleTimer = 0;
+  }
+
+  _startDashSlash(angleToPlayer, player, arenaWidth, arenaHeight) {
+    this.state = 'dash_slash';
+    this.phase = 'telegraph';
+    this.phaseDuration = MISSILE_MAN_CONFIG.dashSlashTelegraph;
+    this.phaseTimer = this.phaseDuration;
+    this.attackAngle = angleToPlayer;
+    this.angle = angleToPlayer;
+    this.swingDir *= -1;
+    this.attackHitResolved = false;
+    this.dashOriginX = this.x;
+    this.dashOriginY = this.y;
+    this.dashSlashEffectFired = false;
+    this._computeDashTarget(player, arenaWidth, arenaHeight, false);
+  }
+
+  _returnToSway() {
+    this.state = 'sway';
+    this.phase = 'idle';
+    this.stateTimer =
+      MISSILE_MAN_CONFIG.actionCooldownMin +
+      Math.random() * (MISSILE_MAN_CONFIG.actionCooldownMax - MISSILE_MAN_CONFIG.actionCooldownMin);
+  }
+
+  _fireMissilePair(bullets, effects) {
+    const idx = this.missileShotIndex;
+    const fan = ((idx % 5) - 2) * 0.13; // 少し角度を散らして美しい弾幕弧を描く
+    const podSideOffset = this.radius * 0.94;
+    const podBackOffset = -6;
+
+    const fwdX = Math.cos(this.angle);
+    const fwdY = Math.sin(this.angle);
+    const rightX = -fwdY;
+    const rightY = fwdX;
+
+    const mDmg = Math.round(MISSILE_CONFIG.damage * (this.damageMult || 1));
+
+    // 左ポッドから左方向へ発射
+    const lx = this.x + fwdX * podBackOffset - rightX * podSideOffset;
+    const ly = this.y + fwdY * podBackOffset - rightY * podSideOffset;
+    const leftAngle = this.angle - Math.PI * 0.52 + fan;
+    bullets.push(new Missile(lx, ly, leftAngle, { sourceEnemy: this, damage: mDmg }));
+    effects.playMissileLaunch(lx, ly, leftAngle);
+
+    // 右ポッドから右方向へ発射
+    const rx = this.x + fwdX * podBackOffset + rightX * podSideOffset;
+    const ry = this.y + fwdY * podBackOffset + rightY * podSideOffset;
+    const rightAngle = this.angle + Math.PI * 0.52 - fan;
+    bullets.push(new Missile(rx, ry, rightAngle, { sourceEnemy: this, damage: mDmg }));
+    effects.playMissileLaunch(rx, ry, rightAngle);
+
+    this.missileShotIndex += 1;
+    this.missilePairsLeft -= 1;
+  }
+
+  _updateMissileBarrage(dt, dist, angleToPlayer, player, arenaWidth, arenaHeight, bullets, effects) {
+    // ミサイル発射中もプレイヤーを正面に捉えながらゆらゆら移動
+    this._updateSwayMovement(dt, dist, angleToPlayer, arenaWidth, arenaHeight, 0.85);
+    this.phaseTimer -= dt;
+
+    if (this.phase === 'telegraph') {
+      this.chargeParticleTimer -= dt;
+      if (this.chargeParticleTimer <= 0) {
+        this.chargeParticleTimer = 0.07;
+        const rightX = -Math.sin(this.angle);
+        const rightY = Math.cos(this.angle);
+        const side = this.radius * 0.92;
+        effects.spawnSparks(this.x - rightX * side, this.y - rightY * side, 2, {
+          color: '#ff9f43',
+          secondaryColor: '#ffe066',
+          speedMin: 40,
+          speedMax: 120,
+          spread: Math.PI * 2,
+          lifeMin: 0.08,
+          lifeMax: 0.16,
+          length: 7,
+          width: 2,
+        });
+        effects.spawnSparks(this.x + rightX * side, this.y + rightY * side, 2, {
+          color: '#ff9f43',
+          secondaryColor: '#ffe066',
+          speedMin: 40,
+          speedMax: 120,
+          spread: Math.PI * 2,
+          lifeMin: 0.08,
+          lifeMax: 0.16,
+          length: 7,
+          width: 2,
+        });
+      }
+      if (this.phaseTimer <= 0) {
+        this.phase = 'firing';
+        this._fireMissilePair(bullets, effects);
+        this.phaseTimer = MISSILE_MAN_CONFIG.missileFireInterval;
+      }
+    } else if (this.phase === 'firing') {
+      if (this.phaseTimer <= 0) {
+        if (this.missilePairsLeft > 0) {
+          this._fireMissilePair(bullets, effects);
+          this.phaseTimer = MISSILE_MAN_CONFIG.missileFireInterval;
+        } else {
+          this.phase = 'recover';
+          this.phaseDuration = MISSILE_MAN_CONFIG.missileRecover;
+          this.phaseTimer = this.phaseDuration;
+        }
+      }
+    } else if (this.phase === 'recover') {
+      if (this.phaseTimer <= 0) {
+        // ミサイル後は高確率でダッシュ斬りへ派生！
+        if (Math.random() < MISSILE_MAN_CONFIG.missileToDashSlashChance) {
+          this._startDashSlash(angleToPlayer, player, arenaWidth, arenaHeight);
+        } else {
+          this._returnToSway();
+        }
+      }
+    }
+  }
+
+  _computeDashTarget(player, arenaWidth, arenaHeight, useLockedAngle) {
+    const dx = player.x - this.x;
+    const dy = player.y - this.y;
+    const dist = Math.hypot(dx, dy);
+    const dir = useLockedAngle ? this.attackAngle : Math.atan2(dy, dx);
+    const travel = Math.min(MISSILE_MAN_CONFIG.dashSlashMaxDist, Math.max(120, dist - (this.radius + 18)));
+    const pad = this.radius + 22;
+    this.attackAngle = dir;
+    this.angle = dir;
+    this.dashStartX = this.x;
+    this.dashStartY = this.y;
+    this.dashTargetX = Math.max(pad, Math.min(arenaWidth - pad, this.x + Math.cos(dir) * travel));
+    this.dashTargetY = Math.max(pad, Math.min(arenaHeight - pad, this.y + Math.sin(dir) * travel));
+  }
+
+  _updateDashSlash(dt, player, angleToPlayer, arenaWidth, arenaHeight, effects) {
+    const prevTimer = this.phaseTimer;
+    this.phaseTimer -= dt;
+    if (this.phase === 'telegraph') {
+      const progress = 1 - Math.max(0, this.phaseTimer) / Math.max(0.01, this.phaseDuration);
+      if (this.phaseTimer > MISSILE_MAN_CONFIG.dashSlashLockRemaining) {
+        this.attackAngle = this._turnToward(this.attackAngle, angleToPlayer, 11 * dt);
+        this.angle = this.attackAngle;
+        this._computeDashTarget(player, arenaWidth, arenaHeight, true);
+      } else if (prevTimer > MISSILE_MAN_CONFIG.dashSlashLockRemaining) {
+        // 方向ロック瞬間の明確な警告リング＋閃光スパーク
+        effects.spawnRing(this.x, this.y, this.radius + 10, this.radius + 78, '#ff4757', 4.5, 0.22);
+        effects.spawnSparks(this.x, this.y, 14, {
+          color: '#ffe066',
+          secondaryColor: '#ff4757',
+          speedMin: 140,
+          speedMax: 340,
+          angle: this.attackAngle,
+          spread: Math.PI * 1.4,
+          lifeMin: 0.1,
+          lifeMax: 0.22,
+          length: 12,
+          width: 2.6,
+        });
+      }
+
+      // 明確な前兆チャージ粒子＆火花を継続放出
+      this.chargeParticleTimer -= dt;
+      if (this.chargeParticleTimer <= 0) {
+        this.chargeParticleTimer = 0.045;
+        effects.spawnGatherParticles(this.x, this.y, 3, {
+          color: '#ff9f43',
+          secondaryColor: '#ff2a4b',
+          radiusMin: 48,
+          radiusMax: 108,
+          lifeMin: 0.14,
+          lifeMax: 0.24,
+          size: 3.8,
+        });
+      }
+
+      // 振りかぶり＋わずかに後方へ引く予備動作
+      const easePull = 1 - Math.pow(1 - Math.min(1, progress * 1.15), 2);
+      const backDist = MISSILE_MAN_CONFIG.dashSlashPullbackDist * easePull;
+      this.x = this.dashOriginX - Math.cos(this.attackAngle) * backDist;
+      this.y = this.dashOriginY - Math.sin(this.attackAngle) * backDist;
+      this._clampToArena(arenaWidth, arenaHeight);
+
+      if (this.phaseTimer <= 0) {
+        this._computeDashTarget(player, arenaWidth, arenaHeight, true);
+        this.phase = 'active';
+        this.phaseDuration = MISSILE_MAN_CONFIG.dashSlashDuration;
+        this.phaseTimer = this.phaseDuration;
+        this.activeAttackId += 1;
+        this.attackHitResolved = false;
+        this.dashSlashEffectFired = false;
+      }
+    } else if (this.phase === 'active') {
+      // 突進しながら斬撃を行う！
+      const p = 1 - Math.max(0, this.phaseTimer) / Math.max(0.01, this.phaseDuration);
+      const ease = 1 - Math.pow(1 - p, 2);
+      this.x = this.dashStartX + (this.dashTargetX - this.dashStartX) * ease;
+      this.y = this.dashStartY + (this.dashTargetY - this.dashStartY) * ease;
+
+      if (Math.random() < 0.75) {
+        effects.spawnAfterimage(this.x, this.y, this.radius, this.angle, '#ff8c1a', 0.15);
+      }
+
+      // 突進中盤で斬撃アーク演出を発射
+      if (!this.dashSlashEffectFired && p >= 0.35) {
+        this.dashSlashEffectFired = true;
+        effects.playEnemySwing(
+          this.x,
+          this.y,
+          this.attackAngle,
+          MISSILE_MAN_CONFIG.dashSlashArc,
+          MISSILE_MAN_CONFIG.dashSlashRange,
+          this.swingDir,
+          true
+        );
+      }
+
+      if (this.phaseTimer <= 0) {
+        this.phase = 'recover';
+        this.phaseDuration = MISSILE_MAN_CONFIG.dashSlashRecover;
+        this.phaseTimer = this.phaseDuration;
+      }
+    } else if (this.phase === 'recover') {
+      this.angle = this._turnToward(this.angle, angleToPlayer, 5 * dt);
+      if (this.phaseTimer <= 0) this._returnToSway();
+    }
+  }
+
+  _emitShotChargeParticles(dt, effects, intensity = 1) {
+    this.chargeParticleTimer -= dt;
+    if (this.chargeParticleTimer <= 0) {
+      this.chargeParticleTimer = MISSILE_MAN_CONFIG.shotGatherInterval;
+      const mx = this.x + Math.cos(this.attackAngle) * (this.radius + 12);
+      const my = this.y + Math.sin(this.attackAngle) * (this.radius + 12);
+      effects.spawnGatherParticles(mx, my, Math.max(2, Math.round(3 * intensity)), {
+        color: '#ff2a4b',
+        secondaryColor: '#ff7b8a',
+        radiusMin: 36,
+        radiusMax: 86,
+        lifeMin: 0.14,
+        lifeMax: 0.24,
+        size: 3.4,
+      });
+    }
+  }
+
+  _firePlasmaBullet(angle, bullets, effects) {
+    const mx = this.x + Math.cos(angle) * (this.radius + 12);
+    const my = this.y + Math.sin(angle) * (this.radius + 12);
+    bullets.push(
+      new Bullet(mx, my, angle, {
+        owner: 'enemy',
+        speed: MISSILE_MAN_CONFIG.shotSpeed,
+        damage: Math.round(BULLET_CONFIG.enemyDamage * (this.damageMult || 1)),
+        sourceEnemy: this,
+      })
+    );
+    effects.playEnemyFire(mx, my, angle);
+  }
+
+  _updateShotBurst(dt, angleToPlayer, bullets, effects) {
+    this.phaseTimer -= dt;
+    if (this.phase === 'telegraph') {
+      this.attackAngle = this._turnToward(this.attackAngle, angleToPlayer, 10 * dt);
+      this.angle = this.attackAngle;
+      const p = 1 - Math.max(0, this.phaseTimer) / Math.max(0.01, this.phaseDuration);
+      this._emitShotChargeParticles(dt, effects, 0.9 + p * 0.9);
+      if (this.phaseTimer <= 0) {
+        this._firePlasmaBullet(this.attackAngle, bullets, effects);
+        this.burstShotsLeft -= 1;
+        this.phase = 'between';
+        this.phaseDuration = MISSILE_MAN_CONFIG.shotBurstInterval;
+        this.phaseTimer = this.phaseDuration;
+      }
+    } else if (this.phase === 'between') {
+      this.attackAngle = this._turnToward(this.attackAngle, angleToPlayer, 8 * dt);
+      this.angle = this.attackAngle;
+      if (this.burstShotsLeft > 0) {
+        this._emitShotChargeParticles(dt, effects, 0.7);
+      }
+      if (this.phaseTimer <= 0) {
+        if (this.burstShotsLeft > 0) {
+          this._firePlasmaBullet(this.attackAngle, bullets, effects);
+          this.burstShotsLeft -= 1;
+          if (this.burstShotsLeft > 0) {
+            this.phaseTimer = MISSILE_MAN_CONFIG.shotBurstInterval;
+          } else {
+            this.phase = 'recover';
+            this.phaseDuration = MISSILE_MAN_CONFIG.shotRecover;
+            this.phaseTimer = this.phaseDuration;
+          }
+        } else {
+          this.phase = 'recover';
+          this.phaseDuration = MISSILE_MAN_CONFIG.shotRecover;
+          this.phaseTimer = this.phaseDuration;
+        }
+      }
+    } else if (this.phase === 'recover') {
+      this.angle = this._turnToward(this.angle, angleToPlayer, 5 * dt);
+      if (this.phaseTimer <= 0) this._returnToSway();
+    }
+  }
+
+  _updateMeleeSweep(dt, angleToPlayer, effects) {
+    this.phaseTimer -= dt;
+    if (this.phase === 'telegraph') {
+      if (this.phaseTimer > MISSILE_MAN_CONFIG.sweepLockRemaining) {
+        this.attackAngle = this._turnToward(this.attackAngle, angleToPlayer, 9 * dt);
+        this.angle = this.attackAngle;
+      }
+      if (this.phaseTimer <= 0) {
+        this.phase = 'active';
+        this.phaseDuration = MISSILE_MAN_CONFIG.sweepActive;
+        this.phaseTimer = this.phaseDuration;
+        this.activeAttackId += 1;
+        this.attackHitResolved = false;
+        effects.playEnemySwing(
+          this.x,
+          this.y,
+          this.attackAngle,
+          MISSILE_MAN_CONFIG.sweepArc,
+          MISSILE_MAN_CONFIG.sweepRange,
+          this.swingDir,
+          true
+        );
+      }
+    } else if (this.phase === 'active') {
+      if (this.phaseTimer <= 0) {
+        this.phase = 'recover';
+        this.phaseDuration = MISSILE_MAN_CONFIG.sweepRecover;
+        this.phaseTimer = this.phaseDuration;
+      }
+    } else if (this.phase === 'recover') {
+      this.angle = this._turnToward(this.angle, angleToPlayer, 5 * dt);
+      if (this.phaseTimer <= 0) this._returnToSway();
+    }
+  }
+
+  _turnToward(current, target, maxStep) {
+    const diff = normalizeAngle(target - current);
+    if (Math.abs(diff) <= maxStep) return target;
+    return current + Math.sign(diff) * maxStep;
+  }
+
+  _clampToArena(arenaWidth, arenaHeight) {
+    const pad = this.radius + 16;
+    this.x = Math.max(pad, Math.min(arenaWidth - pad, this.x));
+    this.y = Math.max(pad, Math.min(arenaHeight - pad, this.y));
+  }
+
+  drawTelegraph(ctx) {
+    if (this.isBroken || this.state !== 'dash_slash' || this.phase !== 'telegraph') return;
+    const progress = 1 - Math.max(0, this.phaseTimer) / Math.max(0.01, this.phaseDuration);
+    const isLocked = this.phaseTimer <= MISSILE_MAN_CONFIG.dashSlashLockRemaining;
+    const dist = Math.hypot(this.dashTargetX - this.x, this.dashTargetY - this.y);
+    const angle = this.attackAngle;
+
+    ctx.save();
+    ctx.translate(this.x, this.y);
+    ctx.rotate(angle);
+
+    // 突進進路の警告レーン
+    const laneHalfW = this.radius * 0.85;
+    const laneAlpha = isLocked ? 0.34 : 0.14 + progress * 0.14;
+    const grad = ctx.createLinearGradient(0, 0, dist, 0);
+    grad.addColorStop(0, `rgba(255, 140, 26, ${laneAlpha})`);
+    grad.addColorStop(0.7, `rgba(255, 42, 75, ${laneAlpha * 1.15})`);
+    grad.addColorStop(1, `rgba(255, 224, 102, ${laneAlpha * 0.6})`);
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, -laneHalfW, dist, laneHalfW * 2);
+
+    // レーン外枠の破線
+    ctx.strokeStyle = isLocked ? '#fff0a6' : 'rgba(255, 120, 48, 0.85)';
+    ctx.lineWidth = isLocked ? 3 : 2;
+    ctx.setLineDash([12, 8]);
+    ctx.beginPath();
+    ctx.moveTo(0, -laneHalfW);
+    ctx.lineTo(dist, -laneHalfW);
+    ctx.moveTo(0, laneHalfW);
+    ctx.lineTo(dist, laneHalfW);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    // 進行方向を示すアニメーション矢印（>>>）
+    const chevronCount = Math.max(2, Math.floor(dist / 70));
+    const shift = (progress * 180) % 70;
+    ctx.strokeStyle = isLocked ? '#ffffff' : '#ffe066';
+    ctx.lineWidth = 3;
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    for (let i = 0; i < chevronCount; i++) {
+      const cx = 36 + i * 70 + shift * 0.45;
+      if (cx > dist - 14) continue;
+      ctx.beginPath();
+      ctx.moveTo(cx - 12, -14);
+      ctx.lineTo(cx + 4, 0);
+      ctx.lineTo(cx - 12, 14);
+      ctx.stroke();
+    }
+
+    // 収束警告リング
+    ctx.strokeStyle = isLocked ? '#ff4757' : '#ffb347';
+    ctx.lineWidth = isLocked ? 4 : 2.5;
+    ctx.beginPath();
+    ctx.arc(0, 0, this.radius + 14 + (1 - progress) * 44, 0, Math.PI * 2);
+    ctx.stroke();
+
+    ctx.restore();
+  }
+
+  draw(ctx) {
+    ctx.save();
+    ctx.translate(this.x, this.y);
+
+    if (this.parryStaggerTimer > 0) {
+      ctx.translate((Math.random() - 0.5) * 6, (Math.random() - 0.5) * 6);
+    }
+
+    // ブレイク状態の残り時間リング
+    if (this.isBroken) {
+      const effDur = this.currentBreakDuration || MISSILE_MAN_CONFIG.breakDuration;
+      const ratio = Math.max(0, this.breakTimer / effDur);
+      const pulse = 0.6 + 0.4 * Math.sin(this.breakTimer * 18);
+      const effMult = getEffectiveBreakMultiplier(MISSILE_MAN_CONFIG.breakDamageMultiplier);
+
+      ctx.save();
+      ctx.strokeStyle = 'rgba(255, 224, 102, 0.22)';
+      ctx.lineWidth = 6;
+      ctx.beginPath();
+      ctx.arc(0, 0, this.radius + 16, 0, Math.PI * 2);
+      ctx.stroke();
+
+      ctx.strokeStyle = `rgba(255, 224, 102, ${0.7 + 0.3 * pulse})`;
+      ctx.lineWidth = 6;
+      ctx.beginPath();
+      ctx.arc(0, 0, this.radius + 16, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * ratio);
+      ctx.stroke();
+
+      ctx.font = '900 15px "Segoe UI", system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#ffe066';
+      ctx.fillText(`BREAK x${effMult.toFixed(2)}`, 0, -this.radius - 26);
+      ctx.restore();
+    }
+
+    const isMeleeWindup =
+      !this.isBroken &&
+      (this.state === 'melee_sweep' || this.state === 'dash_slash') &&
+      this.phase === 'telegraph';
+    const isMeleeActive =
+      !this.isBroken &&
+      (this.state === 'melee_sweep' || this.state === 'dash_slash') &&
+      this.phase === 'active';
+    const isMeleeGlint =
+      isMeleeWindup && this.phaseTimer <= MISSILE_MAN_CONFIG.parryGlintLeadTime;
+    const isMissileActive =
+      !this.isBroken &&
+      this.state === 'missile_barrage' &&
+      (this.phase === 'telegraph' || this.phase === 'firing');
+    const isShotTelegraph =
+      !this.isBroken &&
+      this.state === 'shot_burst' &&
+      (this.phase === 'telegraph' || (this.phase === 'between' && this.burstShotsLeft > 0));
+
+    const telegraphProgress =
+      this.phase === 'telegraph'
+        ? 1 - Math.max(0, this.phaseTimer) / Math.max(0.01, this.phaseDuration)
+        : 0;
+
+    ctx.save();
+    let drawAngle = this.angle;
+    let scaleX = 1;
+    let scaleY = 1;
+
+    if (isMeleeWindup) {
+      const ease = 1 - Math.pow(1 - telegraphProgress, 2);
+      drawAngle = this.attackAngle - this.swingDir * 0.58 * ease;
+      if (this.state === 'dash_slash') {
+        scaleX = 1 - 0.14 * ease;
+        scaleY = 1 + 0.12 * ease;
+      }
+    } else if (this.state === 'dash_slash' && this.phase === 'active') {
+      scaleX = 1.18;
+      scaleY = 0.88;
+    }
+
+    ctx.rotate(drawAngle);
+    ctx.scale(scaleX, scaleY);
+
+    let bodyFill = '#2b1e14';
+    let bodyStroke = '#ff8c1a';
+    let coreColor = '#ffb347';
+
+    if (this.hitFlashTimer > 0) {
+      bodyFill = '#ffffff';
+      bodyStroke = '#ffe066';
+      coreColor = '#ffffff';
+    } else if (this.isBroken) {
+      const flicker = Math.floor(this.breakTimer * 12) % 2 === 0;
+      bodyFill = flicker ? '#4d3b14' : '#33270d';
+      bodyStroke = '#ffe066';
+      coreColor = '#ffe066';
+    } else if (isMeleeGlint) {
+      bodyFill = '#5e2c14';
+      bodyStroke = '#fff0a6';
+      coreColor = '#ffffff';
+    } else if (isShotTelegraph) {
+      bodyFill = '#42101c';
+      bodyStroke = '#ff2a4b';
+      coreColor = '#ff6b81';
+    }
+
+    // 振りかぶり＆ダッシュ斬り・薙ぎ払い中の大型エネルギー棒
+    if (isMeleeWindup || isMeleeActive) {
+      let bladeAngle;
+      let bladeLen;
+      let bladeColor;
+      let bladeWidth;
+
+      if (isMeleeWindup) {
+        const ease = 1 - Math.pow(1 - telegraphProgress, 2);
+        bladeAngle = -this.swingDir * (0.85 + 0.55 * ease);
+        bladeLen = this.radius * 1.45 + 28 * ease;
+        bladeColor = isMeleeGlint ? '#fff3b0' : '#ff7b24';
+        bladeWidth = isMeleeGlint ? 12 : 9;
+      } else {
+        const activeP = 1 - Math.max(0, this.phaseTimer) / Math.max(0.01, this.phaseDuration);
+        const ease = 1 - Math.pow(1 - activeP, 2.5);
+        const halfA = 1.3;
+        bladeAngle =
+          normalizeAngle(this.attackAngle - drawAngle) +
+          this.swingDir * (-halfA + halfA * 2 * ease);
+        bladeLen =
+          this.state === 'dash_slash'
+            ? MISSILE_MAN_CONFIG.dashSlashRange - this.radius - 4
+            : MISSILE_MAN_CONFIG.sweepRange - this.radius - 6;
+        bladeColor = '#ff6a1a';
+        bladeWidth = 13;
+      }
+
+      ctx.save();
+      ctx.rotate(bladeAngle);
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.strokeStyle = bladeColor;
+      ctx.lineWidth = bladeWidth;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(this.radius * 0.4, 0);
+      ctx.lineTo(this.radius + bladeLen, 0);
+      ctx.stroke();
+
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 3.8;
+      ctx.beginPath();
+      ctx.moveTo(this.radius * 0.5, 0);
+      ctx.lineTo(this.radius + bladeLen - 2, 0);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // 左右肩部のミサイルポッド（Missile Man 固有のシルエット）
+    const podColor = isMissileActive ? '#ffb347' : '#cc6614';
+    const podFill = isMissileActive ? '#592c0a' : '#21150d';
+    for (const side of [-1, 1]) {
+      ctx.save();
+      ctx.translate(-8, side * (this.radius * 0.86));
+      ctx.fillStyle = podFill;
+      ctx.strokeStyle = podColor;
+      ctx.lineWidth = isMissileActive ? 3.5 : 2.5;
+      ctx.beginPath();
+      if (typeof ctx.roundRect === 'function') {
+        ctx.roundRect(-22, -13, 44, 26, 6);
+      } else {
+        ctx.rect(-22, -13, 44, 26);
+      }
+      ctx.fill();
+      ctx.stroke();
+
+      // ミサイル発射口（3連ノズル）
+      ctx.fillStyle = isMissileActive ? '#fff0a6' : '#ff8c1a';
+      for (const ox of [-11, 0, 11]) {
+        ctx.beginPath();
+        ctx.arc(ox, side * 5, 3.3, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+
+    // 重装甲ボディ（六角＋装甲プレート）
+    ctx.fillStyle = bodyFill;
+    ctx.strokeStyle = bodyStroke;
+    ctx.lineWidth = 4.5;
+    ctx.beginPath();
+    for (let i = 0; i < 6; i++) {
+      const a = (i / 6) * Math.PI * 2;
+      const r = i === 0 || i === 3 ? this.radius * 1.02 : this.radius * 0.92;
+      const px = Math.cos(a) * r;
+      const py = Math.sin(a) * r;
+      if (i === 0) ctx.moveTo(px, py);
+      else ctx.lineTo(px, py);
+    }
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    // 前方バイザー突起
+    ctx.fillStyle = coreColor;
+    ctx.beginPath();
+    ctx.moveTo(this.radius + 14, 0);
+    ctx.lineTo(this.radius - 14, -15);
+    ctx.lineTo(this.radius - 4, 0);
+    ctx.lineTo(this.radius - 14, 15);
+    ctx.closePath();
+    ctx.fill();
+
+    // 中心リアクターコア
+    ctx.fillStyle = coreColor;
+    ctx.beginPath();
+    ctx.arc(0, 0, 14, 0, Math.PI * 2);
+    ctx.fill();
+
+    // 赤い弾丸チャージコア
+    if (isShotTelegraph) {
+      const p =
+        this.phase === 'telegraph'
+          ? telegraphProgress
+          : 0.65 + 0.35 * (1 - Math.max(0, this.phaseTimer) / Math.max(0.01, this.phaseDuration));
+      const orbR = 6 + p * 11;
+      const mx = this.radius + 12;
+
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.fillStyle = `rgba(255, 42, 75, ${0.45 + p * 0.45})`;
+      ctx.beginPath();
+      ctx.arc(mx, 0, orbR * 2.1, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#ff2a4b';
+      ctx.beginPath();
+      ctx.arc(mx, 0, orbR, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#fff0f3';
+      ctx.beginPath();
+      ctx.arc(mx, 0, orbR * 0.48, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    ctx.restore();
+
+    // 近接／ダッシュ斬り直前の白黄パリィ閃光
+    if (isMeleeGlint) {
+      const t = 1 - Math.max(0, this.phaseTimer) / MISSILE_MAN_CONFIG.parryGlintLeadTime;
+      const size = 38 + t * 34;
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.globalAlpha = 0.95;
+      ctx.strokeStyle = '#fff3b0';
+      ctx.lineWidth = 5;
+      ctx.beginPath();
+      ctx.moveTo(-size, 0);
+      ctx.lineTo(size, 0);
+      ctx.moveTo(0, -size);
+      ctx.lineTo(0, size);
+      ctx.stroke();
+
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.arc(0, 0, 14 + t * 8, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    ctx.restore();
+  }
+}
+
+// ============================================================
+// 雑魚敵C：ミサイル型（中距離から加速誘導ミサイルを発射）
+// ============================================================
+class MobMissile {
+  constructor(startX, startY) {
+    this.kind = 'missile_mob';
+    this.rewardType = 'mob_missile';
+    this.x = startX;
+    this.y = startY;
+    const diff = getDiffScale();
+    this.damageMult = diff.damageMult;
+    this.radius = 19;
+    this.maxHp = Math.round(54 * diff.hpMult);
+    this.hp = this.maxHp;
+    this.posture = 32;
+    this.progressValue = 9;
+    this.alive = true;
+    this.angle = 0;
+    this.hitFlashTimer = 0;
+    this.lastHitSaberSwingId = -1;
+
+    this.state = 'move'; // 'move' | 'telegraph' | 'recover' | 'stunned'
+    this.timer = 0.9 + Math.random() * 0.5;
+    this.swayPhase = Math.random() * Math.PI * 2;
+    this.isBroken = false;
+  }
+
+  getActiveMeleeAttack() {
+    return null;
+  }
+
+  applyPostureDamage(rawPosture, effects) {
+    if (this.state === 'stunned' || rawPosture <= 0) return { broke: false };
+    this.posture -= rawPosture * getPostureDamageMultiplier(false, this);
+    if (this.posture <= 0) {
+      this.posture = 32;
+      this.state = 'stunned';
+      this.isBroken = true;
+      this.timer = getEffectiveBreakDuration(MOB_CONFIG.saberParryStun);
+      effects.spawnFloatingText(this.x, this.y - 26, 'BREAK!', '#ffe066', 1.1, 0.65);
+      effects.spawnRing(this.x, this.y, this.radius, this.radius + 32, '#ffe066', 3, 0.24);
+      notifyEnemyBroken(this);
+      if (tryBreakExecute(this, effects)) {
+        this.alive = false;
+        effects.playMobDefeat(this.x, this.y, '#ff4757');
+        return { broke: true, executed: true };
+      }
+      return { broke: true };
+    }
+    return { broke: false };
+  }
+
+  takeDamage(rawDamage, effects, isMelee = false) {
+    const isBreakCrit = this.state === 'stunned';
+    const mult = isBreakCrit ? getEffectiveBreakMultiplier(MOB_CONFIG.saberStunDamageMult, isMelee) : 1;
+    const finalDamage = applyAilmentBonusToDamage(this, rawDamage * mult);
+    this.hp = Math.max(0, this.hp - finalDamage);
+    this.hitFlashTimer = 0.12;
+    effects.playHitEnemy(this.x, this.y, finalDamage, isBreakCrit);
+    const executed = isBreakCrit ? tryBreakExecute(this, effects) : false;
+    if (this.hp <= 0) {
+      this.alive = false;
+      effects.playMobDefeat(this.x, this.y, executed ? '#ff4757' : '#ff8c1a');
+      return { defeated: true, isStunCrit: isBreakCrit, executed, finalDamage };
+    }
+    return { defeated: false, isStunCrit: isBreakCrit, executed: false, finalDamage };
+  }
+
+  takeSpecialDamage(rawDamage, effects) {
+    const finalDamage = Math.max(0, rawDamage);
+    this.hp = Math.max(0, this.hp - finalDamage);
+    this.hitFlashTimer = 0.12;
+    effects.playHitEnemy(this.x, this.y, finalDamage, false);
+    const executed = this.state === 'stunned' ? tryBreakExecute(this, effects) : false;
+    if (this.hp <= 0) {
+      this.alive = false;
+      effects.playMobDefeat(this.x, this.y, executed ? '#ff4757' : '#ff8c1a');
+      return { defeated: true, isStunCrit: false, executed, finalDamage };
+    }
+    return { defeated: false, isStunCrit: false, executed: false, finalDamage };
+  }
+
+  update(dt, player, arenaWidth, arenaHeight, bullets, effects) {
+    if (!this.alive) return;
+    if (this.hitFlashTimer > 0) this.hitFlashTimer = Math.max(0, this.hitFlashTimer - dt);
+    this.swayPhase += dt * 2.4;
+
+    const dx = player.x - this.x;
+    const dy = player.y - this.y;
+    const dist = Math.hypot(dx, dy);
+    const angleToPlayer = Math.atan2(dy, dx);
+
+    if (this.state === 'stunned') {
+      this.timer -= dt;
+      if (this.timer <= 0) {
+        this.state = 'move';
+        this.isBroken = false;
+        this.timer = 0.8;
+      }
+      return;
+    }
+
+    this.angle = angleToPlayer;
+    this.timer -= dt;
+
+    if (this.state === 'move') {
+      // 中距離(260〜380px)を保つように移動
+      const desiredSpd = dist < 240 ? -90 : dist > 380 ? 120 : 25;
+      const strafe = Math.sin(this.swayPhase) * 85;
+      const fx = Math.cos(angleToPlayer);
+      const fy = Math.sin(angleToPlayer);
+      this.x += (fx * desiredSpd - fy * strafe) * dt;
+      this.y += (fy * desiredSpd + fx * strafe) * dt;
+
+      if (this.timer <= 0 && this.x > 40 && this.x < arenaWidth - 40 && this.y > 40 && this.y < arenaHeight - 40) {
+        this.state = 'telegraph';
+        this.timer = 0.55;
+      }
+    } else if (this.state === 'telegraph') {
+      if (Math.random() < 0.45) {
+        effects.spawnSparks(this.x, this.y, 1, {
+          color: '#ff9f43',
+          secondaryColor: '#ffe066',
+          speedMin: 40,
+          speedMax: 110,
+          spread: Math.PI * 2,
+          lifeMin: 0.08,
+          lifeMax: 0.16,
+          length: 7,
+          width: 2,
+        });
+      }
+      if (this.timer <= 0) {
+        // 左右2発のミサイルを発射
+        const rightX = -Math.sin(this.angle);
+        const rightY = Math.cos(this.angle);
+        const side = this.radius * 0.9;
+        const leftA = this.angle - 0.85;
+        const rightA = this.angle + 0.85;
+        const mDmg = Math.round(12 * (this.damageMult || 1));
+        bullets.push(new Missile(this.x - rightX * side, this.y - rightY * side, leftA, { sourceEnemy: this, damage: mDmg }));
+        bullets.push(new Missile(this.x + rightX * side, this.y + rightY * side, rightA, { sourceEnemy: this, damage: mDmg }));
+        effects.playMissileLaunch(this.x, this.y, this.angle);
+        this.state = 'recover';
+        this.timer = 1.65 + Math.random() * 0.55;
+      }
+    } else if (this.state === 'recover') {
+      if (this.timer <= 0) {
+        this.state = 'move';
+        this.timer = 0.7 + Math.random() * 0.4;
+      }
+    }
+
+    const pad = this.radius + 16;
+    if (this.x > pad && this.x < arenaWidth - pad && this.y > pad && this.y < arenaHeight - pad) {
+      this.x = Math.max(pad, Math.min(arenaWidth - pad, this.x));
+      this.y = Math.max(pad, Math.min(arenaHeight - pad, this.y));
+    }
+  }
+
+  draw(ctx) {
+    if (!this.alive) return;
+    ctx.save();
+    ctx.translate(this.x, this.y);
+
+    if (this.hp < this.maxHp) {
+      const w = 38;
+      ctx.fillStyle = 'rgba(8, 12, 20, 0.85)';
+      ctx.fillRect(-w / 2, -this.radius - 13, w, 5);
+      ctx.fillStyle = '#ff9f43';
+      ctx.fillRect(-w / 2, -this.radius - 13, w * (this.hp / this.maxHp), 5);
+    }
+
+    if (this.state === 'stunned') {
+      ctx.strokeStyle = 'rgba(255, 224, 102, 0.85)';
+      ctx.lineWidth = 2.5;
+      ctx.setLineDash([5, 4]);
+      ctx.beginPath();
+      ctx.arc(0, 0, this.radius + 9, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.font = '900 11px "Segoe UI", system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#ffe066';
+      ctx.fillText('BREAK!', 0, -this.radius - 18);
+    }
+
+    ctx.rotate(this.angle);
+    const charging = this.state === 'telegraph';
+
+    // 左右ミサイルポッド
+    ctx.fillStyle = charging ? '#ffb347' : '#3a2216';
+    ctx.strokeStyle = charging ? '#ffe066' : '#ff8c1a';
+    ctx.lineWidth = 2;
+    ctx.fillRect(-8, -this.radius - 3, 14, 7);
+    ctx.strokeRect(-8, -this.radius - 3, 14, 7);
+    ctx.fillRect(-8, this.radius - 4, 14, 7);
+    ctx.strokeRect(-8, this.radius - 4, 14, 7);
+
+    // 本体（菱形装甲）
+    ctx.fillStyle = this.hitFlashTimer > 0 ? '#ffffff' : charging ? '#4d2712' : '#261815';
+    ctx.strokeStyle = this.hitFlashTimer > 0 ? '#ffe066' : '#ff8c1a';
+    ctx.lineWidth = 2.6;
+    ctx.beginPath();
+    ctx.moveTo(this.radius + 4, 0);
+    ctx.lineTo(0, -this.radius * 0.85);
+    ctx.lineTo(-this.radius * 0.9, 0);
+    ctx.lineTo(0, this.radius * 0.85);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = charging ? '#fff3b0' : '#ff9f43';
+    ctx.beginPath();
+    ctx.arc(3, 0, 5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+}
+
+// ============================================================
+// Mission 4 破壊ターゲット（高耐久・同時1体・破壊後一定時間で再出現）
+// ============================================================
+class DestructibleTarget {
+  constructor(x, y, index = 1) {
+    this.kind = 'destructible_target';
+    this.rewardType = 'destructible_target';
+    this.index = index;
+    this.x = x;
+    this.y = y;
+    const diff = getDiffScale();
+    this.radius = 36;
+    this.maxHp = Math.round(260 * diff.hpMult);
+    this.hp = this.maxHp;
+    this.alive = true;
+    this.isBroken = false;
+    this.hitFlashTimer = 0;
+    this.lastHitSaberSwingId = -1;
+    this.rot = 0;
+    this.pulse = 0;
+  }
+
+  getActiveMeleeAttack() {
+    return null;
+  }
+
+  applyPostureDamage() {
+    return { broke: false };
+  }
+
+  takeDamage(rawDamage, effects) {
+    const finalDamage = applyAilmentBonusToDamage(this, rawDamage);
+    this.hp = Math.max(0, this.hp - finalDamage);
+    this.hitFlashTimer = 0.11;
+    effects.playHitEnemy(this.x, this.y, finalDamage, false);
+    if (this.hp <= 0) {
+      this.alive = false;
+      effects.playEnemyBreak(this.x, this.y);
+      effects.spawnFloatingText(this.x, this.y - this.radius - 20, 'TARGET DESTROYED!', '#ffe066', 1.3, 0.9);
+      return { defeated: true, isStunCrit: false, executed: false, finalDamage };
+    }
+    return { defeated: false, isStunCrit: false, executed: false, finalDamage };
+  }
+
+  takeSpecialDamage(rawDamage, effects) {
+    const finalDamage = Math.max(0, rawDamage);
+    this.hp = Math.max(0, this.hp - finalDamage);
+    this.hitFlashTimer = 0.11;
+    effects.playHitEnemy(this.x, this.y, finalDamage, false);
+    if (this.hp <= 0) {
+      this.alive = false;
+      effects.playEnemyBreak(this.x, this.y);
+      effects.spawnFloatingText(this.x, this.y - this.radius - 20, 'TARGET DESTROYED!', '#ffe066', 1.3, 0.9);
+      return { defeated: true, isStunCrit: false, executed: false, finalDamage };
+    }
+    return { defeated: false, isStunCrit: false, executed: false, finalDamage };
+  }
+
+  update(dt) {
+    if (!this.alive) return;
+    if (this.hitFlashTimer > 0) this.hitFlashTimer = Math.max(0, this.hitFlashTimer - dt);
+    this.rot += 0.9 * dt;
+    this.pulse += dt * 4;
+  }
+
+  draw(ctx) {
+    if (!this.alive) return;
+    ctx.save();
+    ctx.translate(this.x, this.y);
+
+    // ターゲット強調マーカー（パルスリング）
+    const p = 0.5 + 0.5 * Math.sin(this.pulse);
+    ctx.strokeStyle = `rgba(255, 224, 102, ${0.35 + p * 0.45})`;
+    ctx.lineWidth = 2.5;
+    ctx.setLineDash([8, 6]);
+    ctx.beginPath();
+    ctx.arc(0, 0, this.radius + 14 + p * 4, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    // 外殻六角コア
+    ctx.save();
+    ctx.rotate(this.rot);
+    ctx.fillStyle = this.hitFlashTimer > 0 ? '#ffffff' : '#1b2438';
+    ctx.strokeStyle = this.hitFlashTimer > 0 ? '#ffe066' : '#f59f00';
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    for (let i = 0; i < 6; i++) {
+      const a = (i / 6) * Math.PI * 2;
+      const px = Math.cos(a) * this.radius;
+      const py = Math.sin(a) * this.radius;
+      if (i === 0) ctx.moveTo(px, py);
+      else ctx.lineTo(px, py);
+    }
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    // 内部発光リアクター
+    ctx.fillStyle = this.hitFlashTimer > 0 ? '#ffe066' : '#ff6b4a';
+    ctx.beginPath();
+    ctx.arc(0, 0, 15 + p * 2.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#fff5d6';
+    ctx.beginPath();
+    ctx.arc(0, 0, 7, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+
+    // 頭上HPバー＆ラベル
+    const barW = 76;
+    const barY = -this.radius - 22;
+    ctx.fillStyle = 'rgba(6, 10, 18, 0.9)';
+    ctx.fillRect(-barW / 2 - 1, barY - 1, barW + 2, 10);
+    ctx.fillStyle = '#ff6b4a';
+    ctx.fillRect(-barW / 2, barY, barW * Math.max(0, this.hp / this.maxHp), 8);
+
+    ctx.font = '900 11px "Segoe UI", system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#ffe066';
+    ctx.fillText(`TARGET #${this.index} (${Math.ceil(this.hp)}/${this.maxHp})`, 0, barY - 5);
+
+    ctx.restore();
+  }
+}
+
+// ============================================================
+// ガレージ用 機体テストカカシ（DPS / 体幹DPS 計測・攻撃ON/OFF切替）
+// ============================================================
+class TrainingDummy {
+  constructor(x, y) {
+    this.kind = 'training_dummy';
+    this.bossName = 'TRAINING DUMMY // カカシ';
+    this.x = x;
+    this.y = y;
+    this.radius = 40;
+    this.maxHp = 10000;
+    this.hp = this.maxHp;
+    this.maxPosture = 100;
+    this.posture = this.maxPosture;
+    this.isBroken = false;
+    this.breakTimer = 0;
+    this.currentBreakDuration = 3.5;
+    this.alive = true;
+    this.state = 'idle';
+    this.angle = Math.PI;
+    this.hitFlashTimer = 0;
+    this.lastHitSaberSwingId = -1;
+    this.pulse = 0;
+
+    this.attackEnabled = false;
+    this.attackCooldown = 1.6;
+    this.attackPhase = 0; // 0: bullet burst, 1: melee sweep
+    this.meleeWindup = 0;
+    this.meleeActive = 0;
+    this.meleeResolved = false;
+    this.meleeAngle = Math.PI;
+
+    this.resetMetrics();
+  }
+
+  resetMetrics() {
+    this.sessionTime = 0;
+    this.firstHitTime = null;
+    this.lastHitTime = null;
+    this.totalLifeDamage = 0;
+    this.totalPostureDamage = 0;
+    this.breakCount = 0;
+    this.lifeEvents = []; // { t, v }
+    this.postureEvents = []; // { t, v }
+    this.peakLifeDps = 0;
+    this.peakPostureDps = 0;
+    this.posture = this.maxPosture;
+    this.isBroken = false;
+    this.breakTimer = 0;
+  }
+
+  _recordLifeDamage(val) {
+    if (!(val > 0)) return;
+    if (this.firstHitTime === null) this.firstHitTime = this.sessionTime;
+    this.lastHitTime = this.sessionTime;
+    this.totalLifeDamage += val;
+    this.lifeEvents.push({ t: this.sessionTime, v: val });
+  }
+
+  _recordPostureDamage(val) {
+    if (!(val > 0)) return;
+    if (this.firstHitTime === null) this.firstHitTime = this.sessionTime;
+    this.lastHitTime = this.sessionTime;
+    this.totalPostureDamage += val;
+    this.postureEvents.push({ t: this.sessionTime, v: val });
+  }
+
+  getMetrics() {
+    const windowSec = 5.0;
+    const cutoff = this.sessionTime - windowSec;
+    while (this.lifeEvents.length > 0 && this.lifeEvents[0].t < cutoff) this.lifeEvents.shift();
+    while (this.postureEvents.length > 0 && this.postureEvents[0].t < cutoff) this.postureEvents.shift();
+
+    const lifeSum = this.lifeEvents.reduce((s, e) => s + e.v, 0);
+    const postureSum = this.postureEvents.reduce((s, e) => s + e.v, 0);
+    const activeSpan =
+      this.firstHitTime === null ? 1 : Math.max(0.5, Math.min(windowSec, this.sessionTime - this.firstHitTime));
+    const curLifeDps = this.lifeEvents.length > 0 ? lifeSum / activeSpan : 0;
+    const curPostureDps = this.postureEvents.length > 0 ? postureSum / activeSpan : 0;
+    if (curLifeDps > this.peakLifeDps) this.peakLifeDps = curLifeDps;
+    if (curPostureDps > this.peakPostureDps) this.peakPostureDps = curPostureDps;
+
+    return {
+      curLifeDps,
+      peakLifeDps: this.peakLifeDps,
+      totalLifeDamage: this.totalLifeDamage,
+      curPostureDps,
+      peakPostureDps: this.peakPostureDps,
+      totalPostureDamage: this.totalPostureDamage,
+      breakCount: this.breakCount,
+    };
+  }
+
+  startEntrance(sx, sy, tx, ty) {
+    this.x = tx;
+    this.y = ty;
+    this.state = 'idle';
+  }
+
+  markMeleeResolved() {
+    this.meleeResolved = true;
+  }
+
+  getActiveMeleeAttack() {
+    if (!this.attackEnabled || this.meleeActive <= 0 || this.meleeResolved) return null;
+    return {
+      x: this.x,
+      y: this.y,
+      angle: this.meleeAngle,
+      arcAngle: (115 * Math.PI) / 180,
+      range: 130,
+      damage: 14,
+    };
+  }
+
+  onMeleeParried(px, py, effects) {
+    this.meleeResolved = true;
+    this.meleeActive = 0;
+    this.meleeWindup = 0;
+    this.attackCooldown = 1.8;
+    const baseParryPosture = ENEMY_CONFIG.parryMeleePostureDamage;
+    const res = this.applyPostureDamage(baseParryPosture, effects, true);
+    const s = getSkillStats();
+    if (s && s.parryPostureRatioDmgPct > 0 && this.posture > 0) {
+      const ratioDmg = this.posture * (s.parryPostureRatioDmgPct / 100);
+      this._recordLifeDamage(ratioDmg);
+      effects.playHitEnemy(this.x, this.y, ratioDmg, false);
+    }
+    return { broke: res.broke, executed: false };
+  }
+
+  applyPostureDamage(rawPosture, effects, isParry = false) {
+    if (!(rawPosture > 0) || this.isBroken) return { broke: false, executed: false };
+    const mult = getPostureDamageMultiplier(isParry, this);
+    const dealt = rawPosture * mult;
+    this._recordPostureDamage(dealt);
+    this.posture = Math.max(0, this.posture - dealt);
+    if (this.posture <= 0) {
+      this.isBroken = true;
+      this.currentBreakDuration = getEffectiveBreakDuration(3.5);
+      this.breakTimer = this.currentBreakDuration;
+      this.breakCount += 1;
+      notifyEnemyBroken();
+      if (effects) effects.playEnemyBreak(this.x, this.y);
+      return { broke: true, executed: false };
+    }
+    return { broke: false, executed: false };
+  }
+
+  takeDamage(rawDamage, postureChip = 0, effects = null, isMelee = false) {
+    const mult = this.isBroken
+      ? getEffectiveBreakMultiplier(ENEMY_CONFIG.breakDamageMultiplier, isMelee)
+      : 1;
+    const finalDamage = applyAilmentBonusToDamage(this, rawDamage * mult);
+    this._recordLifeDamage(finalDamage);
+    this.hitFlashTimer = 0.08;
+    if (effects) effects.playHitEnemy(this.x, this.y, finalDamage, this.isBroken);
+
+    let broke = false;
+    if (postureChip > 0 && !this.isBroken) {
+      const pr = this.applyPostureDamage(postureChip, effects, false);
+      broke = pr.broke;
+    }
+    this.hp = this.maxHp; // カカシは倒れない
+    return { finalDamage, isBreakCrit: this.isBroken, broke, executed: false, defeated: false };
+  }
+
+  takeDotDamage(rawDamage, postureChip = 0, effects = null) {
+    const mult = this.isBroken
+      ? getEffectiveBreakMultiplier(ENEMY_CONFIG.breakDamageMultiplier, false)
+      : 1;
+    const finalDamage = applyAilmentBonusToDamage(this, rawDamage * mult);
+    this._recordLifeDamage(finalDamage);
+    let broke = false;
+    if (postureChip > 0 && !this.isBroken) {
+      const pr = this.applyPostureDamage(postureChip, effects, false);
+      broke = pr.broke;
+    }
+    this.hp = this.maxHp;
+    return { finalDamage, isBreakCrit: this.isBroken, broke, executed: false, defeated: false };
+  }
+
+  takeSpecialDamage(rawDamage, effects = null) {
+    const finalDamage = Math.max(0, rawDamage);
+    this._recordLifeDamage(finalDamage);
+    this.hitFlashTimer = 0.08;
+    if (effects) effects.playHitEnemy(this.x, this.y, finalDamage, false);
+    this.hp = this.maxHp;
+    return { finalDamage, defeated: false };
+  }
+
+  update(dt, player, arenaWidth, arenaHeight, bullets, effects) {
+    this.sessionTime += dt;
+    this.pulse += dt * 3.5;
+    if (this.hitFlashTimer > 0) this.hitFlashTimer = Math.max(0, this.hitFlashTimer - dt);
+    this.angle = Math.atan2(player.y - this.y, player.x - this.x);
+
+    if (this.isBroken) {
+      this.breakTimer -= dt;
+      if (this.breakTimer <= 0) {
+        this.isBroken = false;
+        this.posture = this.maxPosture;
+      }
+      this.meleeWindup = 0;
+      this.meleeActive = 0;
+      return;
+    }
+
+    if (!this.attackEnabled) {
+      this.meleeWindup = 0;
+      this.meleeActive = 0;
+      return;
+    }
+
+    if (this.meleeWindup > 0) {
+      this.meleeWindup -= dt;
+      if (this.meleeWindup <= 0) {
+        this.meleeActive = 0.14;
+        this.meleeResolved = false;
+        if (effects) effects.playEnemySweep(this.x, this.y, this.meleeAngle, 130, (115 * Math.PI) / 180);
+      }
+      return;
+    }
+
+    if (this.meleeActive > 0) {
+      this.meleeActive -= dt;
+      if (this.meleeActive <= 0) {
+        this.attackCooldown = 1.75;
+      }
+      return;
+    }
+
+    this.attackCooldown -= dt;
+    if (this.attackCooldown <= 0) {
+      const dist = Math.hypot(player.x - this.x, player.y - this.y);
+      if (dist <= 165 && this.attackPhase % 2 === 1) {
+        this.meleeAngle = this.angle;
+        this.meleeWindup = 0.52;
+        this.meleeResolved = false;
+      } else {
+        // 3発のパリィ可能なテスト弾を発射
+        for (let k = -1; k <= 1; k++) {
+          bullets.push(
+            new NS.Bullet(this.x, this.y, this.angle + k * 0.16, {
+              owner: 'enemy',
+              speed: 310,
+              radius: 7,
+              maxLifetime: 4.5,
+              damage: 12,
+              sourceEnemy: this,
+            })
+          );
+        }
+        this.attackCooldown = 1.65;
+      }
+      this.attackPhase += 1;
+    }
+  }
+
+  drawTelegraph(ctx) {
+    if (!this.attackEnabled || !(this.meleeWindup > 0)) return;
+    const progress = 1 - Math.max(0, this.meleeWindup / 0.52);
+    ctx.save();
+    ctx.translate(this.x, this.y);
+    ctx.fillStyle = `rgba(255, 71, 87, ${0.14 + progress * 0.24})`;
+    ctx.strokeStyle = `rgba(255, 190, 92, ${0.5 + progress * 0.5})`;
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.arc(0, 0, 130, this.meleeAngle - ((115 * Math.PI) / 180) / 2, this.meleeAngle + ((115 * Math.PI) / 180) / 2);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  draw(ctx) {
+    ctx.save();
+    ctx.translate(this.x, this.y);
+
+    // ターゲットリング
+    const p = 0.5 + 0.5 * Math.sin(this.pulse);
+    ctx.strokeStyle = this.isBroken ? '#ffe066' : `rgba(56, 217, 255, ${0.4 + 0.35 * p})`;
+    ctx.lineWidth = 2.5;
+    ctx.setLineDash([7, 5]);
+    ctx.beginPath();
+    ctx.arc(0, 0, this.radius + 11, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    // 本体（カカシ標的デザイン）
+    ctx.fillStyle = this.hitFlashTimer > 0 ? '#ffffff' : this.isBroken ? '#3d3012' : '#162236';
+    ctx.strokeStyle = this.isBroken ? '#ffe066' : this.attackEnabled ? '#ff6b4a' : '#38d9ff';
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.arc(0, 0, this.radius, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    // 標的同心円
+    ctx.strokeStyle = this.hitFlashTimer > 0 ? '#ffe066' : 'rgba(255, 255, 255, 0.35)';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(0, 0, this.radius * 0.62, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.fillStyle = this.attackEnabled ? '#ff4757' : '#38d9ff';
+    ctx.beginPath();
+    ctx.arc(0, 0, 10, 0, Math.PI * 2);
+    ctx.fill();
+
+    // 頭上ラベル
+    ctx.font = '900 12px "Segoe UI", system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillStyle = this.isBroken ? '#ffe066' : '#8cfaff';
+    ctx.fillText(
+      this.isBroken ? 'DUMMY [POSTURE BREAK!!]' : `TRAINING DUMMY (${this.attackEnabled ? '攻撃ON' : '攻撃OFF'})`,
+      0,
+      -this.radius - 16
+    );
+    ctx.restore();
+  }
+}
+
 NS.ENEMY_CONFIG = ENEMY_CONFIG;
+NS.MISSILE_MAN_CONFIG = MISSILE_MAN_CONFIG;
 NS.MOB_CONFIG = MOB_CONFIG;
+NS.enemyHelpers = {
+  getSkillStats,
+  getDiffScale,
+  getMasterCharges,
+  notifyEnemyBroken,
+  getEffectiveBreakMultiplier,
+  getEffectiveBreakDuration,
+  getPostureDamageMultiplier,
+  tryBreakExecute,
+  hasAnyAilment,
+  applyAilmentBonusToDamage,
+  applySmoothDotDamage,
+};
 NS.Enemy = Enemy;
+NS.MissileMan = MissileMan;
 NS.MobShooter = MobShooter;
 NS.MobSaber = MobSaber;
+NS.MobMissile = MobMissile;
+NS.DestructibleTarget = DestructibleTarget;
+NS.TrainingDummy = TrainingDummy;
 })(window.DanmakuProto = window.DanmakuProto || {});
