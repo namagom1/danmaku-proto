@@ -119,6 +119,7 @@ class BaseBoss {
 
     const diff = H.getDiffScale();
     this.damageMult = diff.damageMult;
+    this.baseDamageReductionPct = H.ENEMY_BASE_DR_BOSS ?? 40;
     this.maxHp = Math.round(this.cfg.maxHp * diff.hpMult);
     this.hp = this.maxHp;
     this.maxPosture = Math.round(this.cfg.maxPosture * diff.postureMult);
@@ -259,15 +260,18 @@ class BaseBoss {
   onMeleeParried(playerX, playerY, effects) {
     this.attackHitResolved = true;
     const s = H.getSkillStats();
-    if (s && s.parryPostureRatioDmgPct > 0 && this.posture > 0) {
-      const ratioDmg = this.posture * (s.parryPostureRatioDmgPct / 100);
-      this.hp = Math.max(0, this.hp - ratioDmg);
-      effects.spawnFloatingText(this.x, this.y - this.radius - 26, `${Math.round(ratioDmg)}`, '#ffe066', 1.1, 0.6);
-    }
     const postureMult = H.getPostureDamageMultiplier(true, this);
     const baseParryPosture = this.cfg.parryPostureDamage || 32;
-    this.posture = Math.max(0, this.posture - baseParryPosture * postureMult);
+    // CL-45-06 / CL-58-06: パリィ時、敵の現在体幹ゲージのX%に等しい値を体幹ダメージとして与える
+    const ratioPosture =
+      s && s.parryPostureRatioDmgPct > 0 && this.posture > 0
+        ? this.posture * (s.parryPostureRatioDmgPct / 100)
+        : 0;
+    this.posture = Math.max(0, this.posture - (baseParryPosture + ratioPosture) * postureMult);
     this.postureRegenDelayTimer = 3.5;
+    if (ratioPosture > 0 && effects) {
+      effects.spawnFloatingText(this.x, this.y - this.radius - 26, `体幹 -${Math.round(ratioPosture * postureMult)}`, '#ffe066', 0.95, 0.55);
+    }
 
     const away = Math.atan2(this.y - playerY, this.x - playerX);
     this.vx = Math.cos(away) * 160;
@@ -319,7 +323,10 @@ class BaseBoss {
   }
 
   takeSpecialDamage(rawDamage, effects) {
-    const finalDamage = Math.max(0, rawDamage);
+    const finalDamage =
+      typeof H.applyEnemyDamageReduction === 'function'
+        ? H.applyEnemyDamageReduction(this, Math.max(0, rawDamage), true)
+        : Math.max(0, rawDamage);
     this.hp = Math.max(0, this.hp - finalDamage);
     this.hitFlashTimer = 0.13;
     effects.playHitEnemy(this.x, this.y, finalDamage, false);
@@ -345,6 +352,12 @@ class BaseBoss {
   drawBreakAura(ctx) {
     if (!this.isBroken) return;
     const effDur = this.currentBreakDuration || 3.0;
+    const baseMult = (this.cfg && this.cfg.breakDamageMultiplier) || 2.75;
+    const effMult = H.getEffectiveBreakMultiplier ? H.getEffectiveBreakMultiplier(baseMult) : baseMult;
+    if (NS.mechaDraw && NS.mechaDraw.drawUnifiedBreakAura) {
+      NS.mechaDraw.drawUnifiedBreakAura(ctx, this.radius, this.breakTimer, effDur, effMult);
+      return;
+    }
     const ratio = Math.max(0, this.breakTimer / effDur);
     ctx.save();
     ctx.strokeStyle = 'rgba(255, 224, 102, 0.24)';
@@ -377,7 +390,7 @@ class BaseBoss {
 const HEATER_CONFIG = {
   bossName: 'HEATER',
   radius: 48,
-  maxHp: 1550,
+  maxHp: 930, // ボス基礎ダメージ軽減40%導入に併せて調整（旧1550 × 0.6）
   maxPosture: 105,
   breakDuration: 3.0,
   breakDamageMultiplier: 2.75,
@@ -553,7 +566,7 @@ class HeaterBoss extends BaseBoss {
           const y2 = y1 + Math.sin(this.beamAngle) * 1200;
           if (segmentCircleIntersects(x1, y1, x2, y2, player.x, player.y, player.radius + 22)) {
             const dmg = Math.round(13 * this.damageMult);
-            const res = player.resolveIncomingAttack(this.x, this.y, dmg, 'bullet', effects);
+            const res = player.resolveIncomingAttack(this.x, this.y, dmg, 'bullet', effects, 'thermal', true);
             if (res.outcome === 'parry') {
               effects.playParryBullet(res.contactX, res.contactY, this.beamAngle + Math.PI);
               this.applyPostureDamage(8, effects);
@@ -590,7 +603,7 @@ class HeaterBoss extends BaseBoss {
         const launchA = this.angle + side * (Math.PI * 0.42);
         const mx = this.x + Math.cos(launchA) * (this.radius + 8);
         const my = this.y + Math.sin(launchA) * (this.radius + 8);
-        bullets.push(new Missile(mx, my, launchA, this, Math.round(14 * this.damageMult)));
+        bullets.push(new Missile(mx, my, launchA, { sourceEnemy: this, damage: Math.round(14 * this.damageMult), radius: NS.MISSILE_CONFIG.bossRadius }));
         effects.playMissileLaunch(mx, my, launchA);
         this.missileShotsLeft -= 1;
         this.phaseTimer = 0.14;
@@ -650,43 +663,31 @@ class HeaterBoss extends BaseBoss {
     ctx.translate(this.x, this.y);
     this.drawBreakAura(ctx);
 
+    const isBeamCharge = !this.isBroken && this.state === 'heat_beam' && this.phase === 'charge';
+    const isBeamFire = !this.isBroken && this.state === 'heat_beam' && this.phase === 'fire';
+    const isMeleeGlint = !this.isBroken && this.state === 'melee' && this.phase === 'telegraph' && this.phaseTimer <= 0.15;
+    const chargeRatio = isBeamCharge ? clamp(1 - this.phaseTimer / Math.max(0.01, this.phaseDuration), 0, 1) : 0;
+
+    ctx.save();
     ctx.rotate(this.angle);
-    // 外殻リング（熱放熱フィン）
-    ctx.fillStyle = this.hitFlashTimer > 0 ? '#ffffff' : '#2a1210';
-    ctx.strokeStyle = this.isBroken ? '#ffe066' : '#ff5a1f';
-    ctx.lineWidth = 4;
-    ctx.beginPath();
-    ctx.arc(0, 0, this.radius, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.stroke();
-
-    // 放熱フィン×6
-    for (let i = 0; i < 6; i++) {
-      const a = (i / 6) * Math.PI * 2 + this.animTime * 0.8;
-      ctx.save();
-      ctx.rotate(a);
-      ctx.fillStyle = '#ff8a3d';
-      ctx.fillRect(this.radius - 10, -5, 16, 10);
-      ctx.restore();
+    if (NS.mechaDraw && NS.mechaDraw.drawHeaterChassis) {
+      NS.mechaDraw.drawHeaterChassis(ctx, {
+        r: this.radius,
+        isHit: this.hitFlashTimer > 0,
+        isBroken: this.isBroken,
+        isBeamCharge,
+        isBeamFire,
+        isMissiles: !this.isBroken && this.state === 'missiles',
+        chargeRatio,
+        time: this.animTime,
+        hpRatio: this.hp / Math.max(1, this.maxHp),
+      });
     }
+    ctx.restore();
 
-    // 前方大型熱ビーム砲口
-    ctx.fillStyle = '#4a1d14';
-    ctx.strokeStyle = '#ffe066';
-    ctx.lineWidth = 2.5;
-    ctx.fillRect(10, -18, this.radius + 6, 36);
-    ctx.strokeRect(10, -18, this.radius + 6, 36);
-
-    // 炉心コア
-    const glow = 0.7 + 0.3 * Math.sin(this.animTime * 10);
-    ctx.fillStyle = `rgba(255, 180, 50, ${glow})`;
-    ctx.beginPath();
-    ctx.arc(0, 0, 18, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = '#fff5d6';
-    ctx.beginPath();
-    ctx.arc(0, 0, 9, 0, Math.PI * 2);
-    ctx.fill();
+    if (isMeleeGlint && NS.mechaDraw) {
+      NS.mechaDraw.drawParryGlint(ctx, 1 - Math.max(0, this.phaseTimer) / 0.15, 1.0);
+    }
     ctx.restore();
   }
 }
@@ -700,7 +701,7 @@ class HeaterBoss extends BaseBoss {
 const STEEL_CONFIG = {
   bossName: 'STEEL',
   radius: 42,
-  maxHp: 1500,
+  maxHp: 900, // ボス基礎ダメージ軽減40%導入に併せて調整（旧1500 × 0.6）
   maxPosture: 115,
   breakDuration: 3.0,
   breakDamageMultiplier: 2.75,
@@ -789,7 +790,7 @@ class SteelBoss extends BaseBoss {
         sw.x += sw.vx * dt;
         sw.y += sw.vy * dt;
         if (segmentCircleIntersects(sw.prevX, sw.prevY, sw.x, sw.y, player.x, player.y, player.radius + 14)) {
-          const res = player.resolveIncomingAttack(sw.x, sw.y, sw.damage, 'melee', effects);
+          const res = player.resolveIncomingAttack(sw.x, sw.y, sw.damage, 'melee', effects, null, true);
           if (res.outcome === 'parry') {
             sw.state = 'reflected';
             sw.angle = Math.atan2(this.y - sw.y, this.x - sw.x);
@@ -1030,41 +1031,35 @@ class SteelBoss extends BaseBoss {
     ctx.save();
     ctx.translate(this.x, this.y);
     this.drawBreakAura(ctx);
+
+    const isMeleeGlint =
+      !this.isBroken &&
+      (this.state === 'combo4' || this.state === 'single_slash') &&
+      this.phase === 'telegraph' &&
+      this.phaseTimer <= 0.14;
+
+    ctx.save();
     ctx.rotate(this.angle);
+    if (NS.mechaDraw && NS.mechaDraw.drawSteelChassis) {
+      NS.mechaDraw.drawSteelChassis(ctx, {
+        r: this.radius,
+        isHit: this.hitFlashTimer > 0,
+        isBroken: this.isBroken,
+        state: this.state,
+        phase: this.phase,
+        phaseTimer: this.phaseTimer,
+        phaseDuration: this.phaseDuration,
+        swingDir: this.swingDir,
+        isDashing: this.stepTimer > 0 && this.stepBurst,
+        time: this.animTime,
+        hpRatio: this.hp / Math.max(1, this.maxHp),
+      });
+    }
+    ctx.restore();
 
-    // 鋭利な白銀ブレード装甲（菱形シルエット）
-    ctx.fillStyle = this.hitFlashTimer > 0 ? '#ffffff' : '#1e293b';
-    ctx.strokeStyle = this.isBroken ? '#ffe066' : '#e2e8f0';
-    ctx.lineWidth = 3.5;
-    ctx.beginPath();
-    ctx.moveTo(this.radius + 8, 0);
-    ctx.lineTo(0, -this.radius * 0.88);
-    ctx.lineTo(-this.radius * 0.9, 0);
-    ctx.lineTo(0, this.radius * 0.88);
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
-
-    // 鋼ブレード（右腕）
-    ctx.strokeStyle = '#93c5fd';
-    ctx.lineWidth = 6;
-    ctx.lineCap = 'round';
-    ctx.beginPath();
-    ctx.moveTo(10, 22);
-    ctx.lineTo(this.radius + 38, 12);
-    ctx.stroke();
-    ctx.strokeStyle = '#ffffff';
-    ctx.lineWidth = 2.5;
-    ctx.beginPath();
-    ctx.moveTo(12, 22);
-    ctx.lineTo(this.radius + 36, 12);
-    ctx.stroke();
-
-    // コア
-    ctx.fillStyle = '#60a5fa';
-    ctx.beginPath();
-    ctx.arc(4, 0, 11, 0, Math.PI * 2);
-    ctx.fill();
+    if (isMeleeGlint && NS.mechaDraw) {
+      NS.mechaDraw.drawParryGlint(ctx, 1 - Math.max(0, this.phaseTimer) / 0.14, 0.95);
+    }
     ctx.restore();
   }
 }
@@ -1077,7 +1072,7 @@ class SteelBoss extends BaseBoss {
 // ============================================================
 const TWIN_CONFIG = {
   bossName: 'TWIN // ALPHA & BETA',
-  unitHp: 800, // 2体合計 1600（各50%）
+  unitHp: 480, // 2体合計 960（各50%、ボス基礎DR40%導入に併せて旧800 × 0.6）
   unitPosture: 75,
   radius: 36,
   breakDuration: 3.0,
@@ -1275,7 +1270,7 @@ class TwinUnit extends BaseBoss {
           const x2 = x1 + Math.cos(this.beamAngle) * 1150;
           const y2 = y1 + Math.sin(this.beamAngle) * 1150;
           if (segmentCircleIntersects(x1, y1, x2, y2, player.x, player.y, player.radius + 14)) {
-            const res = player.resolveIncomingAttack(this.x, this.y, Math.round(12 * this.damageMult), 'bullet', effects);
+            const res = player.resolveIncomingAttack(this.x, this.y, Math.round(12 * this.damageMult), 'bullet', effects, 'thermal', true);
             if (res.outcome === 'parry') {
               effects.playParryBullet(res.contactX, res.contactY, this.beamAngle + Math.PI);
               this.applyPostureDamage(7, effects);
@@ -1337,25 +1332,29 @@ class TwinUnit extends BaseBoss {
     if (this.isPhantom) ctx.globalAlpha = 0.65;
     this.drawBreakAura(ctx);
 
+    const isMeleeGlint = !this.isBroken && this.state === 'melee' && this.phase === 'telegraph' && this.phaseTimer <= 0.14;
+
     ctx.save();
     ctx.rotate(this.angle);
-    ctx.fillStyle = this.hitFlashTimer > 0 ? '#ffffff' : '#111a2e';
-    ctx.strokeStyle = this.isBroken ? '#ffe066' : this.unitColor;
-    ctx.lineWidth = 3.5;
-    ctx.beginPath();
-    ctx.moveTo(this.radius + 6, 0);
-    ctx.lineTo(-this.radius * 0.75, -this.radius * 0.85);
-    ctx.lineTo(-this.radius * 0.35, 0);
-    ctx.lineTo(-this.radius * 0.75, this.radius * 0.85);
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
-
-    ctx.fillStyle = this.unitColor;
-    ctx.beginPath();
-    ctx.arc(2, 0, 10, 0, Math.PI * 2);
-    ctx.fill();
+    if (NS.mechaDraw && NS.mechaDraw.drawTwinChassis) {
+      NS.mechaDraw.drawTwinChassis(ctx, {
+        r: this.radius,
+        unitId: this.unitId,
+        unitColor: this.unitColor,
+        isHit: this.hitFlashTimer > 0,
+        isBroken: this.isBroken,
+        isDashing: this.state === 'dual_dash',
+        isBeam: this.state === 'beam' && (this.phase === 'charge' || this.phase === 'fire'),
+        isMelee: this.state === 'melee' && (this.phase === 'telegraph' || this.phase === 'active'),
+        time: this.animTime,
+        hpRatio: this.hp / Math.max(1, this.maxHp),
+      });
+    }
     ctx.restore();
+
+    if (isMeleeGlint && NS.mechaDraw) {
+      NS.mechaDraw.drawParryGlint(ctx, 1 - Math.max(0, this.phaseTimer) / 0.14, 0.85);
+    }
 
     // 個別HPバー（最大ライフの50%ずつを明示）
     if (!this.isPhantom) {
@@ -1650,7 +1649,7 @@ class TwinBossController {
 const COMPRESSOR_CONFIG = {
   bossName: 'COMPRESSOR',
   radius: 44,
-  maxHp: 1650,
+  maxHp: 990, // ボス基礎ダメージ軽減40%導入に併せて調整（旧1650 × 0.6）
   maxPosture: 110,
   breakDuration: 3.0,
   breakDamageMultiplier: 2.75,
@@ -1711,7 +1710,7 @@ class CompressorBoss extends BaseBoss {
         const dist = Math.hypot(player.x - p.x, player.y - p.y);
         if (Math.abs(dist - p.radius) <= player.radius + 16) {
           p.hitPlayer = true;
-          const res = player.resolveIncomingAttack(p.x, p.y, p.damage, 'bullet', effects);
+          const res = player.resolveIncomingAttack(p.x, p.y, p.damage, 'bullet', effects, null, true);
           if (res.outcome === 'parry') {
             effects.playParryBullet(res.contactX, res.contactY, res.attackAngle);
             this._triggerPulseParryArc(player.x, player.y, player, effects);
@@ -1866,7 +1865,7 @@ class CompressorBoss extends BaseBoss {
         } else {
           for (let k = 0; k < 4; k++) {
             const a = this.angle + (k - 1.5) * 0.45;
-            bullets.push(new Missile(this.x, this.y, a, this, Math.round(13 * this.damageMult)));
+            bullets.push(new Missile(this.x, this.y, a, { sourceEnemy: this, damage: Math.round(13 * this.damageMult), radius: NS.MISSILE_CONFIG.bossRadius }));
           }
           effects.playMissileLaunch(this.x, this.y, this.angle);
         }
@@ -1937,24 +1936,18 @@ class CompressorBoss extends BaseBoss {
       ctx.arc(0, 0, m.triggerRadius * (1 - prog * 0.88), 0, Math.PI * 2);
       ctx.stroke();
 
-      // マイン本体
-      ctx.fillStyle = '#131d33';
-      ctx.strokeStyle = m.triggered ? '#ffe066' : '#22d3ee';
-      ctx.lineWidth = 2.5;
-      ctx.beginPath();
-      ctx.arc(0, 0, 12, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
-
-      ctx.fillStyle = m.triggered ? '#ff4d5a' : '#a855f7';
-      ctx.beginPath();
-      ctx.arc(0, 0, 5, 0, Math.PI * 2);
-      ctx.fill();
-
-      ctx.font = '800 10px "Segoe UI", system-ui, sans-serif';
-      ctx.textAlign = 'center';
-      ctx.fillStyle = imminent ? '#ffe066' : '#d8f6ff';
-      ctx.fillText(`${Math.max(0, rem).toFixed(1)}s`, 0, -16);
+      // マイン本体（メカニカルクランプ付き）
+      if (NS.mechaDraw && NS.mechaDraw.drawCompressorMine) {
+        NS.mechaDraw.drawCompressorMine(ctx, m.triggered, imminent, rem, this.animTime);
+      } else {
+        ctx.fillStyle = '#131d33';
+        ctx.strokeStyle = m.triggered ? '#ffe066' : '#22d3ee';
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.arc(0, 0, 12, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      }
       ctx.restore();
     }
 
@@ -1967,38 +1960,15 @@ class CompressorBoss extends BaseBoss {
     this.drawBreakAura(ctx);
     ctx.rotate(this.angle);
 
-    // 六角装甲＋電磁コイル
-    ctx.fillStyle = this.hitFlashTimer > 0 ? '#ffffff' : '#0f1c2e';
-    ctx.strokeStyle = this.isBroken ? '#ffe066' : '#22d3ee';
-    ctx.lineWidth = 4;
-    ctx.beginPath();
-    for (let i = 0; i < 6; i++) {
-      const a = (i / 6) * Math.PI * 2;
-      const px = Math.cos(a) * this.radius;
-      const py = Math.sin(a) * this.radius;
-      if (i === 0) ctx.moveTo(px, py);
-      else ctx.lineTo(px, py);
+    if (NS.mechaDraw && NS.mechaDraw.drawCompressorChassis) {
+      NS.mechaDraw.drawCompressorChassis(ctx, {
+        r: this.radius,
+        isHit: this.hitFlashTimer > 0,
+        isBroken: this.isBroken,
+        time: this.animTime,
+        hpRatio: this.hp / Math.max(1, this.maxHp),
+      });
     }
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
-
-    // 回転電磁リング
-    ctx.save();
-    ctx.rotate(this.animTime * 4);
-    ctx.strokeStyle = '#a855f7';
-    ctx.lineWidth = 3;
-    ctx.setLineDash([10, 8]);
-    ctx.beginPath();
-    ctx.arc(0, 0, this.radius * 0.65, 0, Math.PI * 2);
-    ctx.stroke();
-    ctx.setLineDash([]);
-    ctx.restore();
-
-    ctx.fillStyle = '#38d9ff';
-    ctx.beginPath();
-    ctx.arc(0, 0, 12, 0, Math.PI * 2);
-    ctx.fill();
     ctx.restore();
   }
 }
@@ -2016,7 +1986,7 @@ class CompressorBoss extends BaseBoss {
 const SHOOTING_STAR_CONFIG = {
   bossName: 'FINAL BOSS // SHOOTING STAR',
   radius: 108,
-  maxHp: 2400,
+  maxHp: 1440, // ボス基礎ダメージ軽減40%導入に併せて調整（旧2400 × 0.6）
   maxPosture: 165,
   breakDuration: 3.5,
   breakDamageMultiplier: 2.75,
@@ -2122,7 +2092,7 @@ class ShootingStarBoss extends BaseBoss {
         const dist = Math.hypot(player.x - p.x, player.y - p.y);
         if (Math.abs(dist - p.radius) <= player.radius + 16) {
           p.hitPlayer = true;
-          const res = player.resolveIncomingAttack(p.x, p.y, p.damage, 'bullet', effects);
+          const res = player.resolveIncomingAttack(p.x, p.y, p.damage, 'bullet', effects, null, true);
           if (res.outcome === 'parry') {
             effects.playParryBullet(res.contactX, res.contactY, res.attackAngle);
             // パルスをパリィ → 電磁アークがシューティングスターへ跳ね返る！
@@ -2252,7 +2222,7 @@ class ShootingStarBoss extends BaseBoss {
           const a = this.angle + side * (Math.PI * 0.48 + (Math.random() - 0.5) * 0.35);
           const mx = this.x + Math.cos(a) * (this.radius + 6);
           const my = this.y + Math.sin(a) * (this.radius + 6);
-          bullets.push(new Missile(mx, my, a, this, Math.round(13 * this.damageMult)));
+          bullets.push(new Missile(mx, my, a, { sourceEnemy: this, damage: Math.round(13 * this.damageMult), radius: NS.MISSILE_CONFIG.bossRadius }));
           effects.playMissileLaunch(mx, my, a);
           this.missilesLeft -= 1;
           if (this.missilesLeft <= 0) {
@@ -2282,7 +2252,7 @@ class ShootingStarBoss extends BaseBoss {
             const x2 = x1 + Math.cos(ba) * 1250;
             const y2 = y1 + Math.sin(ba) * 1250;
             if (segmentCircleIntersects(x1, y1, x2, y2, player.x, player.y, player.radius + 21)) {
-              const res = player.resolveIncomingAttack(this.x, this.y, Math.round(13 * this.damageMult), 'bullet', effects);
+              const res = player.resolveIncomingAttack(this.x, this.y, Math.round(13 * this.damageMult), 'bullet', effects, 'thermal', true);
               if (res.outcome === 'parry') {
                 effects.playParryBullet(res.contactX, res.contactY, ba + Math.PI);
                 this.applyPostureDamage(7, effects);
@@ -2538,90 +2508,30 @@ class ShootingStarBoss extends BaseBoss {
       ctx.restore();
     }
 
+    const isMeleeGlint =
+      !this.isBroken &&
+      this.state === 'main2_combo' &&
+      this.phase === 'telegraph' &&
+      this.phaseTimer <= 0.16;
+
+    ctx.save();
     ctx.rotate(this.angle);
-
-    // 超大型要塞機・外殻ウィング＆12角装甲胴体
-    ctx.fillStyle = this.hitFlashTimer > 0 ? '#ffffff' : '#1b0d26';
-    ctx.strokeStyle = this.isBroken ? '#ffe066' : '#f59e0b';
-    ctx.lineWidth = 5;
-
-    ctx.beginPath();
-    for (let i = 0; i < 12; i++) {
-      const a = (i / 12) * Math.PI * 2;
-      const r = i % 2 === 0 ? this.radius : this.radius * 0.86;
-      const px = Math.cos(a) * r;
-      const py = Math.sin(a) * r;
-      if (i === 0) ctx.moveTo(px, py);
-      else ctx.lineTo(px, py);
+    if (NS.mechaDraw && NS.mechaDraw.drawShootingStarChassis) {
+      NS.mechaDraw.drawShootingStarChassis(ctx, {
+        r: this.radius,
+        isHit: this.hitFlashTimer > 0,
+        isBroken: this.isBroken,
+        state: this.state,
+        phase: this.phase,
+        time: this.animTime,
+        hpRatio: this.hp / Math.max(1, this.maxHp),
+      });
     }
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
-
-    // 内側装甲リング（二重要塞構造）
-    ctx.fillStyle = this.hitFlashTimer > 0 ? '#fff5cc' : '#2d1442';
-    ctx.strokeStyle = '#ff3b6b';
-    ctx.lineWidth = 2.8;
-    ctx.beginPath();
-    ctx.arc(0, 0, this.radius * 0.66, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.stroke();
-
-    // 大量火器ポッド（周囲12門の重砲＆ミサイルポッド）
-    for (let i = 0; i < 12; i++) {
-      const a = (i / 12) * Math.PI * 2;
-      ctx.save();
-      ctx.rotate(a);
-      const isHeavy = i % 3 === 0;
-      ctx.fillStyle = isHeavy ? '#4c1638' : '#351845';
-      ctx.strokeStyle = isHeavy ? '#ffe066' : '#ff3b6b';
-      ctx.lineWidth = isHeavy ? 2.4 : 1.8;
-      const podLen = isHeavy ? 32 : 24;
-      const podW = isHeavy ? 18 : 14;
-      ctx.fillRect(this.radius * 0.64, -podW / 2, podLen, podW);
-      ctx.strokeRect(this.radius * 0.64, -podW / 2, podLen, podW);
-
-      // 砲口発光
-      ctx.fillStyle = isHeavy ? '#ffe066' : '#ff6b8b';
-      ctx.fillRect(this.radius * 0.64 + podLen - 4, -podW * 0.25, 5, podW * 0.5);
-      ctx.restore();
-    }
-
-    // 逆回転する星紋リアクターリング
-    ctx.save();
-    ctx.rotate(-this.animTime * 1.6);
-    ctx.strokeStyle = 'rgba(255, 224, 102, 0.72)';
-    ctx.lineWidth = 2.4;
-    ctx.beginPath();
-    ctx.arc(0, 0, this.radius * 0.44, 0, Math.PI * 2);
-    ctx.stroke();
     ctx.restore();
 
-    // 中央の巨大な星型コア（シューティングスターの象徴）
-    ctx.save();
-    ctx.rotate(this.animTime * 2.1);
-    ctx.fillStyle = '#ffe066';
-    ctx.strokeStyle = '#ffffff';
-    ctx.lineWidth = 2.2;
-    ctx.beginPath();
-    for (let i = 0; i < 12; i++) {
-      const a = (i / 12) * Math.PI * 2;
-      const r = i % 2 === 0 ? 44 : 20;
-      const px = Math.cos(a) * r;
-      const py = Math.sin(a) * r;
-      if (i === 0) ctx.moveTo(px, py);
-      else ctx.lineTo(px, py);
+    if (isMeleeGlint && NS.mechaDraw) {
+      NS.mechaDraw.drawParryGlint(ctx, 1 - Math.max(0, this.phaseTimer) / 0.16, 1.45);
     }
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
-
-    // 中心ホワイトノヴァ
-    ctx.fillStyle = '#ffffff';
-    ctx.beginPath();
-    ctx.arc(0, 0, 14 + 3 * pulse, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.restore();
 
     ctx.restore();
   }

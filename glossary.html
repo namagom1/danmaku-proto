@@ -222,7 +222,7 @@
 
     .glossary-grid {
       display: grid;
-      grid-template-columns: repeat(auto-fill, minmax(340px, 1fr));
+      grid-template-columns: repeat(auto-fill, minmax(min(340px, 100%), 1fr));
       gap: 14px;
     }
 
@@ -407,6 +407,7 @@
       </div>
       <nav class="nav-links">
         <a class="nav-btn primary" href="./index.html">ゲーム本体へ戻る</a>
+        <a class="nav-btn" href="./affixes.html" style="border-color:#c084fc;color:#f3e8ff;">装備・キー補正一覧</a>
         <a class="nav-btn" href="./editor.html">スキルツリーエディタ</a>
       </nav>
     </header>
@@ -657,10 +658,11 @@
         if (!modTbody || list.length === 0) return;
         modTbody.innerHTML = list
           .map((m) => {
-            const sizeTxt = m.minCells && m.maxCells ? `${m.minCells}〜${m.maxCells} マス` : `${m.cells} マス`;
+            const sizeTxt = m.minCells && m.maxCells ? `${m.minCells}〜${m.maxCells} マス (S/M/L)` : `${m.cells} マス`;
+            const nameDisp = m.sizeLabels ? `${m.name} S / M / L` : m.name;
             return `
               <tr>
-                <td><strong style="color:${esc(m.color || '#e4f0ff')};">${esc(m.name)}</strong> <span style="opacity:0.6;font-size:11px;">(${esc(m.en)})</span></td>
+                <td><strong style="color:${esc(m.color || '#e4f0ff')};">${esc(nameDisp)}</strong> <span style="opacity:0.6;font-size:11px;">(${esc(m.en)})</span></td>
                 <td>${esc(sizeTxt)}</td>
                 <td style="white-space:normal;">${esc(m.summary)}</td>
               </tr>
@@ -693,8 +695,8 @@
               <article class="term-card accent-gold">
                 <div class="term-head">
                   <div>
-                    <h2 class="term-title">${esc(k.name || k.id)}</h2>
-                    <div class="term-en">KEYSTONE // ${esc(k.id)}</div>
+                    <h2 class="term-title">${esc(k.name || 'キーストーン')}</h2>
+                    <div class="term-en">KEYSTONE</div>
                   </div>
                   <span class="term-cat-badge">${esc((NS.SKILL_THEMES && NS.SKILL_THEMES[k.theme]?.label) || k.theme)}</span>
                 </div>

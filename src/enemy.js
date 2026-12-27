@@ -48,14 +48,49 @@ function getPostureDamageMultiplier(isParry = false, entity = null) {
     inc += s.parryPostureDamage.inc;
     more *= s.parryPostureDamage.more;
   }
+  const rt = typeof NS.getPlayerRuntimeCombatState === 'function' ? NS.getPlayerRuntimeCombatState() : null;
   const mc = getMasterCharges();
+  const cc = rt ? rt.championCharges || 0 : 0;
+  const ic = rt ? rt.ironCharges || 0 : 0;
   if (mc > 0 && s && s.masterChargePostureMorePct > 0) {
     more *= 1 + (mc * s.masterChargePostureMorePct) / 100;
   }
-  // 帯磁：体幹ゲージへのダメージが20%（帯磁効果でスケール）上昇
+  if (cc > 0 && s && s.champChargePostureIncPct > 0) inc += cc * s.champChargePostureIncPct;
+  if (mc > 0 && s && s.masterChargePostureIncPct > 0) inc += mc * s.masterChargePostureIncPct;
+  if (ic > 0 && s && s.ironChargePostureIncPct > 0) inc += ic * s.ironChargePostureIncPct;
+
+  // 帯磁：体幹ゲージへのダメージが50%（帯磁効果でスケール）上昇
   const a = entity && entity.ailments;
   if (a && a.magnetTimer > 0 && a.magnetPostureVulnPct > 0) {
     more *= 1 + a.magnetPostureVulnPct / 100;
+  }
+  // SM-93: 敵に発生している状態異常1つにつき体幹ダメージ30%上昇
+  if (a && s && s.enemyAilmentPostureMorePct > 0) {
+    const enemyAilCount =
+      (a.traumaTimer > 0 ? 1 : 0) + (a.magnetTimer > 0 ? 1 : 0) + (a.corrosionTimer > 0 ? 1 : 0);
+    if (enemyAilCount > 0) {
+      more *= 1 + (enemyAilCount * s.enemyAilmentPostureMorePct) / 100;
+    }
+  }
+  // SM-98: 自機に発生している状態異常1つにつき体幹ダメージ40%上昇
+  if (rt && rt.enemyAilmentTimer > 0 && s && s.selfAilmentPostureMorePct > 0) {
+    more *= 1 + s.selfAilmentPostureMorePct / 100;
+  }
+  // SM-108: 亀裂（1スタックにつき被体幹ダメージ+2%上昇・最大20スタック）
+  if (entity && Array.isArray(entity.fissureTimers) && entity.fissureTimers.length > 0) {
+    more *= 1 + (entity.fissureTimers.length * 2) / 100;
+  }
+  // SM-186: 熱ダメージを受けている敵に対する体幹ダメージ+20%上昇
+  if (entity && entity.heatBurn && entity.heatBurn.dps > 0.5 && s && s.burningEnemyPostureMorePct > 0) {
+    more *= 1 + s.burningEnemyPostureMorePct / 100;
+  }
+  // SM-173: 過負荷（体幹ダメージ+20%上昇）
+  if (rt && rt.overloadTimer > 0 && s && s.overloadMorePct > 0) {
+    more *= 1 + s.overloadMorePct / 100;
+  }
+  // SM-207: 電磁クリ時4秒間体幹ダメージ+20%上昇
+  if (rt && rt.emCritBuffTimer > 0 && s && s.emCritPostureMorePct > 0) {
+    more *= 1 + s.emCritPostureMorePct / 100;
   }
   return Math.max(0.1, (1 + inc / 100) * more);
 }
@@ -64,6 +99,50 @@ function hasAnyAilment(entity) {
   const a = entity && entity.ailments;
   if (!a) return false;
   return a.traumaTimer > 0 || a.magnetTimer > 0;
+}
+
+const ENEMY_BASE_DR_BOSS = 40; // ボス基礎ダメージ軽減率 40%
+const ENEMY_BASE_DR_MOB = 0; // 雑魚基礎ダメージ軽減率 0%
+const CORROSION_DR_DIVISOR = 2; // 腐食：敵ダメージ軽減率を1/2に除算
+const CORROSION_DURATION = 4.0; // 腐食の持続時間（秒）
+
+function getEffectiveEnemyDrPct(entity, isBossFallback = false) {
+  const diff = getDiffScale();
+  const baseDr =
+    typeof entity?.baseDamageReductionPct === 'number'
+      ? entity.baseDamageReductionPct
+      : isBossFallback
+      ? ENEMY_BASE_DR_BOSS
+      : ENEMY_BASE_DR_MOB;
+  const keyBonusDr = diff && diff.enemyDrAddPct ? diff.enemyDrAddPct : 0;
+  let dr = Math.min(90, baseDr + keyBonusDr);
+
+  // 1. 腐食（除算）：貫通より先に適用して有利に軽減率を削る（正の値のみ除算）
+  const corrTimer = entity && entity.ailments ? entity.ailments.corrosionTimer || 0 : 0;
+  if (corrTimer > 0 && dr > 0) {
+    dr = dr / CORROSION_DR_DIVISOR;
+  }
+
+  // 2. 貫通（減算）：腐食の後に減算（0を下回る＝マイナス軽減による被ダメージ上昇も可能）
+  const s = getSkillStats();
+  const rt = typeof NS.getPlayerRuntimeCombatState === 'function' ? NS.getPlayerRuntimeCombatState() : null;
+  let penPct = (s && s.damageReductionPenPct) || 0;
+  if (rt && rt.physCritPenTimer > 0 && s && s.physCritPenPct > 0) {
+    penPct += s.physCritPenPct;
+  }
+  const totalCharges = rt ? (rt.masterCharges || 0) + (rt.championCharges || 0) + (rt.ironCharges || 0) : 0;
+  if (totalCharges > 0 && s && s.perChargePenPct > 0) {
+    penPct += totalCharges * s.perChargePenPct;
+  }
+  dr -= penPct;
+
+  return Math.max(-100, Math.min(90, dr));
+}
+
+function applyEnemyDamageReduction(entity, dmg, isBossFallback = false) {
+  if (!(dmg > 0)) return 0;
+  const effDr = getEffectiveEnemyDrPct(entity, isBossFallback);
+  return Math.max(0, dmg * (1 - effDr / 100));
 }
 
 function applyAilmentBonusToDamage(entity, dmg) {
@@ -82,7 +161,7 @@ function applyAilmentBonusToDamage(entity, dmg) {
   if (hasAnyAilment(entity) && s && s.ailmentTargetDamageMore) {
     out *= Math.max(0.1, 1 + s.ailmentTargetDamageMore.inc / 100) * s.ailmentTargetDamageMore.more;
   }
-  return out;
+  return applyEnemyDamageReduction(entity, out, false);
 }
 
 /**
@@ -166,7 +245,7 @@ function tryBreakExecute(entity, effects) {
 // ============================================================
 const ENEMY_CONFIG = {
   radius: 52, // 従来の約2倍サイズ
-  maxHp: 1400,
+  maxHp: 840, // ボス基礎ダメージ軽減40%導入に併せて調整（旧1400 × 0.6）
   maxPosture: 100,
   moveSpeed: 150,
 
@@ -253,7 +332,7 @@ const ENEMY_CONFIG = {
 const MISSILE_MAN_CONFIG = {
   bossName: 'MISSILE MAN',
   radius: 50,
-  maxHp: 1700,
+  maxHp: 1020, // ボス基礎ダメージ軽減40%導入に併せて調整（旧1700 × 0.6）
   maxPosture: 110,
 
   // 飛来演出
@@ -368,6 +447,7 @@ class Enemy {
 
     const diff = getDiffScale();
     this.damageMult = diff.damageMult;
+    this.baseDamageReductionPct = ENEMY_BASE_DR_BOSS;
     this.maxHp = Math.round(ENEMY_CONFIG.maxHp * diff.hpMult);
     this.hp = this.maxHp;
     this.maxPosture = Math.round(ENEMY_CONFIG.maxPosture * diff.postureMult);
@@ -486,18 +566,19 @@ class Enemy {
   onMeleeParried(playerX, playerY, effects) {
     this.attackHitResolved = true;
     const s = getSkillStats();
-    // パリィ時、敵の現在体幹ゲージのX%に等しい値をダメージとして与える (CL-45-06)
-    if (s && s.parryPostureRatioDmgPct > 0 && this.posture > 0) {
-      const postureRatioDmg = this.posture * (s.parryPostureRatioDmgPct / 100);
-      this.hp = Math.max(0, this.hp - postureRatioDmg);
-      this.hitFlashTimer = 0.13;
-      effects.playHitEnemy(this.x, this.y, postureRatioDmg, false);
-    }
-
     const postureMult = getPostureDamageMultiplier(true, this);
-    this.posture = Math.max(0, this.posture - ENEMY_CONFIG.parryMeleePostureDamage * postureMult);
+    // CL-45-06 / CL-58-06: パリィ時、敵の現在体幹ゲージのX%に等しい値を体幹ダメージとして与える
+    const ratioPosture =
+      s && s.parryPostureRatioDmgPct > 0 && this.posture > 0
+        ? this.posture * (s.parryPostureRatioDmgPct / 100)
+        : 0;
+    const totalPostureDmg = (ENEMY_CONFIG.parryMeleePostureDamage + ratioPosture) * postureMult;
+    this.posture = Math.max(0, this.posture - totalPostureDmg);
     this.postureRegenDelayTimer = ENEMY_CONFIG.postureRegenDelay;
     this.parryStaggerTimer = 0.14;
+    if (ratioPosture > 0 && effects) {
+      effects.spawnFloatingText(this.x, this.y - this.radius - 26, `体幹 -${Math.round(ratioPosture * postureMult)}`, '#ffe066', 0.95, 0.55);
+    }
 
     // 弾かれた軽いノックバック
     const pushAngle = Math.atan2(this.y - playerY, this.x - playerX);
@@ -549,9 +630,9 @@ class Enemy {
     return { finalDamage, isBreakCrit, broke, executed };
   }
 
-  // 余波など「他補正で一切スケールされない特殊ダメージ」専用
+  // 余波など「他補正で一切スケールされない特殊ダメージ」専用（ただし敵ダメージ軽減率・腐食・貫通は適用）
   takeSpecialDamage(rawDamage, effects) {
-    const finalDamage = Math.max(0, rawDamage);
+    const finalDamage = applyEnemyDamageReduction(this, Math.max(0, rawDamage), true);
     this.hp = Math.max(0, this.hp - finalDamage);
     this.hitFlashTimer = 0.13;
     effects.playHitEnemy(this.x, this.y, finalDamage, false);
@@ -1379,46 +1460,32 @@ class Enemy {
       ctx.restore();
     }
 
-    // 外殻八角形（2倍サイズに合わせた重厚なシルエット）
-    ctx.fillStyle = bodyFill;
-    ctx.strokeStyle = bodyStroke;
-    ctx.lineWidth = 4.5;
-    ctx.beginPath();
-    const sides = 8;
-    for (let i = 0; i < sides; i++) {
-      const a = (i / sides) * Math.PI * 2 + Math.PI / 8;
-      const r = i % 2 === 0 ? this.radius : this.radius * 0.92;
-      const px = Math.cos(a) * r;
-      const py = Math.sin(a) * r;
-      if (i === 0) ctx.moveTo(px, py);
-      else ctx.lineTo(px, py);
+    // 高密度メカ装甲ボディ（TEST SENTINEL）
+    const nowSec = typeof performance !== 'undefined' ? performance.now() * 0.001 : 0;
+    if (NS.mechaDraw && NS.mechaDraw.drawSentinelChassis) {
+      NS.mechaDraw.drawSentinelChassis(ctx, {
+        r: this.radius,
+        bodyFill,
+        bodyStroke,
+        coreColor,
+        isHit: this.hitFlashTimer > 0,
+        isBroken: this.isBroken,
+        isShot: isShotTelegraph,
+        isDash:
+          (this.state === 'lunge_slash' && this.phase === 'lunge') ||
+          (this.state === 'stalk' && this.stepPhase === 'burst'),
+        time: nowSec,
+        hpRatio: this.hp / Math.max(1, this.maxHp),
+      });
+    } else {
+      ctx.fillStyle = bodyFill;
+      ctx.strokeStyle = bodyStroke;
+      ctx.lineWidth = 4.5;
+      ctx.beginPath();
+      ctx.arc(0, 0, this.radius, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
     }
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
-
-    // 内側装甲リング
-    ctx.strokeStyle = 'rgba(255, 255, 255, 0.14)';
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.arc(0, 0, this.radius * 0.62, 0, Math.PI * 2);
-    ctx.stroke();
-
-    // 前方ブレード突起（向きの明示）
-    ctx.fillStyle = coreColor;
-    ctx.beginPath();
-    ctx.moveTo(this.radius + 14, 0);
-    ctx.lineTo(this.radius - 14, -17);
-    ctx.lineTo(this.radius - 4, 0);
-    ctx.lineTo(this.radius - 14, 17);
-    ctx.closePath();
-    ctx.fill();
-
-    // 中心コア
-    ctx.fillStyle = coreColor;
-    ctx.beginPath();
-    ctx.arc(0, 0, 14, 0, Math.PI * 2);
-    ctx.fill();
 
     // 弾丸チャージ中の赤いエネルギーコア（赤い粒子の収束先）
     if (isShotTelegraph) {
@@ -1551,7 +1618,7 @@ class MobShooter {
   }
 
   takeSpecialDamage(rawDamage, effects) {
-    const finalDamage = Math.max(0, rawDamage);
+    const finalDamage = applyEnemyDamageReduction(this, Math.max(0, rawDamage), false);
     this.hp = Math.max(0, this.hp - finalDamage);
     this.hitFlashTimer = 0.12;
     effects.playHitEnemy(this.x, this.y, finalDamage, false);
@@ -1812,7 +1879,7 @@ class MobSaber {
   }
 
   takeSpecialDamage(rawDamage, effects) {
-    const finalDamage = Math.max(0, rawDamage);
+    const finalDamage = applyEnemyDamageReduction(this, Math.max(0, rawDamage), false);
     this.hp = Math.max(0, this.hp - finalDamage);
     this.hitFlashTimer = 0.12;
     effects.playHitEnemy(this.x, this.y, finalDamage, false);
@@ -2060,6 +2127,7 @@ class MissileMan {
 
     const diff = getDiffScale();
     this.damageMult = diff.damageMult;
+    this.baseDamageReductionPct = ENEMY_BASE_DR_BOSS;
     this.maxHp = Math.round(MISSILE_MAN_CONFIG.maxHp * diff.hpMult);
     this.hp = this.maxHp;
     this.maxPosture = Math.round(MISSILE_MAN_CONFIG.maxPosture * diff.postureMult);
@@ -2168,18 +2236,19 @@ class MissileMan {
   onMeleeParried(playerX, playerY, effects) {
     this.attackHitResolved = true;
     const s = getSkillStats();
-    // パリィ時、敵の現在体幹ゲージのX%に等しい値をダメージとして与える (CL-45-06)
-    if (s && s.parryPostureRatioDmgPct > 0 && this.posture > 0) {
-      const postureRatioDmg = this.posture * (s.parryPostureRatioDmgPct / 100);
-      this.hp = Math.max(0, this.hp - postureRatioDmg);
-      this.hitFlashTimer = 0.13;
-      effects.playHitEnemy(this.x, this.y, postureRatioDmg, false);
-    }
-
     const postureMult = getPostureDamageMultiplier(true, this);
-    this.posture = Math.max(0, this.posture - MISSILE_MAN_CONFIG.parryMeleePostureDamage * postureMult);
+    // CL-45-06 / CL-58-06: パリィ時、敵の現在体幹ゲージのX%に等しい値を体幹ダメージとして与える
+    const ratioPosture =
+      s && s.parryPostureRatioDmgPct > 0 && this.posture > 0
+        ? this.posture * (s.parryPostureRatioDmgPct / 100)
+        : 0;
+    const totalPostureDmg = (MISSILE_MAN_CONFIG.parryMeleePostureDamage + ratioPosture) * postureMult;
+    this.posture = Math.max(0, this.posture - totalPostureDmg);
     this.postureRegenDelayTimer = MISSILE_MAN_CONFIG.postureRegenDelay;
     this.parryStaggerTimer = 0.16;
+    if (ratioPosture > 0 && effects) {
+      effects.spawnFloatingText(this.x, this.y - this.radius - 26, `体幹 -${Math.round(ratioPosture * postureMult)}`, '#ffe066', 0.95, 0.55);
+    }
 
     // ダッシュ斬りを弾かれたら突進を止めて硬直へ
     if (this.state === 'dash_slash' && this.phase === 'active') {
@@ -2238,7 +2307,7 @@ class MissileMan {
   }
 
   takeSpecialDamage(rawDamage, effects) {
-    const finalDamage = Math.max(0, rawDamage);
+    const finalDamage = applyEnemyDamageReduction(this, Math.max(0, rawDamage), true);
     this.hp = Math.max(0, this.hp - finalDamage);
     this.hitFlashTimer = 0.13;
     effects.playHitEnemy(this.x, this.y, finalDamage, false);
@@ -2510,18 +2579,18 @@ class MissileMan {
 
     const mDmg = Math.round(MISSILE_CONFIG.damage * (this.damageMult || 1));
 
-    // 左ポッドから左方向へ発射
+    // 左ポッドから左方向へ発射（全ボス共通：シューティングスター準拠サイズ）
     const lx = this.x + fwdX * podBackOffset - rightX * podSideOffset;
     const ly = this.y + fwdY * podBackOffset - rightY * podSideOffset;
     const leftAngle = this.angle - Math.PI * 0.52 + fan;
-    bullets.push(new Missile(lx, ly, leftAngle, { sourceEnemy: this, damage: mDmg }));
+    bullets.push(new Missile(lx, ly, leftAngle, { sourceEnemy: this, damage: mDmg, radius: MISSILE_CONFIG.bossRadius }));
     effects.playMissileLaunch(lx, ly, leftAngle);
 
     // 右ポッドから右方向へ発射
     const rx = this.x + fwdX * podBackOffset + rightX * podSideOffset;
     const ry = this.y + fwdY * podBackOffset + rightY * podSideOffset;
     const rightAngle = this.angle + Math.PI * 0.52 - fan;
-    bullets.push(new Missile(rx, ry, rightAngle, { sourceEnemy: this, damage: mDmg }));
+    bullets.push(new Missile(rx, ry, rightAngle, { sourceEnemy: this, damage: mDmg, radius: MISSILE_CONFIG.bossRadius }));
     effects.playMissileLaunch(rx, ry, rightAngle);
 
     this.missileShotIndex += 1;
@@ -3031,66 +3100,30 @@ class MissileMan {
       ctx.restore();
     }
 
-    // 左右肩部のミサイルポッド（Missile Man 固有のシルエット）
-    const podColor = isMissileActive ? '#ffb347' : '#cc6614';
-    const podFill = isMissileActive ? '#592c0a' : '#21150d';
-    for (const side of [-1, 1]) {
-      ctx.save();
-      ctx.translate(-8, side * (this.radius * 0.86));
-      ctx.fillStyle = podFill;
-      ctx.strokeStyle = podColor;
-      ctx.lineWidth = isMissileActive ? 3.5 : 2.5;
+    // 高密度重装メカボディ（MISSILE MAN）
+    const nowSecM = typeof performance !== 'undefined' ? performance.now() * 0.001 : 0;
+    if (NS.mechaDraw && NS.mechaDraw.drawMissileManChassis) {
+      NS.mechaDraw.drawMissileManChassis(ctx, {
+        r: this.radius,
+        bodyFill,
+        bodyStroke,
+        coreColor,
+        isHit: this.hitFlashTimer > 0,
+        isBroken: this.isBroken,
+        isMissileActive,
+        isDash: this.state === 'dash_slash' && this.phase === 'active',
+        time: nowSecM,
+        hpRatio: this.hp / Math.max(1, this.maxHp),
+      });
+    } else {
+      ctx.fillStyle = bodyFill;
+      ctx.strokeStyle = bodyStroke;
+      ctx.lineWidth = 4.5;
       ctx.beginPath();
-      if (typeof ctx.roundRect === 'function') {
-        ctx.roundRect(-22, -13, 44, 26, 6);
-      } else {
-        ctx.rect(-22, -13, 44, 26);
-      }
+      ctx.arc(0, 0, this.radius, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
-
-      // ミサイル発射口（3連ノズル）
-      ctx.fillStyle = isMissileActive ? '#fff0a6' : '#ff8c1a';
-      for (const ox of [-11, 0, 11]) {
-        ctx.beginPath();
-        ctx.arc(ox, side * 5, 3.3, 0, Math.PI * 2);
-        ctx.fill();
-      }
-      ctx.restore();
     }
-
-    // 重装甲ボディ（六角＋装甲プレート）
-    ctx.fillStyle = bodyFill;
-    ctx.strokeStyle = bodyStroke;
-    ctx.lineWidth = 4.5;
-    ctx.beginPath();
-    for (let i = 0; i < 6; i++) {
-      const a = (i / 6) * Math.PI * 2;
-      const r = i === 0 || i === 3 ? this.radius * 1.02 : this.radius * 0.92;
-      const px = Math.cos(a) * r;
-      const py = Math.sin(a) * r;
-      if (i === 0) ctx.moveTo(px, py);
-      else ctx.lineTo(px, py);
-    }
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
-
-    // 前方バイザー突起
-    ctx.fillStyle = coreColor;
-    ctx.beginPath();
-    ctx.moveTo(this.radius + 14, 0);
-    ctx.lineTo(this.radius - 14, -15);
-    ctx.lineTo(this.radius - 4, 0);
-    ctx.lineTo(this.radius - 14, 15);
-    ctx.closePath();
-    ctx.fill();
-
-    // 中心リアクターコア
-    ctx.fillStyle = coreColor;
-    ctx.beginPath();
-    ctx.arc(0, 0, 14, 0, Math.PI * 2);
-    ctx.fill();
 
     // 赤い弾丸チャージコア
     if (isShotTelegraph) {
@@ -3216,7 +3249,7 @@ class MobMissile {
   }
 
   takeSpecialDamage(rawDamage, effects) {
-    const finalDamage = Math.max(0, rawDamage);
+    const finalDamage = applyEnemyDamageReduction(this, Math.max(0, rawDamage), false);
     this.hp = Math.max(0, this.hp - finalDamage);
     this.hitFlashTimer = 0.12;
     effects.playHitEnemy(this.x, this.y, finalDamage, false);
@@ -3398,6 +3431,9 @@ class DestructibleTarget {
   }
 
   takeDamage(rawDamage, effects) {
+    if (!this.alive) {
+      return { defeated: false, isStunCrit: false, executed: false, finalDamage: 0 };
+    }
     const finalDamage = applyAilmentBonusToDamage(this, rawDamage);
     this.hp = Math.max(0, this.hp - finalDamage);
     this.hitFlashTimer = 0.11;
@@ -3412,7 +3448,10 @@ class DestructibleTarget {
   }
 
   takeSpecialDamage(rawDamage, effects) {
-    const finalDamage = Math.max(0, rawDamage);
+    if (!this.alive) {
+      return { defeated: false, isStunCrit: false, executed: false, finalDamage: 0 };
+    }
+    const finalDamage = applyEnemyDamageReduction(this, Math.max(0, rawDamage), false);
     this.hp = Math.max(0, this.hp - finalDamage);
     this.hitFlashTimer = 0.11;
     effects.playHitEnemy(this.x, this.y, finalDamage, false);
@@ -3613,13 +3652,17 @@ class TrainingDummy {
     this.meleeActive = 0;
     this.meleeWindup = 0;
     this.attackCooldown = 1.8;
-    const baseParryPosture = ENEMY_CONFIG.parryMeleePostureDamage;
-    const res = this.applyPostureDamage(baseParryPosture, effects, true);
     const s = getSkillStats();
-    if (s && s.parryPostureRatioDmgPct > 0 && this.posture > 0) {
-      const ratioDmg = this.posture * (s.parryPostureRatioDmgPct / 100);
-      this._recordLifeDamage(ratioDmg);
-      effects.playHitEnemy(this.x, this.y, ratioDmg, false);
+    const baseParryPosture = ENEMY_CONFIG.parryMeleePostureDamage;
+    // CL-45-06 / CL-58-06: パリィ時、敵の現在体幹ゲージのX%に等しい値を体幹ダメージとして与える
+    const ratioPosture =
+      s && s.parryPostureRatioDmgPct > 0 && this.posture > 0
+        ? this.posture * (s.parryPostureRatioDmgPct / 100)
+        : 0;
+    const res = this.applyPostureDamage(baseParryPosture + ratioPosture, effects, true);
+    if (ratioPosture > 0 && effects) {
+      const mult = getPostureDamageMultiplier(true, this);
+      effects.spawnFloatingText(this.x, this.y - this.radius - 26, `体幹 -${Math.round(ratioPosture * mult)}`, '#ffe066', 0.95, 0.55);
     }
     return { broke: res.broke, executed: false };
   }
@@ -3635,7 +3678,7 @@ class TrainingDummy {
       this.currentBreakDuration = getEffectiveBreakDuration(3.5);
       this.breakTimer = this.currentBreakDuration;
       this.breakCount += 1;
-      notifyEnemyBroken();
+      notifyEnemyBroken(this);
       if (effects) effects.playEnemyBreak(this.x, this.y);
       return { broke: true, executed: false };
     }
@@ -3676,7 +3719,7 @@ class TrainingDummy {
   }
 
   takeSpecialDamage(rawDamage, effects = null) {
-    const finalDamage = Math.max(0, rawDamage);
+    const finalDamage = applyEnemyDamageReduction(this, Math.max(0, rawDamage), false);
     this._recordLifeDamage(finalDamage);
     this.hitFlashTimer = 0.08;
     if (effects) effects.playHitEnemy(this.x, this.y, finalDamage, false);
@@ -3831,6 +3874,12 @@ NS.enemyHelpers = {
   hasAnyAilment,
   applyAilmentBonusToDamage,
   applySmoothDotDamage,
+  ENEMY_BASE_DR_BOSS,
+  ENEMY_BASE_DR_MOB,
+  CORROSION_DR_DIVISOR,
+  CORROSION_DURATION,
+  getEffectiveEnemyDrPct,
+  applyEnemyDamageReduction,
 };
 NS.Enemy = Enemy;
 NS.MissileMan = MissileMan;

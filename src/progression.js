@@ -4,6 +4,7 @@
 const PROG_SAVE_KEY = 'danmaku_proto_progress_v1';
 const MAX_LEVEL = 100;
 const HP_PER_LEVEL = 3;
+const BASE_CRIT_MULTIPLIER_PCT = 150;
 const MIN_DIFFICULTY = 1;
 const MAX_DIFFICULTY = 10;
 
@@ -45,8 +46,9 @@ const SABER_SPEC = {
   damageTypes: ['physical'],
   weaponCategory: 'melee',
   subCategory: null,
-  damage: 18,
-  postureDamage: 3.2,
+  damage: 36,
+  postureDamage: 4.8,
+  critChance: 7,
   baseCycleTime: 0.295, // startup(0.045) + active(0.11) + recovery(0.14)
   energyCost: 14,
   range: 100,
@@ -62,7 +64,7 @@ const BEAM_SPEC = {
   name: 'ビーム (BEAM)',
   shortName: 'ビーム',
   categoryLabel: '熱武器 (近接スロット)',
-  price: 1,
+  price: 500,
   damageTypeLabel: '熱ダメージ',
   damageTypes: ['thermal'],
   weaponCategory: 'thermal_weapon',
@@ -70,6 +72,7 @@ const BEAM_SPEC = {
   isHeatWeapon: true,
   damage: 34, // 毎秒熱ダメージ（DPS）
   postureDamage: 0, // 熱武器は体幹ダメージなし
+  critChance: 0, // 熱武器は通常クリティカルしない
   tickInterval: 0.1, // ダメージ判定間隔（秒）
   energyCostPerSec: 26, // 照射中の継続消費エネルギー / 秒
   minEnergyToStart: 6, // 照射開始に必要な最低エネルギー
@@ -112,6 +115,7 @@ const EQUIPMENT_CATALOG = {
     bulletLifetime: 1.8,
     damage: 4.4,
     postureDamage: 0.8,
+    critChance: 6,
     desc: '【初期装備／機銃／自動発射】ロックオンやカーソルに関係なく最も近い敵を自動狙撃。物理ダメージ。',
   },
   missile_pod: {
@@ -119,7 +123,7 @@ const EQUIPMENT_CATALOG = {
     name: 'ミサイル (MISSILE)',
     shortName: 'ミサイル',
     categoryLabel: '機銃',
-    price: 1,
+    price: 500,
     damageTypeLabel: '爆破ダメージ',
     damageTypes: ['explosive'],
     weaponCategory: 'gun',
@@ -133,6 +137,7 @@ const EQUIPMENT_CATALOG = {
     reloadTime: 2.0,
     damage: 9.2,
     postureDamage: 4.0,
+    critChance: 5,
     desc: '【機銃／自動発射】射程内の敵へマガジン全弾を自動多重ロックオンし一斉発射（敵1体なら全弾集中）。爆破ダメージ。',
   },
   pulse_emitter: {
@@ -140,7 +145,7 @@ const EQUIPMENT_CATALOG = {
     name: 'パルス (PULSE)',
     shortName: 'パルス',
     categoryLabel: '機銃',
-    price: 1,
+    price: 500,
     damageTypeLabel: '電磁ダメージ',
     damageTypes: ['em'],
     weaponCategory: 'gun',
@@ -149,8 +154,9 @@ const EQUIPMENT_CATALOG = {
     fireInterval: 0.48,
     radius: 180,
     reloadTime: 1.35,
-    damage: 24.0,
+    damage: 36.0,
     postureDamage: 6.0,
+    critChance: 9,
     desc: '【機銃／自動発射】範囲内に敵が入ると自機周辺を円形に自動攻撃。電磁ダメージ。',
   },
 };
@@ -199,7 +205,7 @@ function computeWeaponDisplayStats(spec, skillStats = null, modStats = null) {
       : s && s.gunAttackSpeed
         ? evalB(1, s.gunAttackSpeed, 0.25)
         : 1;
-  const modSpdMult = m.attackSpeedMore || 1;
+  const modSpdMult = (m.attackSpeedMore || 1) * (spec.localSpeedMult || 1);
   const totalSpdMult = Math.max(0.2, allSpdMult * specSpdMult * modSpdMult);
 
   let baseAps = 0;
@@ -252,20 +258,20 @@ function computeWeaponDisplayStats(spec, skillStats = null, modStats = null) {
     const effWidth = Math.round((spec.width || 34) * allAreaMult * heatAreaMult * (m.heatWidthMore || 1));
     rangeText = `${effRange} px`;
     areaText = `熱エリア幅 ${effWidth} px`;
-    if (m.heatDecayBonusSec > 0) areaText += ` / 持続+${m.heatDecayBonusSec.toFixed(1)}s`;
+    if (m.heatDecayBonusSec > 0) areaText += ` / 効果時間+${m.heatDecayBonusSec.toFixed(1)}秒`;
     if (m.meltdownVulnPct > 0) areaText += ` / 融解+${m.meltdownVulnPct}%`;
   } else if (isMelee) {
     const effRange = Math.round(evalB(spec.range, s?.meleeRange, 40) * (s && s.allAttackArea ? evalB(1, s.allAttackArea, 0.3) : 1) * modRangeMult);
     const effArc = Math.min(340, Math.round(evalB(spec.arcDeg, s?.meleeArc, 30) * allAreaMult));
     rangeText = `${effRange} px`;
-    areaText = `斬撃角 ${effArc}°`;
+    areaText = `近接攻撃角度 ${effArc}°`;
   } else if (spec.id === 'rifle') {
     const effBulletSpeed = Math.round(
       evalB(spec.bulletSpeed, s?.rifleBulletSpeed, 300) * (m.bulletSpeedMore || 1)
     );
     const gunRangeMult = evalB(1, s?.gunRange, 0.3) * modRangeMult;
     rangeText = `${Math.round(effBulletSpeed * spec.bulletLifetime * gunRangeMult)} px`;
-    areaText = `弾速 ${effBulletSpeed} px/s`;
+    areaText = `弾速 ${effBulletSpeed} px/秒`;
   } else if (spec.id === 'missile_pod') {
     const effLock = Math.round(evalB(spec.lockRange, s?.gunRange, 150) * modRangeMult);
     const effBlast = Math.round(evalB(spec.blastRadius, s?.gunArea, 20) * allAreaMult);
@@ -299,9 +305,37 @@ function computeWeaponDisplayStats(spec, skillStats = null, modStats = null) {
         ? evalB(evalB(baseEnergy, s?.heatEnergyCost, 0), s?.energyCost, 0)
         : evalB(evalB(baseEnergy, s?.meleeEnergyCost, 1), s?.energyCost, 0)) * modCostMult
     : null;
-  const energyUnit = isHeat ? ' / 秒' : '';
-  const damageUnit = isHeat ? ' / 秒' : '';
-  const postureUnit = isHeat ? ' / 秒' : '';
+  const energyUnit = isHeat ? '/秒' : '';
+  const damageUnit = isHeat ? '/秒' : '';
+  const postureUnit = isHeat ? '/秒' : '';
+
+  // 実効DPS・体幹DPS算出（リロード・マルチショット考慮）
+  const extraProj = Math.max(0, m.extraProjectiles || 0);
+  const projMult = isMelee ? 1 : 1 + extraProj;
+  let effDps = 0;
+  let effPostureDps = 0;
+  if (isHeat) {
+    effDps = effDamage * projMult;
+    effPostureDps = s && s.heatDealsPosture ? effDps : 0;
+  } else if (isMelee) {
+    const meleeExtra = extraProj > 0 ? 1.5 : 1; // 背後追加攻撃含む目安
+    effDps = effDamage * effAps * meleeExtra;
+    effPostureDps = effPosture * effAps * meleeExtra;
+  } else if (effMag && effReload) {
+    if (spec.id === 'missile_pod') {
+      const cycle = Math.max(0.2, effReload + (spec.fireInterval || 0.35) / totalSpdMult);
+      effDps = (effDamage * (effMag + extraProj)) / cycle;
+      effPostureDps = (effPosture * (effMag + extraProj)) / cycle;
+    } else {
+      const fireTime = effMag / Math.max(0.1, effAps);
+      const cycle = fireTime + effReload;
+      effDps = (effDamage * effMag * projMult) / Math.max(0.1, cycle);
+      effPostureDps = (effPosture * effMag * projMult) / Math.max(0.1, cycle);
+    }
+  } else {
+    effDps = effDamage * effAps * projMult;
+    effPostureDps = effPosture * effAps * projMult;
+  }
 
   return {
     baseDamage,
@@ -310,6 +344,8 @@ function computeWeaponDisplayStats(spec, skillStats = null, modStats = null) {
     basePosture,
     effPosture,
     postureUnit,
+    effDps,
+    effPostureDps,
     baseAps,
     effAps,
     apsSuffix,
@@ -338,7 +374,10 @@ const ENEMY_REWARDS = {
 /**
  * 次のレベルまでに必要な経験値テーブル
  * - Lv1〜10: 1ミッション(約240〜320XP)ごとに1レベル上がるペース
- * - Lv11〜100: ゆるやかに必要経験値が増加（最大Lv100）
+ * - Lv11〜79: ゆるやかに必要経験値が増加
+ * - Lv80〜89: エンドゲーム帯として大幅増加（合計約96万XP）
+ * - Lv90〜94: 高ランク周回前提のはるかに多い必要経験値（合計約660万XP）
+ * - Lv95〜99: Lv100到達に向けた超高難易度帯（合計約8,000万XP）
  */
 function getXpForNextLevel(level) {
   if (level >= MAX_LEVEL) return 0;
@@ -346,7 +385,37 @@ function getXpForNextLevel(level) {
     return Math.round(220 + (level - 1) * 14);
   }
   const over = level - 10;
-  return Math.round(346 * Math.pow(1.045, over) + over * 28);
+  const base = 346 * Math.pow(1.045, over) + over * 28;
+  if (level < 80) {
+    return Math.round(base);
+  }
+  if (level < 90) {
+    // Lv80: 約20,000 〜 Lv89: 約250,000
+    const d80 = level - 80;
+    return Math.round((20000 * Math.pow(1.324, d80)) / 100) * 100;
+  }
+  if (level < 95) {
+    // Lv90: 約550,000 〜 Lv94: 約2,400,000
+    const d90 = level - 90;
+    return Math.round((550000 * Math.pow(1.445, d90)) / 1000) * 1000;
+  }
+  // Lv95: 約4,500,000 〜 Lv99→100: 約35,000,000
+  const d95 = level - 95;
+  return Math.round((4500000 * Math.pow(1.67, d95)) / 10000) * 10000;
+}
+
+/**
+ * スキルツリーのリスペック（1ノード解除）に必要なゴールド（マイルストーン進行度でスケール）
+ * ・マイルストーン未達成（通常M1〜M11攻略中）：序盤は非常に安い $10 〜 $60
+ * ・マイルストーン1（通常全制覇）：$110 / Rank III：$380 / Rank VIII：$1,750 / Rank XVI全制覇：$9,440
+ */
+function getRespecNodeCost(milestoneCount = 0, clearedNormalCount = 0) {
+  const m = Math.max(0, Math.floor(Number(milestoneCount) || 0));
+  const c = Math.max(0, Math.min(11, Math.floor(Number(clearedNormalCount) || 0)));
+  if (m <= 0) {
+    return Math.max(10, Math.round((10 + c * 5) / 5) * 5);
+  }
+  return Math.max(100, Math.round((100 + Math.pow(m, 2.35) * 12) / 10) * 10);
 }
 
 class ProgressionManager {
@@ -507,6 +576,16 @@ class ProgressionManager {
     this.money += add;
     this._save();
     this._emit();
+  }
+
+  spendMoney(amount) {
+    const cost = Math.max(0, Math.floor(Number(amount) || 0));
+    if (cost <= 0) return true;
+    if (this.money < cost) return false;
+    this.money -= cost;
+    this._save();
+    this._emit();
+    return true;
   }
 
   addXp(amount) {
@@ -677,6 +756,7 @@ class ProgressionManager {
 
 NS.MAX_LEVEL = MAX_LEVEL;
 NS.HP_PER_LEVEL = HP_PER_LEVEL;
+NS.BASE_CRIT_MULTIPLIER_PCT = BASE_CRIT_MULTIPLIER_PCT;
 NS.MIN_DIFFICULTY = MIN_DIFFICULTY;
 NS.MAX_DIFFICULTY = MAX_DIFFICULTY;
 NS.getDifficultyScaling = getDifficultyScaling;
@@ -689,5 +769,6 @@ NS.EQUIPMENT_LIST = EQUIPMENT_LIST;
 NS.computeWeaponDisplayStats = computeWeaponDisplayStats;
 NS.ENEMY_REWARDS = ENEMY_REWARDS;
 NS.getXpForNextLevel = getXpForNextLevel;
+NS.getRespecNodeCost = getRespecNodeCost;
 NS.ProgressionManager = ProgressionManager;
 })(window.DanmakuProto = window.DanmakuProto || {});

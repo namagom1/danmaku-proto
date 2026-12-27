@@ -1,0 +1,662 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AFFIXES // 装備・キー補正一覧 - Parry Action</title>
+  <style>
+    :root {
+      --bg-page: #05080f;
+      --bg-panel: #0c1424;
+      --bg-card: #0f1a2e;
+      --border: #1f314d;
+      --border-strong: #2f4b73;
+      --text-main: #e6f0ff;
+      --text-dim: #8ea6c7;
+      --cyan: #38d9ff;
+      --purple: #c084fc;
+      --amber: #ff9f43;
+      --gold: #ffe066;
+      --green: #34d399;
+      --danger: #ff4d5a;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    html, body {
+      min-height: 100%;
+      background:
+        radial-gradient(circle at 18% 10%, rgba(192, 132, 252, 0.1) 0%, transparent 45%),
+        radial-gradient(circle at 82% 20%, rgba(56, 217, 255, 0.08) 0%, transparent 42%),
+        var(--bg-page);
+      color: var(--text-main);
+      font-family: "Segoe UI", "Yu Gothic UI", system-ui, sans-serif;
+      line-height: 1.6;
+    }
+
+    .page-wrap {
+      max-width: 1200px;
+      margin: 0 auto;
+      padding: 20px 20px 56px;
+      display: flex;
+      flex-direction: column;
+      gap: 18px;
+    }
+
+    .top-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+      padding: 18px 22px;
+      border-radius: 14px;
+      background: rgba(12, 20, 36, 0.94);
+      border: 1px solid var(--border-strong);
+      box-shadow: 0 14px 36px rgba(0, 0, 0, 0.45);
+    }
+
+    .kicker {
+      font-size: 11px;
+      font-weight: 800;
+      letter-spacing: 0.2em;
+      color: var(--purple);
+      margin-bottom: 2px;
+    }
+
+    .title {
+      font-size: 25px;
+      font-weight: 900;
+      letter-spacing: 0.06em;
+      color: #f4f9ff;
+    }
+
+    .nav-links {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    .nav-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 8px 14px;
+      border-radius: 8px;
+      border: 1px solid var(--border-strong);
+      background: #13223a;
+      color: #dcecff;
+      font-size: 12.5px;
+      font-weight: 800;
+      text-decoration: none;
+      transition: all 0.14s ease;
+    }
+
+    .nav-btn:hover {
+      border-color: var(--cyan);
+      background: #1b3256;
+      color: #ffffff;
+    }
+
+    .nav-btn.primary {
+      border-color: var(--cyan);
+      background: linear-gradient(135deg, #0ea5e9, #38d9ff);
+      color: #041620;
+    }
+
+    .info-banner {
+      padding: 13px 16px;
+      border-radius: 11px;
+      background: linear-gradient(135deg, rgba(192, 132, 252, 0.12), rgba(56, 217, 255, 0.08));
+      border: 1px solid rgba(192, 132, 252, 0.42);
+      color: #e9d5ff;
+      font-size: 12.5px;
+    }
+
+    .controls-panel {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      padding: 14px 16px;
+      border-radius: 12px;
+      background: rgba(12, 20, 36, 0.88);
+      border: 1px solid var(--border);
+    }
+
+    .search-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .search-input {
+      flex: 1;
+      min-width: 240px;
+      padding: 9px 13px;
+      border-radius: 8px;
+      border: 1px solid var(--border-strong);
+      background: #070d18;
+      color: var(--text-main);
+      font-size: 13.5px;
+      outline: none;
+    }
+
+    .search-input:focus {
+      border-color: var(--cyan);
+      box-shadow: 0 0 0 2px rgba(56, 217, 255, 0.18);
+    }
+
+    .result-count {
+      font-size: 12px;
+      font-weight: 800;
+      color: var(--cyan);
+      white-space: nowrap;
+    }
+
+    .cat-tabs {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+
+    .cat-tab {
+      padding: 6px 12px;
+      border-radius: 999px;
+      border: 1px solid var(--border-strong);
+      background: #0d182b;
+      color: #a9c1df;
+      font-size: 12px;
+      font-weight: 800;
+      cursor: pointer;
+      transition: all 0.12s ease;
+    }
+
+    .cat-tab:hover { border-color: var(--cyan); color: #ffffff; }
+    .cat-tab.active {
+      border-color: var(--purple);
+      background: rgba(192, 132, 252, 0.22);
+      color: #ffffff;
+    }
+
+    .section-box {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      padding: 16px 18px;
+      border-radius: 12px;
+      background: rgba(12, 20, 36, 0.9);
+      border: 1px solid var(--border);
+    }
+
+    .section-box.hidden { display: none; }
+
+    .section-heading {
+      font-size: 13px;
+      font-weight: 900;
+      letter-spacing: 0.12em;
+      color: #cfe4ff;
+      padding-bottom: 8px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .sync-pill {
+      padding: 2px 9px;
+      border-radius: 999px;
+      font-size: 10.5px;
+      font-weight: 900;
+      background: rgba(52, 211, 153, 0.16);
+      border: 1px solid rgba(52, 211, 153, 0.5);
+      color: var(--green);
+      letter-spacing: 0.08em;
+    }
+
+    .table-wrap {
+      overflow-x: auto;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: #070d18;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 12.5px;
+    }
+
+    th, td {
+      padding: 9px 11px;
+      border-bottom: 1px solid rgba(31, 49, 77, 0.75);
+      text-align: left;
+      white-space: nowrap;
+    }
+
+    th {
+      background: #0e1a30;
+      color: #9ec5ea;
+      font-size: 11.5px;
+      font-weight: 900;
+      letter-spacing: 0.06em;
+    }
+
+    th:first-child, td:first-child {
+      position: sticky;
+      left: 0;
+      z-index: 2;
+      background: #0a1426;
+      border-right: 1px solid rgba(31, 49, 77, 0.85);
+    }
+    th:first-child {
+      background: #0e1a30;
+      z-index: 3;
+    }
+
+    tbody tr:hover {
+      background: rgba(56, 217, 255, 0.06);
+    }
+
+    .pill {
+      display: inline-block;
+      padding: 2px 7px;
+      border-radius: 999px;
+      font-size: 10.5px;
+      font-weight: 800;
+    }
+
+    .pill-local {
+      background: rgba(255, 224, 102, 0.16);
+      border: 1px solid rgba(255, 224, 102, 0.55);
+      color: var(--gold);
+    }
+
+    .pill-global {
+      background: rgba(56, 217, 255, 0.14);
+      border: 1px solid rgba(56, 217, 255, 0.45);
+      color: var(--cyan);
+    }
+
+    .pill-down {
+      background: rgba(255, 77, 90, 0.16);
+      border: 1px solid rgba(255, 77, 90, 0.55);
+      color: #ff8b94;
+    }
+
+    .pill-up {
+      background: rgba(52, 211, 153, 0.16);
+      border: 1px solid rgba(52, 211, 153, 0.5);
+      color: #6ee7b7;
+    }
+
+    .t5 { color: #94a3b8; }
+    .t4 { color: #cbd5e1; }
+    .t3 { color: #38d9ff; font-weight: 700; }
+    .t2 { color: #c084fc; font-weight: 800; }
+    .t1 { color: #ffe066; font-weight: 900; }
+
+    .note-text {
+      font-size: 11.5px;
+      color: var(--text-dim);
+    }
+  </style>
+</head>
+<body>
+  <div class="page-wrap">
+    <header class="top-bar">
+      <div>
+        <div class="kicker">PARRY ACTION // ENDGAME AFFIX REFERENCE</div>
+        <h1 class="title">装備・ミッションキー補正一覧</h1>
+      </div>
+      <nav class="nav-links">
+        <a class="nav-btn primary" href="./index.html">ゲームに戻る</a>
+        <a class="nav-btn" href="./glossary.html">用語集</a>
+        <a class="nav-btn" href="./editor.html">スキルツリーエディタ</a>
+      </nav>
+    </header>
+
+    <div class="info-banner">
+      <strong>LIVE DATA SYNC：</strong>このページはゲーム本体の <code>src/endgameSystem.js</code> から装備補正（5ティア制：T5〜T1）およびミッションキー補正（不利＋有利ペア）・ランクスケーリング（I〜XVI）を自動読み込みして表示しています。
+    </div>
+
+    <section class="controls-panel">
+      <div class="search-row">
+        <input
+          type="text"
+          id="affix-search"
+          class="search-input"
+          placeholder="補正名・効果で検索（例：ベース攻撃力、シールド直径、外傷、ドロップ、演算、ライフ）"
+        />
+        <span id="affix-count" class="result-count"></span>
+      </div>
+      <div id="affix-tabs" class="cat-tabs">
+        <button type="button" class="cat-tab active" data-tab="all">すべて</button>
+        <button type="button" class="cat-tab" data-tab="equip_local">武器専用（ローカル）</button>
+        <button type="button" class="cat-tab" data-tab="equip_global">装備共通（5部位）</button>
+        <button type="button" class="cat-tab" data-tab="key_down">キー不利補正</button>
+        <button type="button" class="cat-tab" data-tab="key_up">キー有利補正</button>
+        <button type="button" class="cat-tab" data-tab="rank_scale">ランク I〜XVI 倍率表</button>
+      </div>
+    </section>
+
+    <section class="section-box" id="sec-equip-local">
+      <div class="section-heading">
+        <span>WEAPON LOCAL AFFIXES // 武器スロット専用補正（武器1・武器2のみ）</span>
+        <span class="sync-pill">AUTO SYNC</span>
+      </div>
+      <div class="note-text">武器自身の基礎性能（ベース攻撃力・ベース攻撃速度）を直接引き上げる強力なローカル補正です。強化値（+15%複利）とも乗算されます。</div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>補正名</th>
+              <th>区分</th>
+              <th>表記例 (T1最大)</th>
+              <th class="t5">T5 (最低)</th>
+              <th class="t4">T4</th>
+              <th class="t3">T3</th>
+              <th class="t2">T2</th>
+              <th class="t1">T1 (最高)</th>
+              <th>重み</th>
+            </tr>
+          </thead>
+          <tbody id="tbody-equip-local"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="section-box" id="sec-equip-global">
+      <div class="section-heading">
+        <span>EQUIPMENT GLOBAL AFFIXES // 装備共通補正（武器1・武器2・翼・ブースター・システムコア）</span>
+        <span class="sync-pill">AUTO SYNC</span>
+      </div>
+      <div class="note-text">5箇所すべての装備に付与されるスキルツリー由来ステータス補正（1箇所につき1〜6個、6個は激レア）。高ランクほど高ティア（T1）＆多補正が出やすくなります。</div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>補正名</th>
+              <th>区分</th>
+              <th>表記例 (T1最大)</th>
+              <th class="t5">T5 (最低)</th>
+              <th class="t4">T4</th>
+              <th class="t3">T3</th>
+              <th class="t2">T2</th>
+              <th class="t1">T1 (最高)</th>
+              <th>重み</th>
+            </tr>
+          </thead>
+          <tbody id="tbody-equip-global"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="section-box" id="sec-key-down">
+      <div class="section-heading">
+        <span>MISSION KEY DOWNSIDES // ミッションキー不利補正（最大3ペアの不利側）</span>
+        <span class="sync-pill">AUTO SYNC</span>
+      </div>
+      <div class="note-text">キーの補正1組ごとに必ず「不利補正1つ＋有利補正1つ」がランダムな組み合わせで付与されます。ランクが上がるほどロール値が高くなり、補正ペア数も増えやすくなります（最大3組）。</div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>不利補正名</th>
+              <th>区分</th>
+              <th>ロール幅（Rank I 〜 XVI）</th>
+              <th>表記例（最大）</th>
+            </tr>
+          </thead>
+          <tbody id="tbody-key-down"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="section-box" id="sec-key-up">
+      <div class="section-heading">
+        <span>MISSION KEY UPSIDES // ミッションキー有利補正（最大3ペアの有利側）</span>
+        <span class="sync-pill">AUTO SYNC</span>
+      </div>
+      <div class="note-text">ドロップ率・報酬増加系、または出撃中の自機ステータス強化系がランダムに付与されます。</div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>有利補正名</th>
+              <th>区分</th>
+              <th>ロール幅（Rank I 〜 XVI）</th>
+              <th>表記例（最大）</th>
+            </tr>
+          </thead>
+          <tbody id="tbody-key-up"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="section-box" id="sec-rank-scale">
+      <div class="section-heading">
+        <span>KEY RANK SCALING // ミッションキー ランク I 〜 XVI 基礎スケーリング（M1基準）</span>
+        <span class="sync-pill">AUTO SYNC</span>
+      </div>
+      <div class="note-text">M2〜M11はこれにミッション段階倍率（最大 HP 4.80x / 攻撃 2.80x / 報酬 3.80x）がさらに乗算されます。</div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>ランク</th>
+              <th>敵HP倍率</th>
+              <th>敵攻撃倍率</th>
+              <th>敵体幹倍率</th>
+              <th>同時湧き上限追加</th>
+              <th>1回湧き数</th>
+              <th>報酬倍率</th>
+              <th>装備ドロ率倍率</th>
+            </tr>
+          </thead>
+          <tbody id="tbody-rank-scale"></tbody>
+        </table>
+      </div>
+    </section>
+  </div>
+
+  <script src="./src/data/skillTreeData.js"></script>
+  <script src="./src/skillSystem.js"></script>
+  <script src="./src/progression.js"></script>
+  <script src="./src/endgameSystem.js"></script>
+  <script>
+    (function () {
+      'use strict';
+      const NS = window.DanmakuProto || {};
+      const equipPool = NS.EQUIP_AFFIX_POOL || [];
+      const keyDownPool = NS.KEY_DOWNSIDE_POOL || [];
+      const keyUpPool = NS.KEY_UPSIDE_POOL || [];
+      const keyUpRanges = NS.KEY_UPSIDE_RANGES || {};
+
+      const searchEl = document.getElementById('affix-search');
+      const countEl = document.getElementById('affix-count');
+      const tabsEl = document.getElementById('affix-tabs');
+
+      let activeTab = 'all';
+      let query = '';
+
+      function esc(str) {
+        return String(str ?? '')
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;');
+      }
+
+      function fmtRange(t, unit) {
+        if (!t) return '—';
+        if (t.min === t.max) return `${t.min}${unit || ''}`;
+        return `${t.min}〜${t.max}${unit || ''}`;
+      }
+
+      function matchesQuery(text) {
+        const terms = query.trim().toLowerCase().split(/[\s　]+/).filter(Boolean);
+        if (terms.length === 0) return true;
+        const hay = String(text || '').toLowerCase();
+        return terms.every((t) => hay.includes(t));
+      }
+
+      function renderEquipRows(list, tbodyId, isLocal) {
+        const tbody = document.getElementById(tbodyId);
+        if (!tbody) return 0;
+        const filtered = list.filter((a) => {
+          const t1 = (a.tiers || []).find((x) => x.tier === 1) || a.tiers?.[a.tiers.length - 1];
+          const sample = a.fmt ? a.fmt(t1 ? t1.max : 1) : a.label;
+          return matchesQuery(`${a.label} ${a.id} ${sample}`);
+        });
+        tbody.innerHTML =
+          filtered.length === 0
+            ? '<tr><td colspan="9" style="color:#6c84a8;text-align:center;">該当する補正がありません</td></tr>'
+            : filtered
+                .map((a) => {
+                  const byTier = {};
+                  for (const t of a.tiers || []) byTier[t.tier] = t;
+                  const t1Max = byTier[1] ? byTier[1].max : 1;
+                  const sample = a.fmt ? a.fmt(t1Max) : a.label;
+                  const u = a.unit || '';
+                  return `
+                    <tr>
+                      <td><strong>${esc(a.label)}</strong></td>
+                      <td><span class="pill ${isLocal ? 'pill-local' : 'pill-global'}">${isLocal ? '武器ローカル' : '5部位共通'}</span></td>
+                      <td style="color:#dcecff;">${esc(sample)}</td>
+                      <td class="t5">${esc(fmtRange(byTier[5], u))}</td>
+                      <td class="t4">${esc(fmtRange(byTier[4], u))}</td>
+                      <td class="t3">${esc(fmtRange(byTier[3], u))}</td>
+                      <td class="t2">${esc(fmtRange(byTier[2], u))}</td>
+                      <td class="t1">${esc(fmtRange(byTier[1], u))}</td>
+                      <td style="color:#8ea6c7;">${esc(a.weight || 8)}</td>
+                    </tr>
+                  `;
+                })
+                .join('');
+        return filtered.length;
+      }
+
+      function renderKeyDownRows() {
+        const tbody = document.getElementById('tbody-key-down');
+        if (!tbody) return 0;
+        const filtered = keyDownPool.filter((d) => matchesQuery(`${d.label} ${d.id} ${d.fmt(d.maxBase)}`));
+        tbody.innerHTML =
+          filtered.length === 0
+            ? '<tr><td colspan="4" style="color:#6c84a8;text-align:center;">該当する不利補正がありません</td></tr>'
+            : filtered
+                .map(
+                  (d) => `
+                    <tr>
+                      <td><strong>${esc(d.label)}</strong></td>
+                      <td><span class="pill pill-down">不利側面</span></td>
+                      <td style="color:#ffb4a2;font-weight:800;">+${d.minBase}${d.unit || ''} 〜 +${d.maxBase}${d.unit || ''}</td>
+                      <td>${esc(d.fmt(d.maxBase))}</td>
+                    </tr>
+                  `
+                )
+                .join('');
+        return filtered.length;
+      }
+
+      function renderKeyUpRows() {
+        const tbody = document.getElementById('tbody-key-up');
+        if (!tbody) return 0;
+        const filtered = keyUpPool.filter((u) => {
+          const rng = keyUpRanges[u.id] || [10, 50];
+          return matchesQuery(`${u.label} ${u.id} ${u.fmt(rng[1])}`);
+        });
+        tbody.innerHTML =
+          filtered.length === 0
+            ? '<tr><td colspan="4" style="color:#6c84a8;text-align:center;">該当する有利補正がありません</td></tr>'
+            : filtered
+                .map((u) => {
+                  const [lo, hi] = keyUpRanges[u.id] || [10, 50];
+                  return `
+                    <tr>
+                      <td><strong>${esc(u.label)}</strong></td>
+                      <td><span class="pill pill-up">有利側面</span></td>
+                      <td style="color:#6ee7b7;font-weight:800;">+${lo}${u.unit || ''} 〜 +${hi}${u.unit || ''}</td>
+                      <td>${esc(u.fmt(hi))}</td>
+                    </tr>
+                  `;
+                })
+                .join('');
+        return filtered.length;
+      }
+
+      function renderRankScalingRows() {
+        const tbody = document.getElementById('tbody-rank-scale');
+        if (!tbody || typeof NS.getKeyRankScaling !== 'function') return;
+        let html = '';
+        for (let r = 1; r <= (NS.MAX_KEY_RANK || 16); r++) {
+          const sc = NS.getKeyRankScaling(r, [], 1);
+          html += `
+            <tr>
+              <td><strong style="color:#e9d5ff;">Rank ${esc(NS.toRoman(r))}</strong> <span style="color:#7c95b8;font-size:11px;">(${r})</span></td>
+              <td style="color:#ff8b94;font-weight:800;">x${sc.hpMult.toFixed(2)}</td>
+              <td style="color:#ffb4a2;">x${sc.damageMult.toFixed(2)}</td>
+              <td>x${sc.postureMult.toFixed(2)}</td>
+              <td>+${sc.extraConcurrentMobs} 体</td>
+              <td>${sc.spawnBurstCount} 体</td>
+              <td style="color:#ffe066;font-weight:800;">x${sc.rewardMult.toFixed(2)}</td>
+              <td style="color:#6ee7b7;">x${sc.equipDropMult.toFixed(2)}</td>
+            </tr>
+          `;
+        }
+        tbody.innerHTML = html;
+      }
+
+      function renderAll() {
+        const localPool = equipPool.filter((a) => a.weaponOnly || a.isLocal);
+        const globalPool = equipPool.filter((a) => !a.weaponOnly && !a.isLocal);
+
+        const cLocal = renderEquipRows(localPool, 'tbody-equip-local', true);
+        const cGlobal = renderEquipRows(globalPool, 'tbody-equip-global', false);
+        const cDown = renderKeyDownRows();
+        const cUp = renderKeyUpRows();
+
+        const secMap = {
+          equip_local: document.getElementById('sec-equip-local'),
+          equip_global: document.getElementById('sec-equip-global'),
+          key_down: document.getElementById('sec-key-down'),
+          key_up: document.getElementById('sec-key-up'),
+          rank_scale: document.getElementById('sec-rank-scale'),
+        };
+        for (const [key, el] of Object.entries(secMap)) {
+          if (!el) continue;
+          el.classList.toggle('hidden', activeTab !== 'all' && activeTab !== key);
+        }
+
+        const totalShown =
+          (activeTab === 'all' || activeTab === 'equip_local' ? cLocal : 0) +
+          (activeTab === 'all' || activeTab === 'equip_global' ? cGlobal : 0) +
+          (activeTab === 'all' || activeTab === 'key_down' ? cDown : 0) +
+          (activeTab === 'all' || activeTab === 'key_up' ? cUp : 0);
+        if (countEl) {
+          countEl.textContent =
+            activeTab === 'rank_scale' ? 'Rank I 〜 XVI（全16段階）' : `表示中：${totalShown} 種類`;
+        }
+      }
+
+      tabsEl?.querySelectorAll('[data-tab]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          activeTab = btn.dataset.tab;
+          tabsEl.querySelectorAll('[data-tab]').forEach((b) => b.classList.toggle('active', b === btn));
+          renderAll();
+        });
+      });
+
+      searchEl?.addEventListener('input', () => {
+        query = searchEl.value || '';
+        renderAll();
+      });
+
+      renderRankScalingRows();
+      renderAll();
+    })();
+  </script>
+</body>
+</html>

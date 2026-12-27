@@ -125,57 +125,65 @@ class SynthAudio {
 
   _tone(type, freqStart, freqEnd, duration, gainPeak, delay = 0) {
     if (!this._canPlay()) return;
-    const now = this.ctx.currentTime + delay;
-    const scale = this._acquireVoice(now + duration + 0.02);
-    if (scale <= 0) return;
+    try {
+      const now = this.ctx.currentTime + delay;
+      const scale = this._acquireVoice(now + duration + 0.02);
+      if (scale <= 0) return;
 
-    const osc = this.ctx.createOscillator();
-    const gain = this.ctx.createGain();
-    osc.type = type;
-    osc.frequency.setValueAtTime(freqStart, now);
-    if (freqEnd !== freqStart) {
-      osc.frequency.exponentialRampToValueAtTime(Math.max(20, freqEnd), now + duration);
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      osc.type = type;
+      osc.frequency.setValueAtTime(Math.max(20, freqStart), now);
+      if (freqEnd !== freqStart) {
+        osc.frequency.exponentialRampToValueAtTime(Math.max(20, freqEnd), now + duration);
+      }
+      const peak = Math.max(0.0002, gainPeak * EFFECT_CONFIG.masterVolume * scale);
+      gain.gain.setValueAtTime(0.0001, now);
+      gain.gain.linearRampToValueAtTime(peak, now + Math.min(0.006, duration * 0.4));
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+      osc.connect(gain);
+      gain.connect(this.outputNode || this.ctx.destination);
+      osc.start(now);
+      osc.stop(now + duration + 0.02);
+    } catch {
+      // ignore WebAudio scheduling edge cases
     }
-    const peak = Math.max(0.0002, gainPeak * EFFECT_CONFIG.masterVolume * scale);
-    gain.gain.setValueAtTime(0.0001, now);
-    gain.gain.linearRampToValueAtTime(peak, now + 0.006);
-    gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
-    osc.connect(gain);
-    gain.connect(this.outputNode || this.ctx.destination);
-    osc.start(now);
-    osc.stop(now + duration + 0.02);
   }
 
   _noise(duration, gainPeak, filterFreq = 1800, filterType = 'bandpass', delay = 0) {
     if (!this._canPlay()) return;
-    const now = this.ctx.currentTime + delay;
-    const scale = this._acquireVoice(now + duration + 0.02);
-    if (scale <= 0) return;
+    try {
+      const now = this.ctx.currentTime + delay;
+      const scale = this._acquireVoice(now + duration + 0.02);
+      if (scale <= 0) return;
 
-    const sampleRate = this.ctx.sampleRate;
-    const bufferSize = Math.max(1, Math.floor(sampleRate * duration));
-    const buffer = this.ctx.createBuffer(1, bufferSize, sampleRate);
-    const data = buffer.getChannelData(0);
-    for (let i = 0; i < bufferSize; i++) {
-      data[i] = Math.random() * 2 - 1;
+      const sampleRate = this.ctx.sampleRate;
+      const bufferSize = Math.max(1, Math.floor(sampleRate * duration));
+      const buffer = this.ctx.createBuffer(1, bufferSize, sampleRate);
+      const data = buffer.getChannelData(0);
+      for (let i = 0; i < bufferSize; i++) {
+        data[i] = Math.random() * 2 - 1;
+      }
+      const source = this.ctx.createBufferSource();
+      source.buffer = buffer;
+
+      const filter = this.ctx.createBiquadFilter();
+      filter.type = filterType;
+      filter.frequency.setValueAtTime(Math.max(20, filterFreq), now);
+
+      const gain = this.ctx.createGain();
+      const peak = Math.max(0.0002, gainPeak * EFFECT_CONFIG.masterVolume * scale);
+      gain.gain.setValueAtTime(peak, now);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+
+      source.connect(filter);
+      filter.connect(gain);
+      gain.connect(this.outputNode || this.ctx.destination);
+      source.start(now);
+      source.stop(now + duration + 0.02);
+    } catch {
+      // ignore WebAudio scheduling edge cases
     }
-    const source = this.ctx.createBufferSource();
-    source.buffer = buffer;
-
-    const filter = this.ctx.createBiquadFilter();
-    filter.type = filterType;
-    filter.frequency.setValueAtTime(filterFreq, now);
-
-    const gain = this.ctx.createGain();
-    const peak = Math.max(0.0002, gainPeak * EFFECT_CONFIG.masterVolume * scale);
-    gain.gain.setValueAtTime(peak, now);
-    gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
-
-    source.connect(filter);
-    filter.connect(gain);
-    gain.connect(this.outputNode || this.ctx.destination);
-    source.start(now);
-    source.stop(now + duration + 0.02);
   }
 
   playParryMelee() {
@@ -199,6 +207,20 @@ class SynthAudio {
     if (!this._acquireChannel('guard', 0.05, 2, 0.11)) return;
     this._tone('triangle', isHeavy ? 240 : 320, 95, 0.11, isHeavy ? 0.75 : 0.55);
     this._noise(0.07, 0.36, 900, 'lowpass');
+  }
+
+  playBodyCollision(isBoss) {
+    if (!this._acquireChannel('bodyCollision', 0.07, 2, 0.14)) return;
+    if (isBoss) {
+      // 重厚な金属フレーム衝突音（ボスに弾かれる）
+      this._tone('triangle', 175, 58, 0.15, 0.72);
+      this._tone('square', 110, 48, 0.1, 0.38);
+      this._noise(0.09, 0.38, 750, 'lowpass');
+    } else {
+      // 軽快な接触弾き音（雑魚を弾き飛ばす）
+      this._tone('triangle', 310, 125, 0.09, 0.52);
+      this._noise(0.06, 0.24, 1600, 'bandpass');
+    }
   }
 
   playGuardBreak() {
@@ -247,9 +269,11 @@ class SynthAudio {
   }
 
   playDodge() {
-    if (!this._acquireChannel('dodge', 0.06, 2, 0.09)) return;
-    this._tone('sine', 340, 620, 0.09, 0.3);
-    this._noise(0.09, 0.26, 2800, 'highpass');
+    if (!this._acquireChannel('dodge', 0.06, 2, 0.13)) return;
+    // クイックブースト噴射音（鋭い高周波ジップ＋推進バーニア噴射）
+    this._tone('sine', 340, 680, 0.09, 0.3);
+    this._tone('sawtooth', 195, 72, 0.12, 0.28);
+    this._noise(0.12, 0.32, 2400, 'bandpass');
   }
 
   playEnemyFire() {
@@ -331,6 +355,54 @@ class SynthAudio {
     this._tone('triangle', 520 + pitchBoost, 280 + pitchBoost * 0.5, 0.15, 0.34);
     this._noise(0.16, 0.4, 1100, 'lowpass');
   }
+
+  playBreakAssaultStrike(isFinal = false) {
+    if (!this._acquireChannel('breakAssault', 0.035, 3, 0.14)) return;
+    if (isFinal) {
+      this._tone('triangle', 1280, 420, 0.14, 0.48);
+      this._tone('sawtooth', 320, 110, 0.16, 0.42);
+      this._noise(0.11, 0.32, 2400, 'bandpass');
+    } else {
+      this._tone('triangle', 1420, 680, 0.075, 0.34);
+      this._noise(0.055, 0.2, 3200, 'highpass');
+    }
+  }
+
+  playBossKillImpact() {
+    if (!this._acquireChannel('bossKillImpact', 0.2, 1, 0.7)) return;
+    // AC6風：決着ヒットの金属破断音＋時間減速サブベースドロップ
+    this._tone('sawtooth', 210, 34, 0.62, 0.92);
+    this._tone('sine', 120, 28, 0.7, 0.85);
+    this._tone('triangle', 980, 180, 0.22, 0.55);
+    this._noise(0.32, 0.7, 1500, 'bandpass');
+  }
+
+  playBossSecondaryBlast(index = 0) {
+    if (!this._acquireChannel('bossSecBlast', 0.08, 3, 0.34)) return;
+    const pitch = 1 + (index % 4) * 0.12;
+    this._tone('sawtooth', 145 * pitch, 38, 0.28, 0.62);
+    this._tone('triangle', 420 * pitch, 95, 0.19, 0.44);
+    this._noise(0.24, 0.52, 950 * pitch, 'lowpass');
+  }
+
+  playBossFinalDetonation() {
+    if (!this._acquireChannel('bossFinalBoom', 0.3, 1, 1.1)) return;
+    // AC6風：炉心完全爆散の超重低音＋多層衝撃波
+    this._tone('sawtooth', 160, 26, 0.85, 0.98);
+    this._tone('sine', 92, 22, 1.05, 0.95);
+    this._tone('triangle', 680, 72, 0.42, 0.64);
+    this._noise(0.65, 0.85, 1100, 'lowpass');
+    this._noise(0.38, 0.55, 2800, 'bandpass', 0.04);
+  }
+
+  playMissionStart() {
+    if (!this._acquireChannel('missionStart', 0.25, 1, 0.55)) return;
+    // 鋭い出撃システム起動チャイム＋高速ブースター点火音
+    this._tone('triangle', 520, 1040, 0.09, 0.38, 0);
+    this._tone('triangle', 780, 1560, 0.11, 0.42, 0.08);
+    this._tone('sawtooth', 150, 58, 0.28, 0.45, 0.03);
+    this._noise(0.22, 0.36, 1900, 'bandpass', 0.03);
+  }
 }
 
 // ============================================================
@@ -347,7 +419,11 @@ class EffectManager {
     this.gatherParticles = [];
     this.rings = [];
     this.slashes = [];
+    this.dashLines = [];
     this.afterimages = [];
+    this.boostCones = [];
+    this.debris = [];
+    this.plumes = [];
     this.texts = [];
     this.flashes = [];
     this.shakeIntensity = 0;
@@ -396,8 +472,8 @@ class EffectManager {
       drag = 0.9,
     } = opts;
 
-    const MAX_SPARKS = 260;
-    const allowed = Math.min(count, Math.max(0, MAX_SPARKS - this.sparks.length + Math.min(count, 40)));
+    const MAX_SPARKS = 180;
+    const allowed = Math.min(count, Math.max(0, MAX_SPARKS - this.sparks.length + Math.min(count, 30)));
     if (this.sparks.length + allowed > MAX_SPARKS) {
       this.sparks.splice(0, this.sparks.length + allowed - MAX_SPARKS);
     }
@@ -453,7 +529,7 @@ class EffectManager {
   }
 
   spawnRing(x, y, startRadius, endRadius, color, lineWidth = 4, duration = 0.24) {
-    if (this.rings.length >= 48) this.rings.shift();
+    if (this.rings.length >= 22) this.rings.shift();
     this.rings.push({
       x,
       y,
@@ -467,7 +543,7 @@ class EffectManager {
   }
 
   spawnSlashArc(x, y, angle, arcAngle, radius, color, duration = 0.16, swingDir = 1, isHeavy = false) {
-    if (this.slashes.length >= 32) this.slashes.shift();
+    if (this.slashes.length >= 24) this.slashes.shift();
     this.slashes.push({
       x,
       y,
@@ -482,7 +558,42 @@ class EffectManager {
     });
   }
 
+  playBreakAssaultStrike(x1, y1, x2, y2, targetRadius = 24, isFinal = false) {
+    if (this.dashLines.length >= 24) this.dashLines.shift();
+    const angle = Math.atan2(y2 - y1, x2 - x1);
+    const dur = isFinal ? 0.28 : 0.21;
+    this.dashLines.push({
+      x1,
+      y1,
+      x2,
+      y2,
+      angle,
+      starSize: Math.max(36, targetRadius * 2.0) * (isFinal ? 1.25 : 1.0),
+      isFinal,
+      life: dur,
+      maxLife: dur,
+    });
+    this.spawnRing(x2, y2, Math.max(10, targetRadius * 0.5), targetRadius + (isFinal ? 64 : 42), '#ffe066', isFinal ? 5.5 : 3.5, isFinal ? 0.24 : 0.17);
+    this.spawnSparks(x2, y2, isFinal ? 14 : 7, {
+      color: '#ffe066',
+      secondaryColor: '#ffffff',
+      angle,
+      spread: Math.PI * 0.85,
+      speedMin: 220,
+      speedMax: 560,
+      lifeMin: 0.1,
+      lifeMax: 0.22,
+      length: 16,
+      width: 2.6,
+    });
+    if (isFinal) {
+      this.addFlash('#ffe066', 0.18, 0.14);
+    }
+    this.audio.playBreakAssaultStrike(isFinal);
+  }
+
   spawnAfterimage(x, y, radius, angle, color = '#4ce8ff', duration = 0.2) {
+    if (this.afterimages.length >= 20) this.afterimages.shift();
     this.afterimages.push({
       x,
       y,
@@ -495,7 +606,7 @@ class EffectManager {
   }
 
   spawnFloatingText(x, y, text, color = '#ffffff', scale = 1, duration = 0.65) {
-    if (this.texts.length >= 45) this.texts.shift();
+    if (this.texts.length >= 24) this.texts.shift();
     this.texts.push({
       x,
       y,
@@ -580,6 +691,32 @@ class EffectManager {
     this.audio.playGuard(isHeavy);
   }
 
+  playBodyCollision(x, y, angle, isBoss = false) {
+    this.addShake(isBoss ? 5.5 : 2.8);
+    this.spawnRing(
+      x,
+      y,
+      8,
+      isBoss ? 58 : 42,
+      isBoss ? '#ffb347' : '#7ee8fa',
+      isBoss ? 3.5 : 2.5,
+      isBoss ? 0.2 : 0.15
+    );
+    this.spawnSparks(x, y, isBoss ? 14 : 9, {
+      color: isBoss ? '#ffd180' : '#b8f4ff',
+      secondaryColor: isBoss ? '#ff8c42' : '#38d9ff',
+      speedMin: isBoss ? 140 : 110,
+      speedMax: isBoss ? 360 : 280,
+      angle,
+      spread: Math.PI * 1.35,
+      lifeMin: 0.1,
+      lifeMax: isBoss ? 0.26 : 0.2,
+      length: isBoss ? 11 : 8,
+      width: isBoss ? 2.4 : 1.9,
+    });
+    this.audio.playBodyCollision(isBoss);
+  }
+
   playGuardBreak(x, y) {
     this.addShake(EFFECT_CONFIG.shakeGuardBreak);
     this.addFlash('#ff4d4d', 0.25, 0.22);
@@ -639,6 +776,10 @@ class EffectManager {
     this.audio.playEnemySwing(isHeavy);
   }
 
+  playEnemySweep(x, y, angle, range, arcAngle) {
+    this.playEnemySwing(x, y, angle, arcAngle, range, 1, false);
+  }
+
   playHitEnemy(x, y, damage, isBreakCrit = false) {
     this.addShake(isBreakCrit ? EFFECT_CONFIG.shakeHitEnemyBreak : EFFECT_CONFIG.shakeHitEnemy);
     this.spawnSparks(x, y, isBreakCrit ? 20 : EFFECT_CONFIG.hitSparkCount, {
@@ -684,10 +825,68 @@ class EffectManager {
     this.audio.playHitPlayer();
   }
 
-  playDodge(x, y, radius, angle) {
-    this.spawnRing(x, y, radius * 0.7, radius * 2.1, 'rgba(92, 242, 255, 0.7)', 2.5, 0.16);
-    this.spawnAfterimage(x, y, radius, angle, '#5cf2ff', 0.2);
+  playDodge(x, y, radius, angle, moveAngle = angle, boostColor = '#5cf2ff') {
+    const jetAngle = (Number.isFinite(moveAngle) ? moveAngle : angle) + Math.PI;
+    this.spawnRing(x, y, radius * 0.65, radius * 2.3, boostColor, 2.8, 0.17);
+    this.spawnAfterimage(x, y, radius, angle, boostColor, 0.2);
+
+    // クイックブースト噴射コーン（進行方向と逆向きに強烈なバーニア炎を噴射）
+    if (this.boostCones.length >= 16) this.boostCones.shift();
+    this.boostCones.push({
+      x: x + Math.cos(jetAngle) * (radius * 0.45),
+      y: y + Math.sin(jetAngle) * (radius * 0.45),
+      angle: jetAngle,
+      length: 58,
+      width: 24,
+      color: boostColor,
+      life: 0.19,
+      maxLife: 0.19,
+    });
+
+    // 高速噴射ジェット火花（後方へ鋭く収束噴射）
+    this.spawnSparks(
+      x + Math.cos(jetAngle) * (radius * 0.5),
+      y + Math.sin(jetAngle) * (radius * 0.5),
+      16,
+      {
+        color: boostColor,
+        secondaryColor: '#ffffff',
+        angle: jetAngle,
+        spread: 0.54,
+        speedMin: 220,
+        speedMax: 560,
+        lifeMin: 0.09,
+        lifeMax: 0.2,
+        length: 20,
+        width: 2.8,
+        drag: 0.9,
+      }
+    );
     this.audio.playDodge();
+  }
+
+  spawnDodgeBoostTrail(x, y, moveAngle, boostColor = '#5cf2ff') {
+    const jetAngle = moveAngle + Math.PI;
+    const perpX = -Math.sin(moveAngle);
+    const perpY = Math.cos(moveAngle);
+    // 左右バーニアから噴射ストリークを連続生成
+    for (const side of [-1, 1]) {
+      const ox = x + Math.cos(jetAngle) * 10 + perpX * side * 6;
+      const oy = y + Math.sin(jetAngle) * 10 + perpY * side * 6;
+      this.spawnSparks(ox, oy, 2, {
+        color: boostColor,
+        secondaryColor: '#ffffff',
+        angle: jetAngle,
+        spread: 0.28,
+        speedMin: 180,
+        speedMax: 380,
+        lifeMin: 0.06,
+        lifeMax: 0.13,
+        length: 16,
+        width: 2.3,
+        drag: 0.88,
+      });
+    }
   }
 
   playEnemyFire(x, y, angle) {
@@ -819,6 +1018,189 @@ class EffectManager {
     this.audio.playMissileChainExplosion(chainDepth);
   }
 
+  // ---- AC6風 ボス撃破スローモーション崩壊エフェクト ----
+
+  spawnDebris(x, y, count, opts = {}) {
+    const {
+      speedMin = 90,
+      speedMax = 380,
+      sizeMin = 5,
+      sizeMax = 15,
+      lifeMin = 0.65,
+      lifeMax = 1.45,
+      color = '#2b3446',
+      hotColor = '#ff7b3b',
+      drag = 0.965,
+    } = opts;
+    const MAX_DEBRIS = 96;
+    if (this.debris.length + count > MAX_DEBRIS) {
+      this.debris.splice(0, Math.min(this.debris.length, this.debris.length + count - MAX_DEBRIS));
+    }
+    for (let i = 0; i < count; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const spd = speedMin + Math.random() * (speedMax - speedMin);
+      const sz = sizeMin + Math.random() * (sizeMax - sizeMin);
+      const life = lifeMin + Math.random() * (lifeMax - lifeMin);
+      const sides = 3 + Math.floor(Math.random() * 3);
+      const verts = [];
+      for (let k = 0; k < sides; k++) {
+        const va = (k / sides) * Math.PI * 2 + (Math.random() - 0.5) * 0.55;
+        const vr = sz * (0.55 + Math.random() * 0.55);
+        verts.push([Math.cos(va) * vr, Math.sin(va) * vr]);
+      }
+      this.debris.push({
+        x: x + (Math.random() - 0.5) * 24,
+        y: y + (Math.random() - 0.5) * 24,
+        vx: Math.cos(a) * spd,
+        vy: Math.sin(a) * spd,
+        rot: Math.random() * Math.PI * 2,
+        vRot: (Math.random() - 0.5) * 14,
+        verts,
+        color: Math.random() < 0.72 ? color : '#475569',
+        hotColor: Math.random() < 0.6 ? hotColor : '#ffe066',
+        drag,
+        life,
+        maxLife: life,
+      });
+    }
+  }
+
+  spawnFirePlume(x, y, startR, endR, duration = 0.62, coreColor = '#ff9f43') {
+    const MAX_PLUMES = 48;
+    if (this.plumes.length >= MAX_PLUMES) this.plumes.shift();
+    this.plumes.push({
+      x,
+      y,
+      vx: (Math.random() - 0.5) * 42,
+      vy: (Math.random() - 0.5) * 42,
+      startR,
+      endR,
+      coreColor,
+      life: duration,
+      maxLife: duration,
+    });
+  }
+
+  playBossKillStart(x, y, radius = 38) {
+    this.addShake(14);
+    this.addFlash('#fff4d6', 0.42, 0.24);
+    this.spawnRing(x, y, radius * 0.4, radius * 3.8, '#ffffff', 7, 0.45);
+    this.spawnRing(x, y, radius * 0.25, radius * 2.8, '#ff6b35', 5, 0.36);
+    this.spawnFirePlume(x, y, radius * 0.3, radius * 1.45, 0.55, '#ffe066');
+    this.spawnDebris(x, y, 10, {
+      speedMin: 110,
+      speedMax: 340,
+      sizeMin: 5,
+      sizeMax: 12,
+      lifeMin: 0.7,
+      lifeMax: 1.35,
+    });
+    this.spawnSparks(x, y, 36, {
+      color: '#ffe066',
+      secondaryColor: '#ff5e3a',
+      speedMin: 150,
+      speedMax: 580,
+      spread: Math.PI * 2,
+      lifeMin: 0.28,
+      lifeMax: 0.75,
+      length: 20,
+      width: 3.4,
+    });
+    this.audio.playBossKillImpact();
+  }
+
+  playBossSecondaryExplosion(x, y, radius = 38, idx = 0) {
+    const ox = x + (Math.random() - 0.5) * radius * 1.45;
+    const oy = y + (Math.random() - 0.5) * radius * 1.45;
+    this.addShake(8.5 + idx * 1.1);
+    this.addFlash('#ff7b3b', 0.16, 0.14);
+    this.spawnRing(ox, oy, 8, radius * (1.7 + idx * 0.22), idx % 2 === 0 ? '#ff7b3b' : '#ffe066', 4.5, 0.34);
+    this.spawnFirePlume(ox, oy, 10, radius * (1.05 + Math.random() * 0.45), 0.58, idx % 2 === 0 ? '#ff7b3b' : '#ffd166');
+    this.spawnFirePlume(ox + (Math.random() - 0.5) * 16, oy + (Math.random() - 0.5) * 16, 7, radius * 0.85, 0.68, '#ff4d4d');
+    this.spawnDebris(ox, oy, 7, {
+      speedMin: 95,
+      speedMax: 320,
+      sizeMin: 5,
+      sizeMax: 13,
+      lifeMin: 0.65,
+      lifeMax: 1.25,
+    });
+    this.spawnSparks(ox, oy, 20, {
+      color: '#ff9f43',
+      secondaryColor: '#ffffff',
+      speedMin: 140,
+      speedMax: 490,
+      spread: Math.PI * 2,
+      lifeMin: 0.22,
+      lifeMax: 0.58,
+      length: 16,
+      width: 3,
+    });
+    this.audio.playBossSecondaryBlast(idx);
+  }
+
+  playBossFinalDetonation(x, y, radius = 38) {
+    this.addShake(22);
+    this.addFlash('#ffffff', 0.62, 0.34);
+    this.addFlash('#ff6a2b', 0.34, 0.55);
+    this.spawnRing(x, y, radius * 0.3, radius * 6.8, '#ffffff', 10, 0.62);
+    this.spawnRing(x, y, radius * 0.2, radius * 5.2, '#ff8c2b', 8, 0.55);
+    this.spawnRing(x, y, radius * 0.1, radius * 3.6, '#ffe066', 5, 0.42);
+    for (let i = 0; i < 12; i++) {
+      const a = (i / 12) * Math.PI * 2 + Math.random() * 0.35;
+      const d = radius * (0.2 + Math.random() * 0.95);
+      this.spawnFirePlume(
+        x + Math.cos(a) * d,
+        y + Math.sin(a) * d,
+        14,
+        radius * (1.35 + Math.random() * 0.9),
+        0.72 + Math.random() * 0.38,
+        i % 3 === 0 ? '#ffffff' : i % 3 === 1 ? '#ff9f43' : '#ff4d4d'
+      );
+    }
+    this.spawnDebris(x, y, 28, {
+      speedMin: 130,
+      speedMax: 520,
+      sizeMin: 6,
+      sizeMax: 17,
+      lifeMin: 0.85,
+      lifeMax: 1.65,
+      drag: 0.96,
+    });
+    this.spawnSparks(x, y, 64, {
+      color: '#ffe066',
+      secondaryColor: '#ff5233',
+      speedMin: 180,
+      speedMax: 760,
+      spread: Math.PI * 2,
+      lifeMin: 0.32,
+      lifeMax: 0.95,
+      length: 24,
+      width: 3.8,
+    });
+    this.audio.playBossFinalDetonation();
+  }
+
+  playMissionStart(x, y, accentColor = '#4ce8ff') {
+    this.addShake(4.5);
+    this.addFlash(accentColor, 0.14, 0.16);
+    this.spawnRing(x, y, 10, 95, accentColor, 4.5, 0.28);
+    this.spawnRing(x, y, 6, 58, '#ffffff', 2.5, 0.2);
+    this.spawnSparks(x, y, 16, {
+      color: accentColor,
+      secondaryColor: '#ffffff',
+      angle: Math.PI,
+      spread: 0.95,
+      speedMin: 160,
+      speedMax: 480,
+      lifeMin: 0.12,
+      lifeMax: 0.28,
+      length: 18,
+      width: 2.6,
+    });
+    this.audio.playMissionStart();
+  }
+
   // ---- 更新・描画 ----
 
   update(dt, isHitstop = false) {
@@ -877,9 +1259,45 @@ class EffectManager {
       if (this.slashes[i].life <= 0) this.slashes.splice(i, 1);
     }
 
+    for (let i = this.dashLines.length - 1; i >= 0; i--) {
+      this.dashLines[i].life -= simDt;
+      if (this.dashLines[i].life <= 0) this.dashLines.splice(i, 1);
+    }
+
     for (let i = this.afterimages.length - 1; i >= 0; i--) {
       this.afterimages[i].life -= simDt;
       if (this.afterimages[i].life <= 0) this.afterimages.splice(i, 1);
+    }
+
+    for (let i = this.boostCones.length - 1; i >= 0; i--) {
+      this.boostCones[i].life -= simDt;
+      if (this.boostCones[i].life <= 0) this.boostCones.splice(i, 1);
+    }
+
+    for (let i = this.debris.length - 1; i >= 0; i--) {
+      const d = this.debris[i];
+      d.life -= simDt;
+      if (d.life <= 0) {
+        this.debris.splice(i, 1);
+        continue;
+      }
+      const damp = Math.pow(d.drag, simDt * 60);
+      d.vx *= damp;
+      d.vy *= damp;
+      d.x += d.vx * simDt;
+      d.y += d.vy * simDt;
+      d.rot += d.vRot * simDt;
+    }
+
+    for (let i = this.plumes.length - 1; i >= 0; i--) {
+      const pl = this.plumes[i];
+      pl.life -= simDt;
+      if (pl.life <= 0) {
+        this.plumes.splice(i, 1);
+        continue;
+      }
+      pl.x += pl.vx * simDt;
+      pl.y += pl.vy * simDt;
     }
 
     for (let i = this.texts.length - 1; i >= 0; i--) {
@@ -895,18 +1313,152 @@ class EffectManager {
   }
 
   drawWorld(ctx) {
-    // 回避残像
+    // 回避残像（トップダウン人型シルエット）
     for (const img of this.afterimages) {
       const t = img.life / img.maxLife;
+      const sc = (img.radius / 18) * (0.88 + 0.14 * t);
       ctx.save();
-      ctx.globalAlpha = t * 0.45;
+      ctx.globalAlpha = t * 0.44;
       ctx.translate(img.x, img.y);
       ctx.rotate(img.angle);
+      ctx.scale(sc, sc);
       ctx.fillStyle = img.color;
+      // 左右肩パイロン
       ctx.beginPath();
-      ctx.arc(0, 0, img.radius * (0.85 + 0.15 * t), 0, Math.PI * 2);
+      ctx.moveTo(4, -14);
+      ctx.lineTo(-15, -18);
+      ctx.lineTo(-10, -8);
+      ctx.lineTo(5, -7);
+      ctx.closePath();
+      ctx.fill();
+      ctx.beginPath();
+      ctx.moveTo(4, 14);
+      ctx.lineTo(-15, 18);
+      ctx.lineTo(-10, 8);
+      ctx.lineTo(5, 7);
+      ctx.closePath();
+      ctx.fill();
+      // 胴体＋頭部シルエット
+      ctx.beginPath();
+      ctx.moveTo(18, 0);
+      ctx.lineTo(7, -8);
+      ctx.lineTo(-12, -6);
+      ctx.lineTo(-15, 0);
+      ctx.lineTo(-12, 6);
+      ctx.lineTo(7, 8);
+      ctx.closePath();
       ctx.fill();
       ctx.restore();
+    }
+
+    // 回避クイックブースト噴射コーン（多層バーニアプラズマ）
+    if (this.boostCones.length > 0) {
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      for (const bc of this.boostCones) {
+        const t = bc.life / bc.maxLife;
+        const p = 1 - t;
+        const len = bc.length * (0.72 + 0.55 * p);
+        const wid = bc.width * (0.55 + 0.45 * t);
+        ctx.save();
+        ctx.translate(bc.x, bc.y);
+        ctx.rotate(bc.angle);
+
+        // 外側プラズマ噴射フレア
+        const outerGrad = ctx.createLinearGradient(0, 0, len, 0);
+        outerGrad.addColorStop(0, bc.color);
+        outerGrad.addColorStop(0.55, bc.color);
+        outerGrad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+        ctx.globalAlpha = t * 0.72;
+        ctx.fillStyle = outerGrad;
+        ctx.beginPath();
+        ctx.moveTo(0, -wid * 0.35);
+        ctx.lineTo(len, 0);
+        ctx.lineTo(0, wid * 0.35);
+        ctx.closePath();
+        ctx.fill();
+
+        // 中心の白熱ジェットコア
+        const innerLen = len * 0.68;
+        const innerGrad = ctx.createLinearGradient(0, 0, innerLen, 0);
+        innerGrad.addColorStop(0, '#ffffff');
+        innerGrad.addColorStop(1, 'rgba(255, 255, 255, 0)');
+        ctx.globalAlpha = t * 0.92;
+        ctx.fillStyle = innerGrad;
+        ctx.beginPath();
+        ctx.moveTo(0, -wid * 0.16);
+        ctx.lineTo(innerLen, 0);
+        ctx.lineTo(0, wid * 0.16);
+        ctx.closePath();
+        ctx.fill();
+
+        // 噴射口リング閃光
+        ctx.globalAlpha = t * 0.8;
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath();
+        ctx.arc(2, 0, 5.5 * t + 2, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+      ctx.restore();
+    }
+
+    // 煙・火球プルーム（AC6風ボス爆散煙＆炎）
+    if (this.plumes.length > 0) {
+      for (const pl of this.plumes) {
+        const p = 1 - pl.life / pl.maxLife;
+        const ease = 1 - Math.pow(1 - p, 2.4);
+        const rad = pl.startR + (pl.endR - pl.startR) * ease;
+        // 外側の黒煙リング
+        ctx.save();
+        ctx.globalAlpha = Math.max(0, (1 - p) * 0.58);
+        ctx.fillStyle = '#14171f';
+        ctx.beginPath();
+        ctx.arc(pl.x, pl.y, rad, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+
+        // 内側の高温火球コア（前半は白熱→オレンジへ減衰）
+        if (p < 0.72) {
+          const coreAlpha = Math.max(0, (1 - p / 0.72) * 0.85);
+          ctx.save();
+          ctx.globalCompositeOperation = 'lighter';
+          ctx.globalAlpha = coreAlpha;
+          const grad = ctx.createRadialGradient(pl.x, pl.y, 1, pl.x, pl.y, rad * 0.78);
+          grad.addColorStop(0, '#fff7dc');
+          grad.addColorStop(0.45, pl.coreColor);
+          grad.addColorStop(1, 'rgba(255, 68, 24, 0)');
+          ctx.fillStyle = grad;
+          ctx.beginPath();
+          ctx.arc(pl.x, pl.y, rad * 0.78, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        }
+      }
+    }
+
+    // 飛散装甲デブリ（灼熱エッジ付きポリゴン破片）
+    if (this.debris.length > 0) {
+      for (const d of this.debris) {
+        const t = d.life / d.maxLife;
+        ctx.save();
+        ctx.globalAlpha = Math.min(1, t * 1.7);
+        ctx.translate(d.x, d.y);
+        ctx.rotate(d.rot);
+        ctx.beginPath();
+        for (let i = 0; i < d.verts.length; i++) {
+          const [vx, vy] = d.verts[i];
+          if (i === 0) ctx.moveTo(vx, vy);
+          else ctx.lineTo(vx, vy);
+        }
+        ctx.closePath();
+        ctx.fillStyle = d.color;
+        ctx.fill();
+        ctx.strokeStyle = t > 0.35 ? d.hotColor : '#64748b';
+        ctx.lineWidth = t > 0.4 ? 2.2 : 1.2;
+        ctx.stroke();
+        ctx.restore();
+      }
     }
 
     // 斬撃アーク
@@ -950,19 +1502,73 @@ class EffectManager {
       ctx.restore();
     }
 
-    // 衝撃波リング
-    for (const r of this.rings) {
-      const p = 1 - r.life / r.maxLife;
-      const easeOut = 1 - Math.pow(1 - p, 3);
-      const rad = r.startRadius + (r.endRadius - r.startRadius) * easeOut;
+    // 衝撃波リング（単一コンポジット切替で軽量バッチ描画）
+    if (this.rings.length > 0) {
       ctx.save();
       ctx.globalCompositeOperation = 'lighter';
-      ctx.globalAlpha = Math.max(0, 1 - p);
-      ctx.strokeStyle = r.color;
-      ctx.lineWidth = Math.max(1, r.lineWidth * (1 - p * 0.7));
-      ctx.beginPath();
-      ctx.arc(r.x, r.y, rad, 0, Math.PI * 2);
-      ctx.stroke();
+      for (const r of this.rings) {
+        const p = 1 - r.life / r.maxLife;
+        const easeOut = 1 - Math.pow(1 - p, 3);
+        const rad = r.startRadius + (r.endRadius - r.startRadius) * easeOut;
+        ctx.globalAlpha = Math.max(0, 1 - p);
+        ctx.strokeStyle = r.color;
+        ctx.lineWidth = Math.max(1, r.lineWidth * (1 - p * 0.7));
+        ctx.beginPath();
+        ctx.arc(r.x, r.y, rad, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    // ブレイク突撃（CL-58-01）専用 黄金閃光ライン＆クロススターバースト
+    if (this.dashLines.length > 0) {
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.lineCap = 'round';
+      for (const dl of this.dashLines) {
+        const p = 1 - dl.life / dl.maxLife;
+        const alpha = Math.max(0, 1 - p * p);
+
+        // 突撃軌道閃光（外光＋白芯）
+        ctx.globalAlpha = alpha * 0.72;
+        ctx.strokeStyle = '#ffbe33';
+        ctx.lineWidth = (dl.isFinal ? 13 : 9) * (1 - p * 0.55);
+        ctx.beginPath();
+        ctx.moveTo(dl.x1, dl.y1);
+        ctx.lineTo(dl.x2, dl.y2);
+        ctx.stroke();
+
+        ctx.globalAlpha = alpha;
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = (dl.isFinal ? 4.5 : 3) * (1 - p * 0.5);
+        ctx.beginPath();
+        ctx.moveTo(dl.x1, dl.y1);
+        ctx.lineTo(dl.x2, dl.y2);
+        ctx.stroke();
+
+        // 単体着弾点のクロス閃光スターバースト
+        const sz = dl.starSize * (0.65 + 0.55 * (1 - p));
+        const a1 = dl.angle + Math.PI * 0.25;
+        const a2 = dl.angle - Math.PI * 0.25;
+        ctx.globalAlpha = alpha * 0.9;
+        ctx.strokeStyle = '#ffe066';
+        ctx.lineWidth = (dl.isFinal ? 6 : 4) * (1 - p * 0.5);
+        ctx.beginPath();
+        ctx.moveTo(dl.x2 - Math.cos(a1) * sz, dl.y2 - Math.sin(a1) * sz);
+        ctx.lineTo(dl.x2 + Math.cos(a1) * sz, dl.y2 + Math.sin(a1) * sz);
+        ctx.moveTo(dl.x2 - Math.cos(a2) * sz * 0.78, dl.y2 - Math.sin(a2) * sz * 0.78);
+        ctx.lineTo(dl.x2 + Math.cos(a2) * sz * 0.78, dl.y2 + Math.sin(a2) * sz * 0.78);
+        ctx.stroke();
+
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = (dl.isFinal ? 2.6 : 1.8) * (1 - p * 0.5);
+        ctx.beginPath();
+        ctx.moveTo(dl.x2 - Math.cos(a1) * sz * 0.85, dl.y2 - Math.sin(a1) * sz * 0.85);
+        ctx.lineTo(dl.x2 + Math.cos(a1) * sz * 0.85, dl.y2 + Math.sin(a1) * sz * 0.85);
+        ctx.moveTo(dl.x2 - Math.cos(a2) * sz * 0.65, dl.y2 - Math.sin(a2) * sz * 0.65);
+        ctx.lineTo(dl.x2 + Math.cos(a2) * sz * 0.65, dl.y2 + Math.sin(a2) * sz * 0.65);
+        ctx.stroke();
+      }
       ctx.restore();
     }
 
@@ -1017,20 +1623,27 @@ class EffectManager {
     }
     ctx.restore();
 
-    // フローティングテキスト
-    for (const ft of this.texts) {
-      const t = ft.life / ft.maxLife;
-      const pop = t > 0.8 ? 1 + (t - 0.8) * 1.8 : 1;
+    // フローティングテキスト（共通描画設定をバッチ化）
+    if (this.texts.length > 0) {
       ctx.save();
-      ctx.globalAlpha = Math.min(1, t * 1.8);
-      ctx.font = `900 ${Math.round(18 * ft.scale * pop)}px "Segoe UI", system-ui, sans-serif`;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.lineWidth = 4;
       ctx.strokeStyle = 'rgba(8, 12, 20, 0.85)';
-      ctx.strokeText(ft.text, ft.x, ft.y);
-      ctx.fillStyle = ft.color;
-      ctx.fillText(ft.text, ft.x, ft.y);
+      const maxW = (ctx.canvas && ctx.canvas.width) ? (ctx.canvas.width / (ctx.getTransform ? Math.max(1, ctx.getTransform().a) : 1)) : 1100;
+      const maxH = (ctx.canvas && ctx.canvas.height) ? (ctx.canvas.height / (ctx.getTransform ? Math.max(1, ctx.getTransform().d) : 1)) : 680;
+      for (const ft of this.texts) {
+        const t = ft.life / ft.maxLife;
+        const pop = t > 0.8 ? 1 + (t - 0.8) * 1.8 : 1;
+        ctx.globalAlpha = Math.min(1, t * 1.8);
+        ctx.font = `900 ${Math.round(17 * ft.scale * pop)}px "Segoe UI", system-ui, sans-serif`;
+        const halfW = Math.min(160, ctx.measureText(ft.text).width * 0.5 + 12);
+        const drawX = Math.max(halfW, Math.min(maxW - halfW, ft.x));
+        const drawY = Math.max(24, Math.min(maxH - 24, ft.y));
+        ctx.strokeText(ft.text, drawX, drawY);
+        ctx.fillStyle = ft.color;
+        ctx.fillText(ft.text, drawX, drawY);
+      }
       ctx.restore();
     }
   }

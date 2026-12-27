@@ -21,6 +21,7 @@ const BULLET_CONFIG = {
 // ============================================================
 const MISSILE_CONFIG = {
   radius: 9,
+  bossRadius: 108, // 全ボスのミサイルサイズ（シューティングスター準拠）
   initialSpeed: 135, // 発射直後の初速（左右に広がりやすい）
   acceleration: 255, // 時間経過による加速度 (px/s^2) ※上限速度なし
   turnRate: 1.55, // ゆるい誘導の最大旋回角速度 (rad/s)
@@ -425,6 +426,7 @@ class PlayerGunBullet {
     this.postureDamage = opts.postureDamage !== undefined ? opts.postureDamage : 0.8;
     this.damageTypes = opts.damageTypes || ['physical'];
     this.ailmentBonusPct = opts.ailmentBonusPct || 0;
+    this.modStats = opts.modStats || null;
     this.pierce = Boolean(opts.pierce);
     this.isShrapnel = Boolean(opts.isShrapnel);
     this.hitEntities = new Set();
@@ -495,13 +497,15 @@ class PlayerMissile {
     this.angle = angle;
     this.target = target || null;
     this.isSubMissile = Boolean(opts.isSubMissile);
-    this.speed = this.isSubMissile ? 280 : 210;
-    this.acceleration = this.isSubMissile ? 520 : 620;
+    const spdMult = opts.speedMult || 1;
+    this.speed = (this.isSubMissile ? 280 : 210) * spdMult;
+    this.acceleration = (this.isSubMissile ? 520 : 620) * spdMult;
     this.turnRate = opts.turnRate || 6.2;
     this.radius = this.isSubMissile ? 4.5 : 7;
     this.damage = damage;
     this.postureDamage = opts.postureDamage !== undefined ? opts.postureDamage : (this.isSubMissile ? 0.5 : 4.0);
     this.blastRadius = opts.blastRadius || (this.isSubMissile ? 34 : 56);
+    this.modStats = opts.modStats || null;
     this.ignoreEntity = opts.ignoreEntity || null;
     this.age = 0;
     this.alive = true;
@@ -578,19 +582,23 @@ class PlayerMissile {
 }
 
 class LightWaveProjectile {
-  constructor(x, y, angle, damage, range = 360) {
+  constructor(x, y, angle, damage, range = 260, arcAngle = (118 * Math.PI) / 180) {
     this.kind = 'light_wave';
     this.owner = 'player';
+    this.originX = x;
+    this.originY = y;
     this.x = x;
     this.y = y;
     this.prevX = x;
     this.prevY = y;
     this.angle = angle;
-    this.speed = 680;
+    this.arcAngle = Math.max(0.4, Math.min(Math.PI * 1.95, arcAngle));
+    this.speed = 640;
     this.damage = damage;
-    this.radius = 24;
-    this.traveled = 0;
-    this.maxDist = range;
+    this.thickness = 22;
+    this.traveled = 26;
+    this.prevTraveled = 26;
+    this.maxDist = Math.max(120, range);
     this.hitEntities = new Set();
     this.alive = true;
   }
@@ -598,44 +606,66 @@ class LightWaveProjectile {
   update(dt, arenaWidth, arenaHeight) {
     this.prevX = this.x;
     this.prevY = this.y;
+    this.prevTraveled = this.traveled;
     const step = this.speed * dt;
-    this.x += Math.cos(this.angle) * step;
-    this.y += Math.sin(this.angle) * step;
     this.traveled += step;
+    this.x = this.originX + Math.cos(this.angle) * this.traveled;
+    this.y = this.originY + Math.sin(this.angle) * this.traveled;
     if (
       this.traveled >= this.maxDist ||
-      this.x < -60 ||
-      this.x > arenaWidth + 60 ||
-      this.y < -60 ||
-      this.y > arenaHeight + 60
+      this.x < -180 ||
+      this.x > arenaWidth + 180 ||
+      this.y < -180 ||
+      this.y > arenaHeight + 180
     ) {
       this.alive = false;
     }
   }
 
   hitsCircle(cx, cy, cr) {
-    return segmentCircleIntersects(this.prevX, this.prevY, this.x, this.y, cx, cy, cr + this.radius);
+    const dx = cx - this.originX;
+    const dy = cy - this.originY;
+    const dist = Math.hypot(dx, dy);
+    const minBand = Math.max(0, this.prevTraveled - this.thickness - cr);
+    const maxBand = this.traveled + this.thickness + cr;
+    if (dist < minBand || dist > maxBand) return false;
+
+    const targetAngle = Math.atan2(dy, dx);
+    let diff = targetAngle - this.angle;
+    while (diff > Math.PI) diff -= Math.PI * 2;
+    while (diff < -Math.PI) diff += Math.PI * 2;
+    const angAllow = Math.asin(Math.min(1, (cr + this.thickness * 0.4) / Math.max(dist, 1)));
+    return Math.abs(diff) <= this.arcAngle * 0.5 + angAllow * 0.75;
   }
 
   draw(ctx) {
     if (!this.alive) return;
     const fade = Math.max(0, 1 - this.traveled / this.maxDist);
+    const halfArc = this.arcAngle * 0.5;
     ctx.save();
-    ctx.translate(this.x, this.y);
+    ctx.translate(this.originX, this.originY);
     ctx.rotate(this.angle);
     ctx.globalCompositeOperation = 'lighter';
-    ctx.globalAlpha = 0.85 * Math.min(1, fade * 2.2);
-    ctx.strokeStyle = '#6ef7ff';
-    ctx.lineWidth = 9;
+    ctx.globalAlpha = 0.88 * Math.min(1, fade * 2.4);
+
+    // 外側シアン光波アーク（近接攻撃角度と同一角で拡大）
+    ctx.strokeStyle = 'rgba(110, 247, 255, 0.55)';
+    ctx.lineWidth = 14;
     ctx.lineCap = 'round';
     ctx.beginPath();
-    ctx.arc(-10, 0, 26, -0.95, 0.95);
+    ctx.arc(0, 0, this.traveled, -halfArc, halfArc);
+    ctx.stroke();
+
+    ctx.strokeStyle = '#6ef7ff';
+    ctx.lineWidth = 7.5;
+    ctx.beginPath();
+    ctx.arc(0, 0, this.traveled, -halfArc, halfArc);
     ctx.stroke();
 
     ctx.strokeStyle = '#ffffff';
-    ctx.lineWidth = 3.5;
+    ctx.lineWidth = 3;
     ctx.beginPath();
-    ctx.arc(-10, 0, 26, -0.85, 0.85);
+    ctx.arc(0, 0, this.traveled, -halfArc * 0.94, halfArc * 0.94);
     ctx.stroke();
     ctx.restore();
   }

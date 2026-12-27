@@ -36,17 +36,17 @@ const ATTRIBUTE_DEFS = {
   calc: {
     key: 'calc',
     label: '演算',
-    desc: '5ごとに回避CD効率+1% / 10ごとに全攻撃速度+1%',
+    desc: '5ごとに回避クールダウン効率1%増加 / 10ごとにすべての攻撃速度1%増加',
   },
   drive: {
     key: 'drive',
     label: '駆動',
-    desc: '5ごとに最大エネルギー+5 / 10ごとにエネ回復速度+1%',
+    desc: '5ごとに最大エネルギー+5 / 10ごとにエネルギー回復効率1%増加',
   },
   circ: {
     key: 'circ',
     label: '循環',
-    desc: '5ごとに最大ライフ+5 / 10ごとに体幹ダメージ+1%',
+    desc: '5ごとに最大ライフ+5 / 10ごとに体幹ダメージ1%増加',
   },
 };
 
@@ -112,6 +112,7 @@ function createEmptySkillStats() {
 
     // 攻撃カテゴリ別ダメージバケット
     allDamage: createBucket(),
+    hitDamage: createBucket(), // SM-142: ヒットダメージ50%低下等（継続DoT・余波には非適用）
     meleeDamage: createBucket(),
     gunDamage: createBucket(), // 機銃カテゴリ全体（ライフル・ミサイル・パルス共通）
     rifleDamage: createBucket(),
@@ -131,6 +132,7 @@ function createEmptySkillStats() {
     // 全般の速度・範囲・移動
     allAttackSpeed: createBucket(),
     allAttackArea: createBucket(),
+    allProjectileSpeed: createBucket(), // SM-110..123: すべての弾速増加
     moveSpeed: createBucket(),
 
     // 近接アクション系
@@ -184,6 +186,10 @@ function createEmptySkillStats() {
     healOnParry: 0,
     circBonusHpPer5: 0, // CL-22-01: 循環5ごとに追加で最大ライフ+5
     maxHpToAreaRatioPct: 0, // CL-35-03: 最大ライフの増減が30%の割合で全攻撃範囲へ影響
+    maxHpToAllDamageRatioPct: 0, // CL-62-02: 最大ライフの増減が100%の割合ですべてのダメージへ影響
+    missingHpRecoveryMorePerPct: 0, // CL-62-05: 減少ライフ1%につきライフ回復量X%上昇
+    hitDamageRecoupPct: 0, // CL-62-03: ヒット被弾時、軽減前ダメージの50%を2秒かけて回復
+    hitDamageRecoupDuration: 2.0,
     ailmentAvoidChancePct: 0, // 状態異常回避確率
     ailmentThresholdIncPct: 0, // 状態異常閾値増加
 
@@ -197,6 +203,7 @@ function createEmptySkillStats() {
     // エネルギー系
     maxEnergy: createBucket(),
     energyRegen: createBucket(),
+    energyRegenPctPerSec: 0, // CL-60-05: 毎秒最大エネルギーのX%を自動回復
     energyCost: createBucket(), // 全エネルギー消費
     freeEnergyChancePct: 0, // エネルギー消費時、確率で消費しない
     energyCostToLifePct: 0, // CL-50-04: 消費エネルギーの15%を代わりにライフから消費
@@ -204,11 +211,15 @@ function createEmptySkillStats() {
 
     // シールド・防御・パリィ系（防御時とパリィ時を明確に区別）
     shieldArc: createBucket(),
+    shieldDiameter: createBucket(), // シールド直径（厚み・展開半径）
+    guardRate: createBucket(), // レガシー互換バケット
+    guardRateAddPct: 0, // 防御率加算（基礎50% + 加算、上限75% + 最大防御率ボーナス）
+    maxGuardRateBonusPct: 0, // 最大防御率+X%（CL-59-04: 75%→85%）
     guardEnergyCost: createBucket(), // 防御時の消費エネルギー
     parryWindow: createBucket(), // パリィ受付時間
     parryCooldownEff: createBucket(), // パリィクールダウン効率
     parryEnergyRestorePct: 0, // パリィ時、エネルギーをX%回復
-    parryPostureRatioDmgPct: 0, // パリィ時、敵の現在体幹ゲージのX%をダメージとして与える
+    parryPostureRatioDmgPct: 0, // パリィ時、敵の現在体幹ゲージのX%を体幹ダメージとして与える
 
     // 体幹・ブレイク系
     postureDamage: createBucket(), // 全般の体幹ダメージ
@@ -217,6 +228,77 @@ function createEmptySkillStats() {
     meleeBreakDamageMult: createBucket(), // 近接限定の対ブレイク倍率（CL-44-04 / CL-44-06）
     enemyBreakDuration: createBucket(), // 敵のブレイク時間
     breakExecuteThresholdPct: 0, // ブレイク中の敵HPがX%以下なら即死
+
+    // クリティカル・敵ダメージ軽減貫通・腐食系
+    critChance: createBucket(), // 全般クリティカル確率
+    meleeCritChance: createBucket(), // 近接限定クリティカル確率（CL-07-04等）
+    critMultiplier: createBucket(), // クリティカル倍率（基礎150% + inc/flat、more乗算）
+    damageReductionPenPct: 0, // 敵のダメージ軽減率を減算貫通（0未満も可能）
+    corrosionChancePct: 0, // ヒット時、確率で腐食（敵ダメージ軽減率を1/2に除算）を付与
+
+    // 外周クラスター新規システム（条件付きクリ・ブレイク・体幹・チャージ・変換・熱・回避）
+    breakMultLocked100: false, // CL-44-06: 対ブレイク倍率は100%になる
+    avengerOnHitCritMorePct: 0, // SM-76: ヒット被弾時4秒間「復讐者」（クリ率+30%上昇）
+    avengerDuration: 0,
+    noRecentCritMultMorePct: 0, // SM-82: 2秒間クリ未発生時、クリ倍率+50%上昇
+    noRecentCritBreakMorePct: 0, // SM-91: 2秒以内クリ未発生時、対ブレイク倍率+30%上昇
+    noRecentCritWindow: 2.0,
+    recentCritBreakMorePct: 0, // SM-92: クリ発生時2秒間、対ブレイク倍率+30%上昇
+    recentCritBreakWindow: 2.0,
+    enemyAilmentPostureMorePct: 0, // SM-93: 敵の状態異常1つにつき体幹ダメージ+30%上昇
+    selfAilmentPostureMorePct: 0, // SM-98: 自機の状態異常1つにつき体幹ダメージ+40%上昇
+    levelFlatHpPerLevel: 0, // SM-103: 自機レベル1につき最大ライフ+2
+    fissureOnHitEnabled: false, // SM-108: ヒット時敵に亀裂1スタック（1つにつき被体幹+2%上昇・個別3秒・最大20）
+    perChargeCritChanceIncPct: 0, // SM-112: 所有チャージ1つにつきクリ率+10%増加
+    perChargeCritMultIncPct: 0, // SM-112: 所有チャージ1つにつきクリ倍率+5%増加
+    champChargeReloadIncPct: 0, // SM-94: 覇者チャージ1つごとリロード速度+3%増加
+    champChargeMagIncPct: 0, // SM-95: 覇者チャージ1つごとマガジンサイズ+3%増加
+    champChargeAllDmgIncPct: 0, // SM-96: 覇者チャージ1つごと全ダメ+2%増加
+    champChargePostureIncPct: 0, // SM-97: 覇者チャージ1つごと体幹ダメ+2%増加
+    masterChargeCritChanceIncPct: 0, // CL-71-02: 達人チャージ1つごとクリ率+3%増加
+    masterChargeEnRegenPctPerSec: 0, // CL-71-03: 達人チャージ1つごと毎秒最大EN 0.5%自動回復
+    masterChargePostureIncPct: 0, // CL-71-04: 達人チャージ1つごと体幹ダメ+2%増加
+    masterChargeBreakIncPct: 0, // CL-71-05: 達人チャージ1つごと対ブレイク+2%増加
+    ironChargeAilmentAvoidPct: 0, // CL-72-02: 鉄人チャージ1つごと状態異常回避+3%
+    ironChargeEnRegenPctPerSec: 0, // CL-72-03: 鉄人チャージ1つごと毎秒最大EN 0.5%自動回復
+    ironChargePostureIncPct: 0, // CL-72-04: 鉄人チャージ1つごと体幹ダメ+2%増加
+    ironChargeBreakIncPct: 0, // CL-72-05: 鉄人チャージ1つごと対ブレイク+2%増加
+    gunBulletInterceptEnabled: false, // SM-109: 機銃弾が敵弾・ミサイルと相殺
+    ailmentBuildupHitDmgMorePct: 0, // SM-141: 状態異常値を蓄積したヒットのダメージ+15%上昇
+    enemyAilmentThresholdLessPct: 0, // SM-136: 敵の状態異常閾値20%低下
+    dodgeCdToMaxHpRatioPct: 0, // CL-77-05: 回避CD効率の増減が50%の割合で最大ライフにも影響
+    nearbyCritChanceMorePct: 0, // SM-149: 自機周辺(200px以内)の敵に対しクリ率+30%上昇
+    noNearbyCrit: false, // SM-154: 自機周辺(200px以内)の敵に対しクリ発生させない
+    energyRatioGunDmgMorePer20Pct: 0, // SM-155: 現在EN20%あたり機銃ダメ+3%上昇
+    gunShotConsumeEnPct: 0, // SM-164: 機銃発射時(ミサイル除く)現在EN15%消費
+    gunShotEnDmgMorePer10: 0, // SM-164: 消費EN10ごとに機銃ダメ+10%上昇
+    heatCanCrit: false, // SM-165: 熱ダメージもクリティカル発生（ベース5%）
+    heatBaseCritChancePct: 0,
+    heatBurstDecayEnabled: false, // SM-176: 熱ダメージ持続で急速減衰
+    heatRampUpEnabled: false, // SM-181: 熱ダメージ持続1秒ごとに+25%上昇(最大+250%)
+    heatRampPerSecPct: 0,
+    heatRampMaxPct: 0,
+    burningEnemyPostureMorePct: 0, // SM-186: 熱ダメージ中の敵に対する体幹ダメ+20%上昇
+    breakHeatDetonateSec: 0, // SM-191: ブレイク時、現在熱ダメージ2秒分を即座に爆発ダメージ
+    critMultLocked100: false, // SM-173: クリティカル倍率100%固定
+    overloadOnCritEnabled: false, // SM-173: クリ発生時4秒間「過負荷」（全ダメ＆体幹+20%上昇）
+    overloadDuration: 0,
+    overloadMorePct: 0,
+    physCritPenPct: 0, // SM-206: 物理クリ時4秒間ダメージ軽減貫通+15%
+    physCritPenDuration: 0,
+    emCritEnRegenPct: 0, // SM-207: 電磁クリ時4秒間毎秒最大EN4%回復＆体幹+20%上昇
+    emCritPostureMorePct: 0,
+    emCritDuration: 0,
+    expCritReloadMorePct: 0, // SM-208: 爆破クリ時4秒間リロード＆全範囲+20%上昇
+    expCritAreaMorePct: 0,
+    expCritDuration: 0,
+    guardRecoupPct: 0, // SM-213: 防御時、軽減前ダメージの5%を2秒かけて回復
+    guardRecoupDuration: 2.0,
+    moveSpeedToAttackSpeedRatioPct: 0, // SM-227: 移動速度の増減が50%の割合ですべての攻撃速度にも影響
+    perChargePenPct: 0, // SM-236: 所有チャージ1つにつき貫通+1%
+    perChargeDrPct: 0, // SM-236: 所有チャージ1つにつきDR+1%
+    dodgeActionSpeed: createBucket(), // SM-240: 回避動作速度増加（全体動作時間を短縮）
+    maxEnergyToReloadRatioPct: 0, // SM-245: 最大ENの増減が100%の割合でリロード速度にも影響
 
     // 達人チャージ系（パリィ成功で最大3スタック、被弾で全消失）
     // 1つごとに対ブレイクダメージ+5%上昇・体幹ダメージ+5%上昇
@@ -260,13 +342,20 @@ function createEmptySkillStats() {
     traumaChancePct: 0,
     traumaDuration: createBucket(),
     traumaEffect: createBucket(),
+    traumaBuildupEff: createBucket(),
     magnetChancePct: 0,
     magnetDuration: createBucket(),
     magnetEffect: createBucket(),
+    magnetBuildupEff: createBucket(),
     aftershockChancePct: 0,
     aftershockArea: createBucket(),
     aftershockDamage: createBucket(),
+    aftershockBuildupEff: createBucket(),
+    ailmentBuildupEff: createBucket(), // 全状態異常共通の蓄積効率（CL-54-02）
+    ailmentChanceMult: createBucket(), // 異常値蓄積確率乗算（CL-54-04）
     ailmentTargetDamageMore: createBucket(),
+    onAilmentAllDamageMorePct: 0, // CL-40-02: アドレナリン（状態異常発生時4秒間すべてのダメージ+15%上昇）
+    onAilmentAllDamageDuration: 0,
 
     // キーストーン・特殊ノータブルフラグ
     bloodMagic: false, // SM-64: 現在エネルギー0・回復なし・ライフ消費
@@ -281,9 +370,73 @@ function createEmptySkillStats() {
     parryExplosion: false, // CL-55-04: パリィ成功時爆発（周囲に体幹ダメージ）
     fullHpLightWave: false, // CL-53-04: ライフ最大時セイバー光波(1/2ダメージ)
 
+    // スターゲイザー特殊機構
+    triggerHappyEnabled: false, // SM-11: 機銃発射ごとにトリガーハッピー（攻速/リロ+1%上昇・4秒個別管理）
+    meleeMagazineDischarge: false, // SM-09: 近接ヒット時マガジン全弾放射放出（発射ではない）
+    pulseChainOnHit: false, // SM-04: パルスヒットした敵を中心に再発生（発生源自身は除外・再連鎖可）
+    allHitsBuildTrauma: false, // CL-54-02: すべてのヒットダメージが外傷異常値を蓄積
+    allHitsBuildMagnet: false, // CL-54-02: すべてのヒットダメージが帯磁異常値を蓄積
+    allHitsBuildAftershock: false, // CL-54-02: すべてのヒットダメージが余波異常値を蓄積
+    traumaBuildWhileActive: false, // CL-54-06: 外傷中でも外傷異常値を蓄積（時間更新）
+    magnetBuildWhileActive: false, // CL-54-05: 帯磁中でも帯磁異常値を蓄積（時間更新）
+    dodgeTriggersSaber: false, // CL-57-01: 回避時セイバー装備中なら無消費近接攻撃
+    evadeGrantsMasterCharge: false, // CL-57-02: 敵攻撃回避時、達人チャージ獲得
+    dodgeSpawnsMirage: false, // CL-57-03: 回避時、元位置にミラージュを4秒出現（最大2、ダメ60%低下）
+    dodgeCleansesAilments: false, // CL-57-04: 回避時、すべての状態異常を解除
+    evadeGrantsGale: false, // CL-57-05: 敵攻撃回避時、4秒間疾風（移動/全攻速/リロ+50%上昇）
+    breakAssaultMelee: false, // CL-58-01: 近接溜め→全EN消費で画面内ブレイク敵へ順次突撃（4倍ダメ×4倍ブレイク倍率→最後跳ね返り）
+    breakChainWave: false, // CL-58-02: 敵ブレイク時、敵中心の中範囲波動で周囲の敵もブレイク
+    parryInflictsMagnet: false, // CL-58-06: パリィ時、敵を帯磁状態にする
+    chargeNovaMelee: false, // CL-59-01: 近接がチャネリング型チャージノヴァに変化（長押し移動-50%、2秒最大）
+    guardWhileChanneling: false, // CL-59-05: チャネリング中、防御する
+    guardGrantsIronCharge: false, // CL-59-06: 敵攻撃防御時、鉄人チャージ獲得
+    chargeNovaLeavesHeatArea: false, // SM-47: チャージノヴァ範囲に2秒間の熱エリア（50%DPS）
+    chargeNovaHeatDuration: 2.0,
+    chargeNovaHeatDpsRatio: 0.5,
+    noGunAllowed: false, // CL-60-01: 機銃を装備できない
+    tornadoPullsEnemies: false, // CL-60-03: 竜巻が周囲の敵を引き寄せる
+    meleeCanParry: false, // CL-60-04: 近接攻撃でパリィができる
+    noShieldAllowed: false, // CL-60-04: シールドを使用できない
+    meleeSpawnsShadows: false, // CL-60-06: 近接攻撃時、範囲内の敵2体の背後にシャドウが出現し同時近接攻撃
+    shadowDamageLessPct: 0, // CL-60-06: シャドウのダメージ低下%（50%低下）
+    thermalKillSpreadsHeatArea: false, // CL-61-01: 熱ダメージで敵撃破時、周囲に同DPSの熱エリアを2秒間発生
+    thermalKillHeatDuration: 2.0,
+    heatLeechHighestPct: 0, // CL-61-02: 現在与えている最も高い熱ダメージのX%を毎秒ライフ回復
+    immuneToThermalDamage: false, // CL-61-03: 熱ダメージを受けない
+    allDamageSpawnsHeatArea: false, // CL-61-04: すべての種類のダメージが熱エリアを2秒間発生（元ダメージの80%DPS）
+    allDamageHeatDuration: 2.0,
+    allDamageHeatDpsRatio: 0.8,
+    mentalScarEnabled: false, // CL-62-06: ヒット時「心の傷」獲得＆既所持1つにつき最大HP1%の物理ヒット自傷（1つにつき全ダメ+4%上昇、現在HP40%未満で全喪失）
+    mentalScarDmgMorePerStack: 4,
+    mentalScarSelfDmgPctPerStack: 1,
+    mentalScarDropBelowHpPct: 40,
+    repairAutoUseEnabled: false, // CL-63-01: リペア最大orHP40%未満で自動使用（CD 2秒）
+    repairAutoUseCooldown: 2.0,
+    repairFullHpHeatAreaPct: 0, // CL-63-02: HP最大時、リペア秒間回復量のX%を自機周囲の大型熱エリアとして生成
+    repairGrantsAllCharges: false, // CL-63-03: リペア使用時、全種類のチャージを1つ獲得
+    repairGrantsAilmentImmune: false, // CL-63-04: リペア効果時間中、状態異常を回避
+    repairAutoGainInterval: 0, // CL-63-05: X秒ごとにリペア使用回数が1増加
+    repairHoTDuration: 0, // CL-63-05: リペアがX秒かけてライフを回復
+    repairEffectBuildupMorePct: 0, // CL-63-06: リペア効果時間中、状態異常蓄積効率+X%上昇
+
     flags: new Set(),
     allocatedCount: 0,
     activeEffectCount: 0,
+  };
+}
+
+// SM-69 焼却者：2次関数スケーリング（1.0秒毎獲得・超ピーキー高リスク高リターン曲線）
+// nスタック時：熱ダメージ +(15n + 8n^2)% 上昇 / 消費コスト +(12n + 6n^2)% 上昇
+function getIncineratorBonus(stacks) {
+  const n = Math.max(0, Math.floor(Number(stacks) || 0));
+  if (n <= 0) return { dmgBonusPct: 0, costBonusPct: 0, dmgMult: 1, costMult: 1 };
+  const dmgBonusPct = 15 * n + 8 * n * n;
+  const costBonusPct = 12 * n + 6 * n * n;
+  return {
+    dmgBonusPct,
+    costBonusPct,
+    dmgMult: 1 + dmgBonusPct / 100,
+    costMult: 1 + costBonusPct / 100,
   };
 }
 
@@ -302,6 +455,7 @@ function calculateDamage(stats, baseDamage, opts = {}) {
     isMelee = weaponCategory === 'melee',
     targetHasAilment = false,
     incineratorStacks = 0,
+    ailmentDamageBuffActive = typeof NS.isPlayerAilmentBuffActive === 'function' ? NS.isPlayerAilmentBuffActive() : false,
   } = opts;
 
   let totalInc = s.allDamage.inc;
@@ -309,6 +463,36 @@ function calculateDamage(stats, baseDamage, opts = {}) {
 
   if (masterCharges > 0 && s.masterChargeDamageIncPct > 0) {
     totalInc += masterCharges * s.masterChargeDamageIncPct;
+  }
+  const rt = typeof NS.getPlayerRuntimeCombatState === 'function' ? NS.getPlayerRuntimeCombatState() : null;
+  const champCharges = rt ? rt.championCharges || 0 : 0;
+  if (champCharges > 0 && s.champChargeAllDmgIncPct > 0) {
+    totalInc += champCharges * s.champChargeAllDmgIncPct;
+  }
+
+  // SM-142: ヒットダメージ低下/上昇（熱DoT等の非ヒット武器には適用しない）
+  const isHitAttack = opts.isHit !== undefined ? opts.isHit : weaponCategory !== 'thermal_weapon';
+  if (isHitAttack && s.hitDamage) {
+    totalInc += s.hitDamage.inc;
+    totalMore *= s.hitDamage.more;
+  }
+
+  // SM-173: 過負荷バフ（クリ発生後4秒間、すべてのダメージ+20%上昇）
+  if (rt && rt.overloadTimer > 0 && s.overloadMorePct > 0) {
+    totalMore *= 1 + s.overloadMorePct / 100;
+  }
+
+  // SM-155: 現在エネルギー20%あたり、機銃ダメージ3%上昇
+  if (
+    (weaponCategory === 'gun' || weaponCategory === 'rifle' || weaponCategory === 'missile' || weaponCategory === 'pulse') &&
+    s.energyRatioGunDmgMorePer20Pct > 0 &&
+    rt &&
+    rt.energyRatioPct > 0
+  ) {
+    const steps = Math.floor(rt.energyRatioPct / 20);
+    if (steps > 0) {
+      totalMore *= 1 + (steps * s.energyRatioGunDmgMorePer20Pct) / 100;
+    }
   }
 
   const catMap = {
@@ -344,9 +528,21 @@ function calculateDamage(stats, baseDamage, opts = {}) {
     totalMore *= s.ailmentTargetDamageMore.more;
   }
 
-  // SM-69 焼却者スタック：スタックごとに与える熱ダメージ+2%上昇（乗算）
+  // CL-40-02: 状態異常を発生させた時、4秒間すべてのダメージが15%上昇（乗算）
+  if (ailmentDamageBuffActive && s.onAilmentAllDamageMorePct > 0) {
+    totalMore *= 1 + s.onAilmentAllDamageMorePct / 100;
+  }
+
+  // SM-69 焼却者スタック：2次関数的に熱ダメージ上昇（+(2n + 0.5n^2)%乗算）
   if (incineratorStacks > 0 && Array.isArray(damageTypes) && damageTypes.includes('thermal')) {
-    totalMore *= 1 + incineratorStacks * 0.02;
+    totalMore *= getIncineratorBonus(incineratorStacks).dmgMult;
+  }
+
+  // CL-62-06 心の傷スタック：1つにつきすべてのダメージが4%上昇（乗算）
+  const mentalScars =
+    typeof NS.getPlayerMentalScarStacks === 'function' ? NS.getPlayerMentalScarStacks() : 0;
+  if (mentalScars > 0 && s.mentalScarEnabled) {
+    totalMore *= 1 + (mentalScars * (s.mentalScarDmgMorePerStack || 4)) / 100;
   }
 
   // CL-48-04 熱ダメージ加速（熱武器の毎秒ダメージ速度アップ）
@@ -366,24 +562,127 @@ function calculateDamage(stats, baseDamage, opts = {}) {
 
 function calculateBreakMultiplier(stats, baseBreakMult, masterCharges = 0, isMelee = false) {
   const s = stats || createEmptySkillStats();
+  // CL-44-06: 対ブレイク倍率は100%（等倍）になる
+  if (s.breakMultLocked100) return 1;
+
   const b = s.breakDamageMult;
   let totalFlat = b.flat;
   let totalInc = b.inc;
   let totalMore = b.more;
 
-  // 近接限定の対ブレイク倍率（CL-44-04 / CL-44-06）
+  // 近接限定の対ブレイク倍率（CL-44-04）
   if (isMelee && s.meleeBreakDamageMult) {
     totalFlat += s.meleeBreakDamageMult.flat;
     totalInc += s.meleeBreakDamageMult.inc;
     totalMore *= s.meleeBreakDamageMult.more;
   }
 
+  const rt = typeof NS.getPlayerRuntimeCombatState === 'function' ? NS.getPlayerRuntimeCombatState() : null;
+  const effMaster = masterCharges || (rt ? rt.masterCharges || 0 : 0);
+  const ironCharges = rt ? rt.ironCharges || 0 : 0;
+  if (effMaster > 0 && s.masterChargeBreakIncPct > 0) {
+    totalInc += effMaster * s.masterChargeBreakIncPct;
+  }
+  if (ironCharges > 0 && s.ironChargeBreakIncPct > 0) {
+    totalInc += ironCharges * s.ironChargeBreakIncPct;
+  }
+
+  // SM-91: 2秒以内にクリティカル未発生なら対ブレイク倍率+30%上昇
+  if (s.noRecentCritBreakMorePct > 0 && rt && rt.timeSinceLastCrit >= (s.noRecentCritWindow || 2.0)) {
+    totalMore *= 1 + s.noRecentCritBreakMorePct / 100;
+  }
+  // SM-92: クリティカル発生後2秒間、対ブレイク倍率+30%上昇
+  if (s.recentCritBreakMorePct > 0 && rt && rt.timeSinceLastCrit < (s.recentCritBreakWindow || 2.0)) {
+    totalMore *= 1 + s.recentCritBreakMorePct / 100;
+  }
+
   let mult = (baseBreakMult + totalFlat) * Math.max(0.1, 1 + totalInc / 100) * totalMore;
-  if (masterCharges > 0 && s.masterChargeBreakMorePct > 0) {
+  if (effMaster > 0 && s.masterChargeBreakMorePct > 0) {
     // 達人チャージ1つごとに対ブレイクダメージX%上昇（乗算）
-    mult *= 1 + (masterCharges * s.masterChargeBreakMorePct) / 100;
+    mult *= 1 + (effMaster * s.masterChargeBreakMorePct) / 100;
   }
   return Math.max(1, mult);
+}
+
+/**
+ * プレイヤーのクリティカル確率・クリティカル倍率を計算（PoE式：基礎率 × (1+inc) × more / 基礎150% + inc × more）
+ */
+function calculateCriticalStats(stats, baseCritChancePct = 0, opts = {}) {
+  const s = stats || createEmptySkillStats();
+  const {
+    isMelee = false,
+    modStats = null,
+    isNearby = false,
+    extraChanceIncPct = 0,
+    extraChanceMore = 1,
+    extraMultIncPct = 0,
+    extraMultMore = 1,
+  } = opts;
+  const baseFlatAdd = (s.critChance?.flat || 0) + (modStats?.baseCritChanceAddPct || 0);
+  const effBase = Math.max(0, (Number(baseCritChancePct) || 0) + baseFlatAdd);
+  if (effBase <= 0 || (isNearby && s.noNearbyCrit)) {
+    const lockedMultPct = s.critMultLocked100 ? 100 : (typeof NS.BASE_CRIT_MULTIPLIER_PCT === 'number' ? NS.BASE_CRIT_MULTIPLIER_PCT : 150);
+    return { critChancePct: 0, critMultPct: lockedMultPct, critMult: lockedMultPct / 100 };
+  }
+
+  const rt = typeof NS.getPlayerRuntimeCombatState === 'function' ? NS.getPlayerRuntimeCombatState() : null;
+  const totalCharges = rt ? (rt.masterCharges || 0) + (rt.championCharges || 0) + (rt.ironCharges || 0) : 0;
+  const masterCharges = rt ? rt.masterCharges || 0 : 0;
+
+  let chanceInc = (s.critChance?.inc || 0) + extraChanceIncPct;
+  let chanceMore = (s.critChance?.more || 1) * (modStats?.critChanceMore || 1) * extraChanceMore;
+  if (isMelee && s.meleeCritChance) {
+    chanceInc += s.meleeCritChance.inc || 0;
+    chanceMore *= s.meleeCritChance.more || 1;
+  }
+  if (totalCharges > 0 && s.perChargeCritChanceIncPct > 0) {
+    chanceInc += totalCharges * s.perChargeCritChanceIncPct;
+  }
+  if (masterCharges > 0 && s.masterChargeCritChanceIncPct > 0) {
+    chanceInc += masterCharges * s.masterChargeCritChanceIncPct;
+  }
+  // SM-76: 復讐者（被弾後4秒間、クリ率30%上昇）
+  if (rt && rt.avengerTimer > 0 && s.avengerOnHitCritMorePct > 0) {
+    chanceMore *= 1 + s.avengerOnHitCritMorePct / 100;
+  }
+  // SM-149: 自機周辺(200px以内)の敵に対し、クリ率30%上昇
+  if (isNearby && s.nearbyCritChanceMorePct > 0) {
+    chanceMore *= 1 + s.nearbyCritChanceMorePct / 100;
+  }
+  const critChancePct = Math.max(0, Math.min(100, effBase * Math.max(0, 1 + chanceInc / 100) * chanceMore));
+
+  // SM-173: クリティカル倍率は100%である
+  if (s.critMultLocked100) {
+    return { critChancePct, critMultPct: 100, critMult: 1.0 };
+  }
+
+  const baseMultPct = typeof NS.BASE_CRIT_MULTIPLIER_PCT === 'number' ? NS.BASE_CRIT_MULTIPLIER_PCT : 150;
+  let multAdd = (s.critMultiplier?.flat || 0) + (s.critMultiplier?.inc || 0) + extraMultIncPct;
+  if (totalCharges > 0 && s.perChargeCritMultIncPct > 0) {
+    multAdd += totalCharges * s.perChargeCritMultIncPct;
+  }
+  let multMore = (s.critMultiplier?.more || 1) * (modStats?.critMultMore || 1) * extraMultMore;
+  // SM-82: 2秒間クリティカル未発生の場合、クリ倍率50%上昇
+  if (s.noRecentCritMultMorePct > 0 && rt && rt.timeSinceLastCrit >= (s.noRecentCritWindow || 2.0)) {
+    multMore *= 1 + s.noRecentCritMultMorePct / 100;
+  }
+  const critMultPct = Math.max(100, (baseMultPct + multAdd) * multMore);
+  return {
+    critChancePct,
+    critMultPct,
+    critMult: critMultPct / 100,
+  };
+}
+
+function rollCriticalHit(stats, baseCritChancePct = 0, opts = {}) {
+  const info = calculateCriticalStats(stats, baseCritChancePct, opts);
+  const isCrit = info.critChancePct > 0 && Math.random() * 100 < info.critChancePct;
+  return {
+    isCrit,
+    mult: isCrit ? info.critMult : 1,
+    critChancePct: info.critChancePct,
+    critMultPct: info.critMultPct,
+  };
 }
 
 // ============================================================
@@ -393,11 +692,37 @@ function parseMeritTextToModifiers(meritText) {
   const mods = [];
   if (!meritText || !meritText.trim()) return mods;
 
-  const lines = toHalfWidth(meritText)
+  const rawLines = toHalfWidth(meritText)
+    .replace(/(シールド直径\s*\+\s*\d+(?:\.\d+)?)(?=[^\s\n\d.])/g, '$1\n')
     .split(/\r?\n/)
     .map((l) => l.trim())
     .filter(Boolean);
 
+  // 括弧補足行以外は「。」区切りの複数効果（例：「機銃を装備できない。近接ダメージ 50%上昇。」）も個別パースする
+  const lines = [];
+  for (const rl of rawLines) {
+    if (/^[（(]/.test(rl)) continue;
+    // 括弧内の文言を保護しつつ、括弧外の「。」で分割
+    const parts = [];
+    let buf = '';
+    let depth = 0;
+    for (const ch of rl) {
+      if (ch === '（' || ch === '(') depth += 1;
+      else if (ch === '）' || ch === ')') depth = Math.max(0, depth - 1);
+      if (ch === '。' && depth === 0) {
+        if (buf.trim()) parts.push(buf.trim());
+        buf = '';
+      } else {
+        buf += ch;
+      }
+    }
+    if (buf.trim()) parts.push(buf.trim());
+    for (const p of parts) {
+      if (!/^[（(]/.test(p)) lines.push(p);
+    }
+  }
+
+  let lastHeatAreaMode = null;
   for (const line of lines) {
     // 補足説明のみの括弧行（途中で閉じ括弧が切れているものも含む）はスキップ
     if (/^[（(]/.test(line)) {
@@ -443,7 +768,7 @@ function parseMeritTextToModifiers(meritText) {
       mods.push({ special: 'dualGunOnly', label: line });
       continue;
     }
-    if (/チャージを1つ獲得したとき.*すべての種類のチャージ/.test(line) || /チャージを1つ失ったとき.*すべてのチャージを失う/.test(line)) {
+    if (/チャージを1つ獲得したとき.*すべての種類のチャージ/.test(line) || /チャージを1つ失ったとき.*すべての.*チャージを.*失う/.test(line)) {
       mods.push({ special: 'chargeSyncKeystone', label: line });
       continue;
     }
@@ -471,15 +796,15 @@ function parseMeritTextToModifiers(meritText) {
       mods.push({ special: 'guardExplosion', label: line });
       continue;
     }
-    if (/パリィ成功時.*爆発.*体幹ダメージ/.test(line)) {
+    if (/パリィ(?:成功)?時.*爆発.*体幹ダメージ/.test(line)) {
       mods.push({ special: 'parryExplosion', label: line });
       continue;
     }
-    if (/パリィを成功させると.*達人チャージを獲得/.test(line)) {
+    if (/パリィ(?:を成功させると|成功時に|時)[、,\s]*.*達人チャージを獲得/.test(line)) {
       mods.push({ special: 'masterChargeEnabled', value: 5, label: line });
       continue;
     }
-    if (/敵に攻撃がヒットしたとき.*覇者チャージを獲得/.test(line)) {
+    if (/(?:敵に)?攻撃(?:が)?ヒット(?:したとき|時).*覇者チャージを獲得/.test(line)) {
       const ch = line.match(/(\d+(?:\.\d+)?)\s*%\s*の確率/);
       mods.push({ special: 'championChargeEnabled', value: ch ? Number(ch[1]) : 5, label: line });
       continue;
@@ -498,6 +823,240 @@ function parseMeritTextToModifiers(meritText) {
     }
     if (/機銃がヒットした敵から\s*3\s*つの破片が発生/.test(line)) {
       mods.push({ special: 'gunShrapnelOnHit', label: line });
+      continue;
+    }
+    if (/近接攻撃がヒットしたとき.*マガジン内のすべての弾を放射状に放出/.test(line)) {
+      mods.push({ special: 'meleeMagazineDischarge', label: line });
+      continue;
+    }
+    if (/機銃を発射するたび.*トリガーハッピースタック/.test(line)) {
+      mods.push({ special: 'triggerHappyEnabled', label: line });
+      continue;
+    }
+    if (/パルスがヒットした敵を中心に.*パルスが再発生/.test(line)) {
+      mods.push({ special: 'pulseChainOnHit', label: line });
+      continue;
+    }
+    if (/すべてのヒットダメージが外傷異常値を蓄積/.test(line)) {
+      mods.push({ special: 'allHitsBuildTrauma', label: line });
+      continue;
+    }
+    if (/すべてのヒットダメージが帯磁異常値を蓄積/.test(line)) {
+      mods.push({ special: 'allHitsBuildMagnet', label: line });
+      continue;
+    }
+    if (/すべてのヒットダメージが余波異常値を蓄積/.test(line)) {
+      mods.push({ special: 'allHitsBuildAftershock', label: line });
+      continue;
+    }
+    if (/敵が外傷中でも外傷異常値を蓄積/.test(line)) {
+      mods.push({ special: 'traumaBuildWhileActive', label: line });
+      continue;
+    }
+    if (/敵が帯磁中でも帯磁異常値を蓄積/.test(line)) {
+      mods.push({ special: 'magnetBuildWhileActive', label: line });
+      continue;
+    }
+    if (/回避(?:を行った[時とき]|時)[、,\s]*セイバー(?:を)?装備(?:している場合|中)[、,\s]*近接攻撃/.test(line)) {
+      mods.push({ special: 'dodgeTriggersSaber', label: line });
+      continue;
+    }
+    if (/敵の攻撃を回避した(?:とき|時)[、,\s]*達人チャージを獲得/.test(line)) {
+      mods.push({ special: 'evadeGrantsMasterCharge', label: line });
+      continue;
+    }
+    if (/回避(?:を行った[時とき]|時)[、,\s]*.*ミラージュを.*出現/.test(line)) {
+      mods.push({ special: 'dodgeSpawnsMirage', label: line });
+      continue;
+    }
+    if (/回避(?:を行った[時とき]|時)[、,\s]*すべての状態異常を解除/.test(line)) {
+      mods.push({ special: 'dodgeCleansesAilments', label: line });
+      continue;
+    }
+    if (/敵の攻撃を回避した(?:とき|時)[、,\s]*.*疾風を得/.test(line)) {
+      mods.push({ special: 'evadeGrantsGale', label: line });
+      continue;
+    }
+    if (/余波ダメージが\s*2\s*倍/.test(line)) {
+      mods.push({ bucket: 'aftershockDamage', kind: 'more', value: 100, label: line });
+      continue;
+    }
+    if (/ブレイクしている敵に向かって突撃/.test(line)) {
+      mods.push({ special: 'breakAssaultMelee', label: line });
+      continue;
+    }
+    if (/(?:敵をブレイクした(?:際|とき|時)|ブレイク時)[、,\s]*.*波動が発生.*ブレイク/.test(line)) {
+      mods.push({ special: 'breakChainWave', label: line });
+      continue;
+    }
+    if (/パリィ時.*敵を帯磁状態にする/.test(line)) {
+      mods.push({ special: 'parryInflictsMagnet', label: line });
+      continue;
+    }
+    if (/近接攻撃がチャージノヴァに変化/.test(line)) {
+      mods.push({ special: 'chargeNovaMelee', label: line });
+      continue;
+    }
+    if (/チャネリング中[、,\s]*防御する/.test(line)) {
+      mods.push({ special: 'guardWhileChanneling', label: line });
+      continue;
+    }
+    if (/(?:敵の攻撃を防御した(?:時|とき)|防御時)[、,\s]*鉄人チャージを獲得/.test(line)) {
+      mods.push({ special: 'guardGrantsIronCharge', label: line });
+      continue;
+    }
+    if (/チャージノヴァ(?:を行った[時とき]|使用時|時)[、,\s]*.*熱エリア/.test(line)) {
+      mods.push({ special: 'chargeNovaLeavesHeatArea', label: line });
+      lastHeatAreaMode = 'chargeNova';
+      const durM = line.match(/(\d+(?:\.\d+)?)\s*秒間?/);
+      if (durM) mods.push({ prop: 'chargeNovaHeatDuration', mode: 'max', value: Number(durM[1]), label: `排熱ノヴァ ${durM[1]}s` });
+      const pctM = line.match(/(\d+(?:\.\d+)?)\s*%\s*に等しい/);
+      if (pctM) mods.push({ prop: 'chargeNovaHeatDpsRatio', mode: 'max', value: Number(pctM[1]) / 100, label: `排熱ノヴァDPS ${pctM[1]}%` });
+      continue;
+    }
+    if (/^機銃を装備できない/.test(line)) {
+      mods.push({ special: 'noGunAllowed', label: line });
+      continue;
+    }
+    if (/竜巻が周囲の敵を引き寄せる/.test(line)) {
+      mods.push({ special: 'tornadoPullsEnemies', label: line });
+      continue;
+    }
+    if (/近接攻撃でパリィができる/.test(line)) {
+      mods.push({ special: 'meleeCanParry', label: line });
+      continue;
+    }
+    if (/シールドを使用できない/.test(line)) {
+      mods.push({ special: 'noShieldAllowed', label: line });
+      continue;
+    }
+    if (/背後にシャドウを出現させ.*近接攻撃/.test(line)) {
+      mods.push({ special: 'meleeSpawnsShadows', label: line });
+      const lessM = line.match(/(\d+(?:\.\d+)?)\s*%\s*低下/);
+      if (lessM) {
+        mods.push({ prop: 'shadowDamageLessPct', mode: 'max', value: Number(lessM[1]), label: `シャドウダメージ ${lessM[1]}%低下` });
+      }
+      continue;
+    }
+    if (/(?:熱ダメージによって死亡させたとき|熱ダメージで敵を倒した(?:とき|時)).*熱エリア/.test(line)) {
+      mods.push({ special: 'thermalKillSpreadsHeatArea', label: line });
+      const durM = line.match(/(\d+(?:\.\d+)?)\s*秒間?/);
+      if (durM) mods.push({ prop: 'thermalKillHeatDuration', mode: 'max', value: Number(durM[1]), label: `熱撃破エリア ${durM[1]}秒` });
+      continue;
+    }
+    m = line.match(/現在与えている最も高い熱ダメージの\s*(\d+(?:\.\d+)?)\s*%\s*に等しい値を[、,\s]*ライフとして回復/);
+    if (m) {
+      mods.push({ prop: 'heatLeechHighestPct', mode: 'add', value: Number(m[1]), label: line });
+      continue;
+    }
+    if (/^熱ダメージを受けない/.test(line)) {
+      mods.push({ special: 'immuneToThermalDamage', label: line });
+      continue;
+    }
+    if (/すべての(?:種類の|ヒット)?ダメージは[、,\s]*熱エリアを/.test(line)) {
+      mods.push({ special: 'allDamageSpawnsHeatArea', label: line });
+      lastHeatAreaMode = 'allDamage';
+      const durM = line.match(/(\d+(?:\.\d+)?)\s*秒間/);
+      if (durM) mods.push({ prop: 'allDamageHeatDuration', mode: 'max', value: Number(durM[1]), label: `全ダメ熱エリア ${durM[1]}s` });
+      continue;
+    }
+    m = line.match(/発生した熱エリアの(?:毎秒|秒間)熱ダメージは[、,\s]*元(?:となる|の攻撃)ダメージ(?:[（(][^）)]*[）)])?の\s*(\d+(?:\.\d+)?)\s*%/);
+    if (m) {
+      const targetProp = lastHeatAreaMode === 'chargeNova' ? 'chargeNovaHeatDpsRatio' : 'allDamageHeatDpsRatio';
+      mods.push({ prop: targetProp, mode: 'max', value: Number(m[1]) / 100, label: line });
+      continue;
+    }
+    m = line.match(/最大ライフに対する増減が[、,\s]*(\d+(?:\.\d+)?)\s*%\s*の割合ですべてのダメージにも影響/);
+    if (m) {
+      mods.push({ prop: 'maxHpToAllDamageRatioPct', mode: 'add', value: Number(m[1]), label: line });
+      continue;
+    }
+    m = line.match(/ヒットによるダメージを受ける(?:度|たび)[、,\s]*軽減前の?ダメージの\s*(\d+(?:\.\d+)?)\s*%\s*(?:に等しい値を|を)[、,\s]*(\d+(?:\.\d+)?)\s*秒間?(?:掛けて|かけて)回復/);
+    if (m) {
+      mods.push({ prop: 'hitDamageRecoupPct', mode: 'add', value: Number(m[1]), label: line });
+      mods.push({ prop: 'hitDamageRecoupDuration', mode: 'max', value: Number(m[2]), label: `被弾回収 ${m[2]}秒` });
+      continue;
+    }
+    m = line.match(/減少ライフ\s*1\s*%\s*(?:につき|ごとに)[、,\s]*ライフ回復量\s*(\d+(?:\.\d+)?)\s*%\s*上昇/);
+    if (m) {
+      mods.push({ prop: 'missingHpRecoveryMorePerPct', mode: 'add', value: Number(m[1]), label: line });
+      continue;
+    }
+    if (/心の傷スタックを獲得/.test(line)) {
+      mods.push({ special: 'mentalScarEnabled', label: line });
+      const selfM = line.match(/最大ライフ\s*(\d+(?:\.\d+)?)\s*%\s*の自傷ダメージ/);
+      if (selfM) {
+        mods.push({ prop: 'mentalScarSelfDmgPctPerStack', mode: 'max', value: Number(selfM[1]), label: `心の傷自傷 ${selfM[1]}%/個` });
+      }
+      continue;
+    }
+    if (/リペア使用回数が最大(?:のとき|時).*リペアを自動で使用/.test(line)) {
+      mods.push({ special: 'repairAutoUseEnabled', label: line });
+      continue;
+    }
+    m = line.match(/(?:現在)?ライフが最大(?:の時|時)[、,\s]*リペア(?:によって1秒間に回復されているライフ|による毎秒回復量)の\s*(\d+(?:\.\d+)?)\s*%\s*(?:に等しい数値)?.*熱エリア/);
+    if (m) {
+      mods.push({ prop: 'repairFullHpHeatAreaPct', mode: 'add', value: Number(m[1]), label: line });
+      continue;
+    }
+    if (/リペア使用時[、,\s]*すべての種類のチャージを\s*1\s*つ獲得/.test(line)) {
+      mods.push({ special: 'repairGrantsAllCharges', label: line });
+      continue;
+    }
+    if (/リペア効果時間中[、,\s]*状態異常を回避/.test(line)) {
+      mods.push({ special: 'repairGrantsAilmentImmune', label: line });
+      continue;
+    }
+    m = line.match(/^(\d+(?:\.\d+)?)\s*秒ごとにリペア使用回数が\s*1\s*増加/);
+    if (m) {
+      mods.push({ prop: 'repairAutoGainInterval', mode: 'max', value: Number(m[1]), label: line });
+      continue;
+    }
+    m = line.match(/^リ[ペベ]アは\s*(\d+(?:\.\d+)?)\s*秒かけてライフを回復/);
+    if (m) {
+      mods.push({ prop: 'repairHoTDuration', mode: 'max', value: Number(m[1]), label: line });
+      continue;
+    }
+    m = line.match(/リペア効果時間中[、,\s]*蓄積効率\s*(\d+(?:\.\d+)?)\s*%\s*上昇/);
+    if (m) {
+      mods.push({ prop: 'repairEffectBuildupMorePct', mode: 'add', value: Number(m[1]), label: line });
+      continue;
+    }
+    m = line.match(/^毎秒最大エネルギーの\s*(\d+(?:\.\d+)?)\s*%\s*を自動回復/);
+    if (m) {
+      mods.push({ prop: 'energyRegenPctPerSec', mode: 'add', value: Number(m[1]), label: line });
+      continue;
+    }
+    m = line.match(/^状態異常回避確率\s*\+\s*(\d+(?:\.\d+)?)\s*%/);
+    if (m) {
+      mods.push({ prop: 'ailmentAvoidChancePct', mode: 'add', value: Number(m[1]), label: line });
+      continue;
+    }
+    m = line.match(/状態異常を\s*(\d+(?:\.\d+)?)\s*%\s*の確率で回避/);
+    if (m) {
+      mods.push({ prop: 'ailmentAvoidChancePct', mode: 'add', value: Number(m[1]), label: line });
+      continue;
+    }
+
+    // CL-40-02: 状態異常を発生させた時、X秒間アドレナリンを得る（すべてのダメージが15%上昇）
+    m = line.match(/状態異常を発生させた(?:時|とき)[、,\s]*(\d+(?:\.\d+)?)\s*秒間\s*アドレナリンを得る/);
+    if (m) {
+      mods.push({ prop: 'onAilmentAllDamageDuration', mode: 'max', value: Number(m[1]), label: line });
+      mods.push({ prop: 'onAilmentAllDamageMorePct', mode: 'add', value: 15, label: `アドレナリン: すべてのダメージ15%上昇 (${m[1]}秒)` });
+      continue;
+    }
+    m = line.match(/状態異常を発生させた(?:時|とき)[、,\s]*(\d+(?:\.\d+)?)\s*秒間.*すべてのダメージが?\s*(\d+(?:\.\d+)?)\s*%\s*上昇/);
+    if (m) {
+      mods.push({ prop: 'onAilmentAllDamageDuration', mode: 'max', value: Number(m[1]), label: line });
+      mods.push({ prop: 'onAilmentAllDamageMorePct', mode: 'add', value: Number(m[2]), label: `アドレナリン: すべてのダメージ${m[2]}%上昇 (${m[1]}秒)` });
+      continue;
+    }
+
+    // ---- 最大チャージ数増加（最大覇者チャージ+3 など） ----
+    m = line.match(/^最大(覇者|達人|鉄人)チャージ\s*\+\s*(\d+)/);
+    if (m) {
+      const cMap = { 覇者: 'championChargeMax', 達人: 'masterChargeMax', 鉄人: 'ironChargeMax' };
+      mods.push({ prop: cMap[m[1]], mode: 'add', value: Number(m[2]), label: line });
       continue;
     }
 
@@ -574,13 +1133,13 @@ function parseMeritTextToModifiers(meritText) {
       continue;
     }
 
-    m = line.match(/敵をブレイクさせた時[、,\s]*最大エネルギーの\s*(\d+(?:\.\d+)?)\s*%\s*を/);
+    m = line.match(/(?:敵をブレイクさせた(?:時|とき)|敵をブレイクした(?:時|とき)|ブレイク時)[、,\s]*最大エネルギーの\s*(\d+(?:\.\d+)?)\s*%\s*を/);
     if (m) {
       mods.push({ prop: 'breakEnergyRegenPct', mode: 'add', value: Number(m[1]), label: line });
       continue;
     }
 
-    m = line.match(/パリィ時[、,\s]*敵の現在体幹ゲージの\s*(\d+(?:\.\d+)?)\s*%\s*に等しい値をダメージ/);
+    m = line.match(/パリィ時[、,\s]*敵の現在体幹ゲージの\s*(\d+(?:\.\d+)?)\s*%\s*に等しい値を(?:体幹)?ダメージ/);
     if (m) {
       mods.push({ prop: 'parryPostureRatioDmgPct', mode: 'add', value: Number(m[1]), label: line });
       continue;
@@ -604,7 +1163,7 @@ function parseMeritTextToModifiers(meritText) {
       mods.push({ prop: 'maxDmgReductionBonusPct', mode: 'add', value: Number(m[1]), label: line });
       continue;
     }
-    m = line.match(/^ヒットによるダメージを受けた時[、,\s]*(\d+(?:\.\d+)?)\s*%\s*の確率でダメージ軽減\s*\+\s*(\d+(?:\.\d+)?)\s*%/);
+    m = line.match(/^ヒットによるダメージを受けた(?:時|とき)[、,\s]*(\d+(?:\.\d+)?)\s*%\s*の確率でダメージ軽減\s*\+\s*(\d+(?:\.\d+)?)\s*%/);
     if (m) {
       mods.push({ prop: 'hitProcDrChancePct', mode: 'add', value: Number(m[1]), label: line });
       mods.push({ prop: 'hitProcDrBonusPct', mode: 'max', value: Number(m[2]), label: `被弾時軽減ボーナス +${m[2]}%` });
@@ -627,10 +1186,10 @@ function parseMeritTextToModifiers(meritText) {
     }
 
     // ---- ライフ自動回復・リペア・循環・最大ライフ連動・状態異常防御 ----
-    m = line.match(/^ダメージを受けたあと\s*(\d+(?:\.\d+)?)\s*秒間[、,\s]*毎秒最大ライフの\s*(\d+(?:\.\d+)?)\s*%\s*を自動回復/);
+    m = line.match(/^ダメージを受けた(?:あと|後)\s*(\d+(?:\.\d+)?)\s*秒間[、,\s]*毎秒最大ライフの\s*(\d+(?:\.\d+)?)\s*%\s*を自動回復/);
     if (m) {
       mods.push({ prop: 'recentHitRegenDuration', mode: 'max', value: Number(m[1]), label: line });
-      mods.push({ prop: 'recentHitRegenPctPerSec', mode: 'add', value: Number(m[2]), label: `被弾後自動回復 +${m[2]}%/s` });
+      mods.push({ prop: 'recentHitRegenPctPerSec', mode: 'add', value: Number(m[2]), label: `被弾後自動回復 +${m[2]}%/秒` });
       continue;
     }
     m = line.match(/^毎秒最大ライフの\s*(\d+(?:\.\d+)?)\s*%\s*を自動回復/);
@@ -673,7 +1232,7 @@ function parseMeritTextToModifiers(meritText) {
       mods.push({ prop: 'energyCostToLifePct', mode: 'add', value: Number(m[1]), label: line });
       continue;
     }
-    m = line.match(/^熱ダメージの継続時間\s*\+\s*(\d+(?:\.\d+)?)\s*秒/);
+    m = line.match(/^熱ダメージの(?:継続|効果)時間\s*\+\s*(\d+(?:\.\d+)?)\s*秒/);
     if (m) {
       mods.push({ prop: 'heatDecayBonusSec', mode: 'add', value: Number(m[1]), label: line });
       continue;
@@ -696,7 +1255,7 @@ function parseMeritTextToModifiers(meritText) {
       continue;
     }
 
-    m = line.match(/達人チャージ1つ(?:につき|ごとに)[、,\s]*ダメージ\s*(\d+(?:\.\d+)?)\s*%\s*(増加|上昇)/);
+    m = line.match(/達人チャージ1つ(?:につき|ごとに)[、,\s]*(?:すべての)?ダメージ\s*(\d+(?:\.\d+)?)\s*%\s*(増加|上昇)/);
     if (m) {
       mods.push({ prop: 'masterChargeDamageIncPct', mode: 'add', value: Number(m[1]), label: line });
       continue;
@@ -732,7 +1291,7 @@ function parseMeritTextToModifiers(meritText) {
     const VERB = '(増加|減少|軽減|延長|短縮|上昇|低下)';
 
     // 状態異常対象へのダメージ
-    m = line.match(new RegExp(`状態異常に陥ってる敵に対するダメージが?\\s*(\\d+(?:\\.\\d+)?)\\s*%\\s*${VERB}`));
+    m = line.match(new RegExp(`状態異常(?:の|に陥ってる)敵に対するダメージが?\\s*(\\d+(?:\\.\\d+)?)\\s*%\\s*${VERB}`));
     if (m) {
       const op = verbToOp(m[2]);
       mods.push({ bucket: 'ailmentTargetDamageMore', kind: op.kind, value: op.sign * Number(m[1]), label: line });
@@ -776,6 +1335,36 @@ function parseMeritTextToModifiers(meritText) {
       mods.push({ bucket: 'aftershockDamage', kind: op.kind, value: op.sign * Number(m[1]), label: line });
       continue;
     }
+    m = line.match(new RegExp(`^外傷蓄積効率\\s*(\\d+(?:\\.\\d+)?)\\s*%\\s*${VERB}`));
+    if (m) {
+      const op = verbToOp(m[2]);
+      mods.push({ bucket: 'traumaBuildupEff', kind: op.kind, value: op.sign * Number(m[1]), label: line });
+      continue;
+    }
+    m = line.match(new RegExp(`^帯磁蓄積効率\\s*(\\d+(?:\\.\\d+)?)\\s*%\\s*${VERB}`));
+    if (m) {
+      const op = verbToOp(m[2]);
+      mods.push({ bucket: 'magnetBuildupEff', kind: op.kind, value: op.sign * Number(m[1]), label: line });
+      continue;
+    }
+    m = line.match(new RegExp(`^余波蓄積効率\\s*(\\d+(?:\\.\\d+)?)\\s*%\\s*${VERB}`));
+    if (m) {
+      const op = verbToOp(m[2]);
+      mods.push({ bucket: 'aftershockBuildupEff', kind: op.kind, value: op.sign * Number(m[1]), label: line });
+      continue;
+    }
+    m = line.match(new RegExp(`^蓄積効率\\s*(\\d+(?:\\.\\d+)?)\\s*%\\s*${VERB}`));
+    if (m) {
+      const op = verbToOp(m[2]);
+      mods.push({ bucket: 'ailmentBuildupEff', kind: op.kind, value: op.sign * Number(m[1]), label: line });
+      continue;
+    }
+    m = line.match(new RegExp(`^異常値蓄積確率\\s*(\\d+(?:\\.\\d+)?)\\s*%\\s*${VERB}`));
+    if (m) {
+      const op = verbToOp(m[2]);
+      mods.push({ bucket: 'ailmentChanceMult', kind: op.kind, value: op.sign * Number(m[1]), label: line });
+      continue;
+    }
 
     // 防御時の消費エネルギー（パリィとは明確に区別）
     m = line.match(new RegExp(`防御時の?消費エネルギー\\s*(\\d+(?:\\.\\d+)?)\\s*%\\s*${VERB}`));
@@ -786,7 +1375,7 @@ function parseMeritTextToModifiers(meritText) {
     }
 
     // 回避系（消費エネルギー・CD効率・無敵時間・距離）
-    m = line.match(new RegExp(`回避消費エネルギー\\s*(\\d+(?:\\.\\d+)?)\\s*%\\s*${VERB}`));
+    m = line.match(new RegExp(`回避(?:消費)?エネルギー(?:消費)?\\s*(\\d+(?:\\.\\d+)?)\\s*%\\s*${VERB}`));
     if (m) {
       const op = verbToOp(m[2]);
       mods.push({ bucket: 'dodgeCost', kind: op.kind, value: op.sign * Number(m[1]), label: line });
@@ -855,6 +1444,314 @@ function parseMeritTextToModifiers(meritText) {
       continue;
     }
 
+    // クリティカル確率・近接クリティカル確率・クリティカル倍率
+    m = line.match(new RegExp(`^近接クリティカル\\s*確率\\s*(\\d+(?:\\.\\d+)?)\\s*%\\s*${VERB}`));
+    if (m) {
+      const op = verbToOp(m[2]);
+      mods.push({ bucket: 'meleeCritChance', kind: op.kind, value: op.sign * Number(m[1]), label: line });
+      continue;
+    }
+    m = line.match(new RegExp(`^クリティカル\\s*確率\\s*(\\d+(?:\\.\\d+)?)\\s*%\\s*${VERB}`));
+    if (m) {
+      const op = verbToOp(m[2]);
+      mods.push({ bucket: 'critChance', kind: op.kind, value: op.sign * Number(m[1]), label: line });
+      continue;
+    }
+    m = line.match(new RegExp(`^クリティカル\\s*倍率\\s*(\\d+(?:\\.\\d+)?)\\s*%\\s*${VERB}`));
+    if (m) {
+      const op = verbToOp(m[2]);
+      mods.push({ bucket: 'critMultiplier', kind: op.kind, value: op.sign * Number(m[1]), label: line });
+      continue;
+    }
+
+    // ダメージ軽減貫通・ヒット時腐食
+    m = line.match(/^ダメージ軽減貫通\s*\+\s*(\d+(?:\.\d+)?)\s*%/);
+    if (m) {
+      mods.push({ prop: 'damageReductionPenPct', mode: 'add', value: Number(m[1]), label: line });
+      continue;
+    }
+    m = line.match(/^ヒット時[、,\s]*腐食\s*(\d+(?:\.\d+)?)\s*%/);
+    if (m) {
+      mods.push({ prop: 'corrosionChancePct', mode: 'add', value: Number(m[1]), label: line });
+      continue;
+    }
+
+    // ---- 外周クラスター新規パーサー一式 ----
+    if (/^対ブレイク倍率は\s*100\s*%になる/.test(line)) {
+      mods.push({ special: 'breakMultLocked100', label: line });
+      continue;
+    }
+    if (/^クリティカル倍率は\s*100\s*%である/.test(line)) {
+      mods.push({ special: 'critMultLocked100', label: line });
+      continue;
+    }
+    m = line.match(/クリティカルが発生すると[、,\s]*(\d+(?:\.\d+)?)\s*秒間\s*過負荷を得る/);
+    if (m) {
+      mods.push({ special: 'overloadOnCritEnabled', label: line });
+      mods.push({ prop: 'overloadDuration', mode: 'max', value: Number(m[1]), label: `過負荷 ${m[1]}s` });
+      mods.push({ prop: 'overloadMorePct', mode: 'max', value: 20, label: '過負荷: 全ダメ＆体幹20%上昇' });
+      continue;
+    }
+    m = line.match(/ヒットによるダメージを受けた(?:とき|時)[、,\s]*(\d+(?:\.\d+)?)\s*秒間\s*復讐者を得る/);
+    if (m) {
+      mods.push({ prop: 'avengerDuration', mode: 'max', value: Number(m[1]), label: line });
+      mods.push({ prop: 'avengerOnHitCritMorePct', mode: 'add', value: 30, label: `復讐者: クリ率30%上昇 (${m[1]}秒)` });
+      continue;
+    }
+    m = line.match(/^(\d+(?:\.\d+)?)\s*秒間クリティカルを発生させていない場合[、,\s]*クリティカル倍率\s*(\d+(?:\.\d+)?)\s*%\s*上昇/);
+    if (m) {
+      mods.push({ prop: 'noRecentCritWindow', mode: 'max', value: Number(m[1]), label: line });
+      mods.push({ prop: 'noRecentCritMultMorePct', mode: 'add', value: Number(m[2]), label: line });
+      continue;
+    }
+    m = line.match(/^(\d+(?:\.\d+)?)\s*秒以内にクリティカルを発生させていない場合[、,\s]*対ブレイク倍率\s*(\d+(?:\.\d+)?)\s*%\s*上昇/);
+    if (m) {
+      mods.push({ prop: 'noRecentCritWindow', mode: 'max', value: Number(m[1]), label: line });
+      mods.push({ prop: 'noRecentCritBreakMorePct', mode: 'add', value: Number(m[2]), label: line });
+      continue;
+    }
+    m = line.match(/^クリティカルを発生させた(?:とき|時)[、,\s]*(\d+(?:\.\d+)?)\s*秒間\s*対ブレイク倍率\s*(\d+(?:\.\d+)?)\s*%\s*上昇/);
+    if (m) {
+      mods.push({ prop: 'recentCritBreakWindow', mode: 'max', value: Number(m[1]), label: line });
+      mods.push({ prop: 'recentCritBreakMorePct', mode: 'add', value: Number(m[2]), label: line });
+      continue;
+    }
+    m = line.match(/敵に発生している状態異常\s*1\s*つにつき[、,\s]*その敵への体幹ダメージ\s*(\d+(?:\.\d+)?)\s*%\s*上昇/);
+    if (m) {
+      mods.push({ prop: 'enemyAilmentPostureMorePct', mode: 'add', value: Number(m[1]), label: line });
+      continue;
+    }
+    m = line.match(/自機に発生している状態異常\s*1\s*つにつき[、,\s]*体幹ダメージ\s*(\d+(?:\.\d+)?)\s*%\s*上昇/);
+    if (m) {
+      mods.push({ prop: 'selfAilmentPostureMorePct', mode: 'add', value: Number(m[1]), label: line });
+      continue;
+    }
+    m = line.match(/自機のレベル\s*1\s*につき[、,\s]*最大ライフ\s*\+\s*(\d+(?:\.\d+)?)/);
+    if (m) {
+      mods.push({ prop: 'levelFlatHpPerLevel', mode: 'add', value: Number(m[1]), label: line });
+      continue;
+    }
+    if (/攻撃がヒットする(?:度|たび)[、,\s]*敵に亀裂を\s*1\s*スタック付与/.test(line)) {
+      mods.push({ special: 'fissureOnHitEnabled', label: line });
+      continue;
+    }
+    m = line.match(/所有しているチャージ\s*1\s*つにつき[、,\s]*クリティカル確率\s*(\d+(?:\.\d+)?)\s*%\s*増加/);
+    if (m) {
+      mods.push({ prop: 'perChargeCritChanceIncPct', mode: 'add', value: Number(m[1]), label: line });
+      continue;
+    }
+    m = line.match(/所有しているチャージ\s*1\s*つにつき[、,\s]*クリティカル倍率\s*(\d+(?:\.\d+)?)\s*%\s*増加/);
+    if (m) {
+      mods.push({ prop: 'perChargeCritMultIncPct', mode: 'add', value: Number(m[1]), label: line });
+      continue;
+    }
+    m = line.match(/所有しているチャージ\s*1\s*つにつき[、,\s]*ダメージ軽減貫通\s*\+\s*(\d+(?:\.\d+)?)\s*%/);
+    if (m) {
+      mods.push({ prop: 'perChargePenPct', mode: 'add', value: Number(m[1]), label: line });
+      continue;
+    }
+    m = line.match(/所有しているチャージ\s*1\s*つにつき[、,\s]*ダメージ軽減\s*\+\s*(\d+(?:\.\d+)?)\s*%/);
+    if (m) {
+      mods.push({ prop: 'perChargeDrPct', mode: 'add', value: Number(m[1]), label: line });
+      continue;
+    }
+    m = line.match(/^覇者チャージ\s*1\s*つごとにリロード速度\s*(\d+(?:\.\d+)?)\s*%\s*増加/);
+    if (m) {
+      mods.push({ prop: 'champChargeReloadIncPct', mode: 'add', value: Number(m[1]), label: line });
+      continue;
+    }
+    m = line.match(/^覇者チャージ\s*1\s*つごとにマガジンサイズ\s*(\d+(?:\.\d+)?)\s*%\s*増加/);
+    if (m) {
+      mods.push({ prop: 'champChargeMagIncPct', mode: 'add', value: Number(m[1]), label: line });
+      continue;
+    }
+    m = line.match(/^覇者チャージ\s*1\s*つごとにすべてのダメージ\s*(\d+(?:\.\d+)?)\s*%\s*増加/);
+    if (m) {
+      mods.push({ prop: 'champChargeAllDmgIncPct', mode: 'add', value: Number(m[1]), label: line });
+      continue;
+    }
+    m = line.match(/^覇者チャージ\s*1\s*つごとに体幹ダメージ\s*(\d+(?:\.\d+)?)\s*%\s*増加/);
+    if (m) {
+      mods.push({ prop: 'champChargePostureIncPct', mode: 'add', value: Number(m[1]), label: line });
+      continue;
+    }
+    m = line.match(/^達人チャージ\s*1\s*つごとにクリティカル確率\s*(\d+(?:\.\d+)?)\s*%\s*増加/);
+    if (m) {
+      mods.push({ prop: 'masterChargeCritChanceIncPct', mode: 'add', value: Number(m[1]), label: line });
+      continue;
+    }
+    m = line.match(/^達人チャージ\s*1\s*つごとに毎秒最大エネルギーの\s*(\d+(?:\.\d+)?)\s*%\s*を自動回復/);
+    if (m) {
+      mods.push({ prop: 'masterChargeEnRegenPctPerSec', mode: 'add', value: Number(m[1]), label: line });
+      continue;
+    }
+    m = line.match(/^達人チャージ\s*1\s*つごとに体幹ダメージ\s*(\d+(?:\.\d+)?)\s*%\s*増加/);
+    if (m) {
+      mods.push({ prop: 'masterChargePostureIncPct', mode: 'add', value: Number(m[1]), label: line });
+      continue;
+    }
+    m = line.match(/^達人チャージ\s*1\s*つごとに対ブレイク倍率\s*(\d+(?:\.\d+)?)\s*%\s*増加/);
+    if (m) {
+      mods.push({ prop: 'masterChargeBreakIncPct', mode: 'add', value: Number(m[1]), label: line });
+      continue;
+    }
+    m = line.match(/^鉄人チャージ\s*1\s*つごとに状態異常回避確率\s*\+\s*(\d+(?:\.\d+)?)\s*%/);
+    if (m) {
+      mods.push({ prop: 'ironChargeAilmentAvoidPct', mode: 'add', value: Number(m[1]), label: line });
+      continue;
+    }
+    m = line.match(/^鉄人チャージ\s*1\s*つごとに毎秒最大エネルギーの\s*(\d+(?:\.\d+)?)\s*%\s*を自動回復/);
+    if (m) {
+      mods.push({ prop: 'ironChargeEnRegenPctPerSec', mode: 'add', value: Number(m[1]), label: line });
+      continue;
+    }
+    m = line.match(/^鉄人チャージ\s*1\s*つごとに体幹ダメージ\s*(\d+(?:\.\d+)?)\s*%\s*増加/);
+    if (m) {
+      mods.push({ prop: 'ironChargePostureIncPct', mode: 'add', value: Number(m[1]), label: line });
+      continue;
+    }
+    m = line.match(/^鉄人チャージ\s*1\s*つごとに対ブレイク倍率\s*(\d+(?:\.\d+)?)\s*%\s*増加/);
+    if (m) {
+      mods.push({ prop: 'ironChargeBreakIncPct', mode: 'add', value: Number(m[1]), label: line });
+      continue;
+    }
+    if (/機銃から発射された弾丸が[、,\s]*敵の弾丸やミサイルと相殺/.test(line)) {
+      mods.push({ special: 'gunBulletInterceptEnabled', label: line });
+      continue;
+    }
+    m = line.match(new RegExp(`^すべての弾速\\s*(\\d+(?:\\.\\d+)?)\\s*%\\s*${VERB}`));
+    if (m) {
+      const op = verbToOp(m[2]);
+      mods.push({ bucket: 'allProjectileSpeed', kind: op.kind, value: op.sign * Number(m[1]), label: line });
+      continue;
+    }
+    m = line.match(new RegExp(`^状態異常蓄積効率\\s*(\\d+(?:\\.\\d+)?)\\s*%\\s*${VERB}`));
+    if (m) {
+      const op = verbToOp(m[2]);
+      mods.push({ bucket: 'ailmentBuildupEff', kind: op.kind, value: op.sign * Number(m[1]), label: line });
+      continue;
+    }
+    m = line.match(new RegExp(`^ヒットダメージ\\s*(\\d+(?:\\.\\d+)?)\\s*%\\s*${VERB}`));
+    if (m) {
+      const op = verbToOp(m[2]);
+      mods.push({ bucket: 'hitDamage', kind: op.kind, value: op.sign * Number(m[1]), label: line });
+      continue;
+    }
+    m = line.match(/状態異常値を蓄積したヒットのダメージ\s*(\d+(?:\.\d+)?)\s*%\s*上昇/);
+    if (m) {
+      mods.push({ prop: 'ailmentBuildupHitDmgMorePct', mode: 'add', value: Number(m[1]), label: line });
+      continue;
+    }
+    m = line.match(/^敵の状態異常閾値\s*(\d+(?:\.\d+)?)\s*%\s*低下/);
+    if (m) {
+      mods.push({ prop: 'enemyAilmentThresholdLessPct', mode: 'add', value: Number(m[1]), label: line });
+      continue;
+    }
+    m = line.match(/回避クールダウン効率に対する増減が[、,\s]*(\d+(?:\.\d+)?)\s*%\s*の割合で最大ライフにも影響/);
+    if (m) {
+      mods.push({ prop: 'dodgeCdToMaxHpRatioPct', mode: 'add', value: Number(m[1]), label: line });
+      continue;
+    }
+    m = line.match(/移動速度に対する増減が[、,\s]*(\d+(?:\.\d+)?)\s*%\s*の割合ですべての攻撃速度にも影響/);
+    if (m) {
+      mods.push({ prop: 'moveSpeedToAttackSpeedRatioPct', mode: 'add', value: Number(m[1]), label: line });
+      continue;
+    }
+    m = line.match(/最大エネルギーに対する増減が[、,\s]*(\d+(?:\.\d+)?)\s*%\s*の割合でリロード速度にも影響/);
+    if (m) {
+      mods.push({ prop: 'maxEnergyToReloadRatioPct', mode: 'add', value: Number(m[1]), label: line });
+      continue;
+    }
+    m = line.match(/自機周辺の敵に対し[、,\s]*クリティカル確率\s*(\d+(?:\.\d+)?)\s*%\s*上昇/);
+    if (m) {
+      mods.push({ prop: 'nearbyCritChanceMorePct', mode: 'add', value: Number(m[1]), label: line });
+      continue;
+    }
+    if (/自機周辺の敵に対し[、,\s]*クリティカルを発生させない/.test(line)) {
+      mods.push({ special: 'noNearbyCrit', label: line });
+      continue;
+    }
+    m = line.match(/現在エネルギー\s*20\s*%あたり[、,\s]*機銃ダメージ\s*(\d+(?:\.\d+)?)\s*%\s*上昇/);
+    if (m) {
+      mods.push({ prop: 'energyRatioGunDmgMorePer20Pct', mode: 'add', value: Number(m[1]), label: line });
+      continue;
+    }
+    m = line.match(/機銃を発射する(?:たび|度)[、,\s]*現在エネルギーの\s*(\d+(?:\.\d+)?)\s*%\s*を消費/);
+    if (m) {
+      mods.push({ prop: 'gunShotConsumeEnPct', mode: 'max', value: Number(m[1]), label: line });
+      continue;
+    }
+    m = line.match(/これにより消費したエネルギー\s*10\s*ごとに機銃ダメージ\s*(\d+(?:\.\d+)?)\s*%\s*上昇/);
+    if (m) {
+      mods.push({ prop: 'gunShotEnDmgMorePer10', mode: 'add', value: Number(m[1]), label: line });
+      continue;
+    }
+    if (/熱ダメージもクリティカルを発生させる/.test(line)) {
+      mods.push({ special: 'heatCanCrit', label: line });
+      const bm = line.match(/ベースクリティカル確率は\s*(\d+(?:\.\d+)?)\s*%/);
+      mods.push({ prop: 'heatBaseCritChancePct', mode: 'max', value: bm ? Number(bm[1]) : 5, label: '熱クリ基礎5%' });
+      continue;
+    }
+    m = line.match(/^熱ダメージ\s*(\d+(?:\.\d+)?)\s*%\s*加速/);
+    if (m) {
+      mods.push({ bucket: 'heatSpeed', kind: 'inc', value: Number(m[1]), label: line });
+      continue;
+    }
+    if (/対象への熱ダメージが持続するほど急速に減衰/.test(line)) {
+      mods.push({ special: 'heatBurstDecayEnabled', label: line });
+      continue;
+    }
+    m = line.match(/対象への熱ダメージが持続\s*1\s*秒ごとに\s*(\d+(?:\.\d+)?)\s*%\s*上昇/);
+    if (m) {
+      mods.push({ special: 'heatRampUpEnabled', label: line });
+      mods.push({ prop: 'heatRampPerSecPct', mode: 'add', value: Number(m[1]), label: line });
+      const maxM = line.match(/最大\s*\+?\s*(\d+(?:\.\d+)?)\s*%/);
+      mods.push({ prop: 'heatRampMaxPct', mode: 'max', value: maxM ? Number(maxM[1]) : 250, label: '熱持続上限' });
+      continue;
+    }
+    m = line.match(/熱ダメージを受けている敵に対する体幹ダメージ\s*(\d+(?:\.\d+)?)\s*%\s*上昇/);
+    if (m) {
+      mods.push({ prop: 'burningEnemyPostureMorePct', mode: 'add', value: Number(m[1]), label: line });
+      continue;
+    }
+    m = line.match(/敵をブレイクさせた(?:とき|時)[、,\s]*その敵に現在与えている熱ダメージの\s*(\d+(?:\.\d+)?)\s*秒分を即座に爆発ダメージ/);
+    if (m) {
+      mods.push({ prop: 'breakHeatDetonateSec', mode: 'add', value: Number(m[1]), label: line });
+      continue;
+    }
+    m = line.match(/物理ダメージでクリティカルを発生させた(?:とき|時)[、,\s]*(\d+(?:\.\d+)?)\s*秒間\s*ダメージ軽減貫通\s*\+\s*(\d+(?:\.\d+)?)\s*%/);
+    if (m) {
+      mods.push({ prop: 'physCritPenDuration', mode: 'max', value: Number(m[1]), label: line });
+      mods.push({ prop: 'physCritPenPct', mode: 'add', value: Number(m[2]), label: line });
+      continue;
+    }
+    m = line.match(/電磁ダメージでクリティカルを発生させた(?:とき|時)[、,\s]*(\d+(?:\.\d+)?)\s*秒間\s*毎秒最大エネルギーの\s*(\d+(?:\.\d+)?)\s*%\s*を自動回復し[、,\s]*体幹ダメージが\s*(\d+(?:\.\d+)?)\s*%\s*上昇/);
+    if (m) {
+      mods.push({ prop: 'emCritDuration', mode: 'max', value: Number(m[1]), label: line });
+      mods.push({ prop: 'emCritEnRegenPct', mode: 'add', value: Number(m[2]), label: line });
+      mods.push({ prop: 'emCritPostureMorePct', mode: 'add', value: Number(m[3]), label: line });
+      continue;
+    }
+    m = line.match(/爆破ダメージでクリティカルを発生させた(?:とき|時)[、,\s]*(\d+(?:\.\d+)?)\s*秒間\s*リロード速度とすべての攻撃範囲が\s*(\d+(?:\.\d+)?)\s*%\s*上昇/);
+    if (m) {
+      mods.push({ prop: 'expCritDuration', mode: 'max', value: Number(m[1]), label: line });
+      mods.push({ prop: 'expCritReloadMorePct', mode: 'add', value: Number(m[2]), label: line });
+      mods.push({ prop: 'expCritAreaMorePct', mode: 'add', value: Number(m[2]), label: line });
+      continue;
+    }
+    m = line.match(/防御時[、,\s]*軽減前ダメージの\s*(\d+(?:\.\d+)?)\s*%\s*を\s*(\d+(?:\.\d+)?)\s*秒かけて回復/);
+    if (m) {
+      mods.push({ prop: 'guardRecoupPct', mode: 'add', value: Number(m[1]), label: line });
+      mods.push({ prop: 'guardRecoupDuration', mode: 'max', value: Number(m[2]), label: line });
+      continue;
+    }
+    m = line.match(new RegExp(`^回避動作速度\\s*(\\d+(?:\\.\\d+)?)\\s*%\\s*${VERB}`));
+    if (m) {
+      const op = verbToOp(m[2]);
+      mods.push({ bucket: 'dodgeActionSpeed', kind: op.kind, value: op.sign * Number(m[1]), label: line });
+      continue;
+    }
+
     // 近接攻撃時のエネルギー消費
     m = line.match(new RegExp(`近接(?:攻撃)?時の?エネルギー消費\\s*(\\d+(?:\\.\\d+)?)\\s*%\\s*${VERB}`));
     if (m) {
@@ -892,6 +1789,35 @@ function parseMeritTextToModifiers(meritText) {
     if (m) {
       const op = verbToOp(m[2]);
       mods.push({ bucket: 'parryWindow', kind: op.kind, value: op.sign * Number(m[1]), label: line });
+      continue;
+    }
+
+    // シールド直径（固定値+X ＆ %両対応）・防御率（加算・基礎50%・上限75%＋最大防御率ボーナス）
+    m = line.match(/^シールド直径\s*\+\s*(\d+(?:\.\d+)?)$/);
+    if (m) {
+      mods.push({ bucket: 'shieldDiameter', kind: 'flat', value: Number(m[1]), label: line });
+      continue;
+    }
+    m = line.match(new RegExp(`^シールド直径\\s*(\\d+(?:\\.\\d+)?)\\s*%\\s*${VERB}`));
+    if (m) {
+      const op = verbToOp(m[2]);
+      mods.push({ bucket: 'shieldDiameter', kind: op.kind, value: op.sign * Number(m[1]), label: line });
+      continue;
+    }
+    m = line.match(/^最大防御率\s*\+\s*(\d+(?:\.\d+)?)\s*%/);
+    if (m) {
+      mods.push({ prop: 'maxGuardRateBonusPct', mode: 'add', value: Number(m[1]), label: line });
+      continue;
+    }
+    m = line.match(/^防御率\s*\+\s*(\d+(?:\.\d+)?)\s*%/);
+    if (m) {
+      mods.push({ prop: 'guardRateAddPct', mode: 'add', value: Number(m[1]), label: line });
+      continue;
+    }
+    m = line.match(new RegExp(`^防御率\\s*(\\d+(?:\\.\\d+)?)\\s*%\\s*${VERB}`));
+    if (m) {
+      const op = verbToOp(m[2]);
+      mods.push({ prop: 'guardRateAddPct', mode: 'add', value: op.sign * Number(m[1]), label: line });
       continue;
     }
 
@@ -1033,8 +1959,8 @@ function parseMeritTextToModifiers(meritText) {
       continue;
     }
 
-    // 近接範囲（射程＋角度）
-    m = line.match(new RegExp(`近接範囲\\s*(\\d+(?:\\.\\d+)?)\\s*%\\s*${VERB}`));
+    // 近接範囲 / 近接攻撃範囲（射程＋角度）
+    m = line.match(new RegExp(`近接(?:攻撃)?範囲\\s*(\\d+(?:\\.\\d+)?)\\s*%\\s*${VERB}`));
     if (m) {
       const op = verbToOp(m[2]);
       const val = op.sign * Number(m[1]);
@@ -1215,6 +2141,13 @@ class SkillTreeManager {
     this.adjacency = new Map();
     this.rootNodeIds = new Set();
 
+    // スターゲイザー（上級職クラスター）
+    this.stargazers = [];
+    this.stargazerMap = new Map();
+    this.stargazerNodeToCluster = new Map();
+    this.selectedStargazerId = null;
+    this.getTotalStargazerPointsFn = () => 0;
+
     this.allocatedIds = new Set();
     this.skillPoints = 0;
     this.loaded = false;
@@ -1225,6 +2158,10 @@ class SkillTreeManager {
       this._loadSave();
       this.loaded = true;
     }
+  }
+
+  setStargazerPointsProvider(fn) {
+    this.getTotalStargazerPointsFn = typeof fn === 'function' ? fn : () => 0;
   }
 
   onChange(fn) {
@@ -1279,12 +2216,7 @@ class SkillTreeManager {
   loadFromObject(data) {
     if (!data || !Array.isArray(data.nodes)) return false;
     this.setTreeData(data);
-    for (const id of Array.from(this.allocatedIds)) {
-      if (!this.nodeMap.has(id)) {
-        this.allocatedIds.delete(id);
-        this.skillPoints += 1;
-      }
-    }
+    this._sanitizeAllocations(true);
     this.loaded = true;
     this._save();
     this._emitChange();
@@ -1318,6 +2250,7 @@ class SkillTreeManager {
     }
 
     this._detectRootNodes();
+    this._detectStargazers();
   }
 
   _detectRootNodes() {
@@ -1329,12 +2262,7 @@ class SkillTreeManager {
     }
 
     const smTri = ['SM-01', 'SM-02', 'SM-03'];
-    if (
-      smTri.every((id) => this.nodeMap.has(id)) &&
-      this.adjacency.get('SM-01').has('SM-02') &&
-      this.adjacency.get('SM-02').has('SM-03') &&
-      this.adjacency.get('SM-03').has('SM-01')
-    ) {
+    if (smTri.every((id) => this.nodeMap.has(id))) {
       smTri.forEach((id) => this.rootNodeIds.add(id));
       return;
     }
@@ -1345,6 +2273,220 @@ class SkillTreeManager {
     sorted.slice(0, 3).forEach((n) => this.rootNodeIds.add(n.id));
   }
 
+  /**
+   * ツリー外部のクラスター化されたスターゲイザー（上級職ツリー）を自動検出
+   * ・JSON上で外部接続がスタート地点（SM-01/02/03）のみ、またはツリー外周(r>=1150)にあるクラスター
+   */
+  _detectStargazers() {
+    this.stargazers = [];
+    this.stargazerMap.clear();
+    this.stargazerNodeToCluster.clear();
+
+    const clusterMetaMap = new Map();
+    for (const cl of this.tree.clusters) {
+      if (cl && cl.id) clusterMetaMap.set(cl.id, cl);
+    }
+
+    const byCluster = new Map();
+    for (const n of this.tree.nodes) {
+      if (!n.clusterId) continue;
+      if (!byCluster.has(n.clusterId)) byCluster.set(n.clusterId, []);
+      byCluster.get(n.clusterId).push(n);
+    }
+
+    for (const [cid, list] of byCluster.entries()) {
+      if (list.length === 0) continue;
+      const clMeta = clusterMetaMap.get(cid) || { id: cid, name: cid, theme: 'gun_dodge', color: '#c084fc', memo: '' };
+      const idSet = new Set(list.map((n) => n.id));
+      const extIds = new Set();
+      const entryNodeIds = new Set();
+      for (const n of list) {
+        for (const nb of this.adjacency.get(n.id) || []) {
+          if (!idSet.has(nb)) {
+            extIds.add(nb);
+            if (this.rootNodeIds.has(nb)) entryNodeIds.add(n.id);
+          }
+        }
+      }
+      const extArr = Array.from(extIds);
+      const directRoots = extArr.filter((id) => this.rootNodeIds.has(id));
+      const avgDist = list.reduce((sum, n) => sum + Math.hypot(n.x, n.y), 0) / list.length;
+      const onlyRootExts = extArr.every((id) => this.rootNodeIds.has(id));
+
+      const isStargazer =
+        Boolean(clMeta.isStargazer) ||
+        (onlyRootExts && directRoots.length > 0) ||
+        avgDist >= 1400;
+
+      if (!isStargazer) continue;
+
+      // テーマ・カラーはメンバーノードの多数決を優先
+      const themeCount = new Map();
+      for (const n of list) {
+        if (n.theme) themeCount.set(n.theme, (themeCount.get(n.theme) || 0) + 1);
+      }
+      let dominantTheme = clMeta.theme || 'gun_dodge';
+      let bestCount = -1;
+      for (const [th, cnt] of themeCount.entries()) {
+        if (cnt > bestCount) {
+          bestCount = cnt;
+          dominantTheme = th;
+        }
+      }
+      const themeDef = SKILL_THEMES[dominantTheme] || SKILL_THEMES.gun_dodge;
+
+      // 外部エッジがルート以外のノード（例：SM-07等）に接続されている場合、対応セクターの開始地点へ正規化接続
+      let connectedRoots = directRoots.slice();
+      if (connectedRoots.length === 0) {
+        const themeRootMap = {
+          gun_dodge: 'SM-01',
+          melee_parry: 'SM-02',
+          dot_sustain: 'SM-03',
+        };
+        let resolvedRoot = themeRootMap[dominantTheme];
+        if (!resolvedRoot || !this.rootNodeIds.has(resolvedRoot)) {
+          const cx0 = list.reduce((s, n) => s + n.x, 0) / list.length;
+          const cy0 = list.reduce((s, n) => s + n.y, 0) / list.length;
+          let bestR = null;
+          let bestD = Infinity;
+          for (const rId of this.rootNodeIds) {
+            const rn = this.nodeMap.get(rId);
+            if (!rn) continue;
+            const dd = Math.hypot(rn.x - cx0, rn.y - cy0);
+            if (dd < bestD) {
+              bestD = dd;
+              bestR = rId;
+            }
+          }
+          resolvedRoot = bestR;
+        }
+        if (resolvedRoot) {
+          connectedRoots = [resolvedRoot];
+          // 外部ノードに接続していたクラスター内ノードを入口ノードとして扱い、ルートへ接続し直す
+          for (const n of list) {
+            let hadExt = false;
+            for (const extId of extArr) {
+              if (this.adjacency.get(n.id)?.has(extId)) {
+                hadExt = true;
+                this.adjacency.get(n.id).delete(extId);
+                this.adjacency.get(extId)?.delete(n.id);
+              }
+            }
+            if (hadExt) {
+              entryNodeIds.add(n.id);
+              this.adjacency.get(n.id)?.add(resolvedRoot);
+              this.adjacency.get(resolvedRoot)?.add(n.id);
+            }
+          }
+          // 描画用エッジもルート接続へ差し替え
+          this.tree.edges = this.tree.edges.map((e) => {
+            if (idSet.has(e.from) && extIds.has(e.to)) return { from: e.from, to: resolvedRoot };
+            if (idSet.has(e.to) && extIds.has(e.from)) return { from: resolvedRoot, to: e.to };
+            return e;
+          });
+        }
+      }
+
+      // BFSで各ノードの段数（入口=1, 派生=2...）を算出
+      const tierMap = new Map();
+      const q = [];
+      for (const eid of entryNodeIds) {
+        tierMap.set(eid, 1);
+        q.push(eid);
+      }
+      while (q.length > 0) {
+        const cur = q.shift();
+        const curTier = tierMap.get(cur);
+        for (const nb of this.adjacency.get(cur) || []) {
+          if (idSet.has(nb) && !tierMap.has(nb)) {
+            tierMap.set(nb, curTier + 1);
+            q.push(nb);
+          }
+        }
+      }
+      for (const n of list) {
+        if (!tierMap.has(n.id)) tierMap.set(n.id, 2);
+      }
+
+      // ツリー中央 (0, 0) 表示用の相対配置（半径138以内に収まるよう自動スケーリング）
+      const cx = list.reduce((sum, n) => sum + n.x, 0) / list.length;
+      const cy = list.reduce((sum, n) => sum + n.y, 0) / list.length;
+      const maxR = Math.max(1, ...list.map((n) => Math.hypot(n.x - cx, n.y - cy)));
+      const scale = Math.min(0.75, 138 / maxR);
+      const centerPositions = new Map();
+      for (const n of list) {
+        centerPositions.set(n.id, {
+          x: (n.x - cx) * scale,
+          y: (n.y - cy) * scale,
+        });
+      }
+
+      const sortedNodes = list.slice().sort((a, b) => {
+        const ta = tierMap.get(a.id) || 99;
+        const tb = tierMap.get(b.id) || 99;
+        if (ta !== tb) return ta - tb;
+        return a.id.localeCompare(b.id);
+      });
+
+      const sg = {
+        id: cid,
+        name: clMeta.name || cid,
+        memo: clMeta.memo || '',
+        theme: dominantTheme,
+        color: themeDef.primary || clMeta.color || '#c084fc',
+        connectedRoots,
+        entryNodeIds: Array.from(entryNodeIds),
+        nodeIds: sortedNodes.map((n) => n.id),
+        nodeIdSet: idSet,
+        nodes: sortedNodes,
+        tierMap,
+        centerPositions,
+      };
+      this.stargazers.push(sg);
+      this.stargazerMap.set(cid, sg);
+      for (const n of list) {
+        this.stargazerNodeToCluster.set(n.id, cid);
+      }
+    }
+  }
+
+  _sanitizeAllocations(refundRemovedAsSp = false) {
+    // 存在しないノードの除去
+    for (const id of Array.from(this.allocatedIds)) {
+      if (!this.nodeMap.has(id)) {
+        this.allocatedIds.delete(id);
+        if (refundRemovedAsSp) this.skillPoints += 1;
+      }
+    }
+
+    // 開始地点の排他チェック（旧セーブで複数開始地点が取得されていた場合、最初の1つだけ残す）
+    const allocRoots = Array.from(this.rootNodeIds).filter((id) => this.allocatedIds.has(id));
+    if (allocRoots.length > 1) {
+      for (let i = 1; i < allocRoots.length; i++) {
+        this.allocatedIds.delete(allocRoots[i]);
+        if (refundRemovedAsSp) this.skillPoints += 1;
+      }
+    }
+
+    // 選択中スターゲイザーの整合性検証
+    const selectedStart = this.getSelectedStartId();
+    if (this.selectedStargazerId) {
+      const sg = this.stargazerMap.get(this.selectedStargazerId);
+      if (!sg || (selectedStart && !sg.connectedRoots.includes(selectedStart))) {
+        this.selectedStargazerId = null;
+      }
+    }
+
+    // 未選択・別スターゲイザーに属するノードを除去（旧セーブの旧中央ノードID衝突を防止）
+    for (const id of Array.from(this.allocatedIds)) {
+      const sgId = this.stargazerNodeToCluster.get(id);
+      if (sgId && sgId !== this.selectedStargazerId) {
+        this.allocatedIds.delete(id);
+        if (refundRemovedAsSp) this.skillPoints += 1;
+      }
+    }
+  }
+
   _loadSave() {
     try {
       const raw = localStorage.getItem(SAVE_KEY);
@@ -1353,12 +2495,18 @@ class SkillTreeManager {
       if (typeof saved.skillPoints === 'number' && Number.isFinite(saved.skillPoints)) {
         this.skillPoints = Math.max(0, Math.floor(saved.skillPoints));
       }
+      if (typeof saved.selectedStargazerId === 'string' && this.stargazerMap.has(saved.selectedStargazerId)) {
+        this.selectedStargazerId = saved.selectedStargazerId;
+      } else {
+        this.selectedStargazerId = null;
+      }
       if (Array.isArray(saved.allocatedIds)) {
         this.allocatedIds.clear();
         for (const id of saved.allocatedIds) {
           if (this.nodeMap.has(id)) this.allocatedIds.add(id);
         }
       }
+      this._sanitizeAllocations(true);
     } catch {
       // ignore
     }
@@ -1371,6 +2519,7 @@ class SkillTreeManager {
         JSON.stringify({
           skillPoints: this.skillPoints,
           allocatedIds: Array.from(this.allocatedIds),
+          selectedStargazerId: this.selectedStargazerId,
         })
       );
     } catch {
@@ -1378,8 +2527,122 @@ class SkillTreeManager {
     }
   }
 
+  // ---- スターゲイザー＆排他スタート関連API ----
   isRoot(nodeId) {
     return this.rootNodeIds.has(nodeId);
+  }
+
+  getSelectedStartId() {
+    for (const rId of this.rootNodeIds) {
+      if (this.allocatedIds.has(rId)) return rId;
+    }
+    return null;
+  }
+
+  isExcludedStart(nodeId) {
+    if (!this.rootNodeIds.has(nodeId)) return false;
+    const selected = this.getSelectedStartId();
+    return Boolean(selected && selected !== nodeId);
+  }
+
+  isStargazerNode(nodeId) {
+    return this.stargazerNodeToCluster.has(nodeId);
+  }
+
+  getNodeStargazerId(nodeId) {
+    return this.stargazerNodeToCluster.get(nodeId) || null;
+  }
+
+  isNodeVisible(nodeId) {
+    const sgId = this.stargazerNodeToCluster.get(nodeId);
+    if (!sgId) return true;
+    return sgId === this.selectedStargazerId;
+  }
+
+  getVisibleNodes() {
+    return this.tree.nodes.filter((n) => this.isNodeVisible(n.id));
+  }
+
+  getNodeDisplayPos(node) {
+    if (!node) return { x: 0, y: 0 };
+    const sgId = this.stargazerNodeToCluster.get(node.id);
+    if (sgId && sgId === this.selectedStargazerId) {
+      const sg = this.stargazerMap.get(sgId);
+      const pos = sg?.centerPositions.get(node.id);
+      if (pos) return pos;
+    }
+    return { x: node.x, y: node.y };
+  }
+
+  getStargazers() {
+    return this.stargazers.slice();
+  }
+
+  getStargazerById(clusterId) {
+    return clusterId ? this.stargazerMap.get(clusterId) || null : null;
+  }
+
+  getSelectableStargazers(startId = this.getSelectedStartId()) {
+    if (!startId) return [];
+    return this.stargazers.filter((sg) => sg.connectedRoots.includes(startId));
+  }
+
+  getTotalStargazerPoints() {
+    return Math.max(0, Math.floor(Number(this.getTotalStargazerPointsFn()) || 0));
+  }
+
+  getAllocatedStargazerCount() {
+    let count = 0;
+    for (const id of this.allocatedIds) {
+      if (this.stargazerNodeToCluster.has(id)) count += 1;
+    }
+    return count;
+  }
+
+  getAllocatedNormalCount() {
+    let count = 0;
+    for (const id of this.allocatedIds) {
+      if (!this.stargazerNodeToCluster.has(id)) count += 1;
+    }
+    return count;
+  }
+
+  getAvailableStargazerPoints() {
+    return Math.max(0, this.getTotalStargazerPoints() - this.getAllocatedStargazerCount());
+  }
+
+  shouldShowStargazerSelection() {
+    return !this.selectedStargazerId && this.getAvailableStargazerPoints() > 0;
+  }
+
+  selectStargazer(clusterId) {
+    const sg = this.stargazerMap.get(clusterId);
+    if (!sg) return { ok: false, reason: 'not_found' };
+    if (this.selectedStargazerId && this.getAllocatedStargazerCount() > 0) {
+      return { ok: false, reason: 'already_selected' };
+    }
+    if (this.getAvailableStargazerPoints() <= 0) {
+      return { ok: false, reason: 'no_sg_pt' };
+    }
+    const startId = this.getSelectedStartId();
+    if (!startId || !sg.connectedRoots.includes(startId)) {
+      return { ok: false, reason: 'start_mismatch' };
+    }
+    this.selectedStargazerId = clusterId;
+    this._save();
+    this._emitChange();
+    return { ok: true, stargazer: sg };
+  }
+
+  clearStargazerSelection() {
+    if (!this.selectedStargazerId) return { ok: false, reason: 'none' };
+    if (this.getAllocatedStargazerCount() > 0) {
+      return { ok: false, reason: 'has_allocated_nodes' };
+    }
+    this.selectedStargazerId = null;
+    this._save();
+    this._emitChange();
+    return { ok: true };
   }
 
   isAllocated(nodeId) {
@@ -1388,17 +2651,39 @@ class SkillTreeManager {
 
   isReachable(nodeId) {
     if (!this.nodeMap.has(nodeId) || this.allocatedIds.has(nodeId)) return false;
-    if (this.rootNodeIds.has(nodeId)) return true;
+
+    const sgId = this.stargazerNodeToCluster.get(nodeId);
+    if (sgId) {
+      // スターゲイザーノードは選択中のスターゲイザーのみ取得可能
+      if (sgId !== this.selectedStargazerId) return false;
+      const neighbors = this.adjacency.get(nodeId);
+      if (!neighbors) return false;
+      for (const nb of neighbors) {
+        if (this.allocatedIds.has(nb)) return true;
+      }
+      return false;
+    }
+
+    // 3つのスタート地点は排他（1つ取得したら他2つは取得不可）
+    if (this.rootNodeIds.has(nodeId)) {
+      return this.getSelectedStartId() === null;
+    }
+
     const neighbors = this.adjacency.get(nodeId);
     if (!neighbors) return false;
     for (const nb of neighbors) {
+      if (this.stargazerNodeToCluster.has(nb)) continue;
       if (this.allocatedIds.has(nb)) return true;
     }
     return false;
   }
 
   canAllocate(nodeId) {
-    return this.skillPoints > 0 && this.isReachable(nodeId);
+    if (!this.isReachable(nodeId)) return false;
+    if (this.stargazerNodeToCluster.has(nodeId)) {
+      return this.getAvailableStargazerPoints() > 0;
+    }
+    return this.skillPoints > 0;
   }
 
   canDeallocate(nodeId) {
@@ -1406,6 +2691,18 @@ class SkillTreeManager {
     const remaining = new Set(this.allocatedIds);
     remaining.delete(nodeId);
     if (remaining.size === 0) return true;
+
+    // スタート地点の解除：残っているのがスターゲイザーノードのみ（他の通常ノードが0個）なら一括解除を許可
+    if (this.rootNodeIds.has(nodeId)) {
+      let hasOtherNormal = false;
+      for (const id of remaining) {
+        if (!this.stargazerNodeToCluster.has(id)) {
+          hasOtherNormal = true;
+          break;
+        }
+      }
+      if (!hasOtherNormal) return true;
+    }
 
     const queue = [];
     const visited = new Set();
@@ -1427,38 +2724,300 @@ class SkillTreeManager {
     return visited.size === remaining.size;
   }
 
+  /**
+   * 現在のスタート地点から別のスタート地点（targetRootId）へリスペック乗り換えできるか判定
+   * ・他に通常ノードがない場合、または残りの通常ノードがすべて targetRootId から連結維持できる場合に true
+   */
+  canRespecStartTo(targetRootId) {
+    if (!this.rootNodeIds.has(targetRootId)) return false;
+    const curStart = this.getSelectedStartId();
+    if (!curStart || curStart === targetRootId) return false;
+
+    const normalRemaining = new Set();
+    for (const id of this.allocatedIds) {
+      if (id === curStart) continue;
+      if (this.stargazerNodeToCluster.has(id)) continue;
+      normalRemaining.add(id);
+    }
+    if (normalRemaining.size === 0) return true;
+
+    const queue = [targetRootId];
+    const visited = new Set([targetRootId]);
+    while (queue.length > 0) {
+      const curr = queue.shift();
+      for (const nb of this.adjacency.get(curr) || []) {
+        if (normalRemaining.has(nb) && !visited.has(nb)) {
+          visited.add(nb);
+          queue.push(nb);
+        }
+      }
+    }
+    return visited.size - 1 === normalRemaining.size;
+  }
+
+  /**
+   * スタート地点を targetRootId へリスペック変更する
+   * ・旧スタート地点を解除し targetRootId を取得（SP消費変動なし）
+   * ・旧スタート地点専用スターゲイザーが選択/取得されていれば自動解除＆SG Pt返却
+   */
+  respecStartTo(targetRootId) {
+    if (!this.canRespecStartTo(targetRootId)) {
+      return { ok: false, reason: 'breaks_connectivity' };
+    }
+    const curStart = this.getSelectedStartId();
+    this.allocatedIds.delete(curStart);
+    this.allocatedIds.add(targetRootId);
+
+    let clearedStargazer = false;
+    let refundedSg = 0;
+    if (this.selectedStargazerId) {
+      const sg = this.stargazerMap.get(this.selectedStargazerId);
+      if (!sg || !sg.connectedRoots.includes(targetRootId)) {
+        for (const id of Array.from(this.allocatedIds)) {
+          if (this.stargazerNodeToCluster.has(id)) {
+            this.allocatedIds.delete(id);
+            refundedSg += 1;
+          }
+        }
+        this.selectedStargazerId = null;
+        clearedStargazer = true;
+      }
+    }
+    this._save();
+    this._emitChange();
+    return { ok: true, fromRoot: curStart, toRoot: targetRootId, clearedStargazer, refundedSg };
+  }
+
   allocate(nodeId) {
+    if (this.isExcludedStart(nodeId)) {
+      return { ok: false, reason: 'exclusive_start' };
+    }
+    const isSg = this.stargazerNodeToCluster.has(nodeId);
     if (!this.canAllocate(nodeId)) {
-      if (this.isReachable(nodeId) && this.skillPoints <= 0) {
-        return { ok: false, reason: 'no_sp' };
+      if (this.isReachable(nodeId)) {
+        return { ok: false, reason: isSg ? 'no_sg_pt' : 'no_sp' };
       }
       return { ok: false, reason: 'locked' };
     }
     this.allocatedIds.add(nodeId);
-    this.skillPoints -= 1;
+    if (!isSg) {
+      this.skillPoints -= 1;
+    }
     this._save();
     this._emitChange();
-    return { ok: true };
+    return { ok: true, isStargazer: isSg };
   }
 
   deallocate(nodeId) {
     if (!this.allocatedIds.has(nodeId)) return { ok: false, reason: 'not_allocated' };
     if (!this.canDeallocate(nodeId)) return { ok: false, reason: 'breaks_connectivity' };
+    const isSg = this.stargazerNodeToCluster.has(nodeId);
     this.allocatedIds.delete(nodeId);
-    this.skillPoints += 1;
+    if (!isSg) {
+      this.skillPoints += 1;
+    }
+    let refundedSg = 0;
+    // 開始地点自体を解除した場合、スターゲイザーノード＆選択もまとめて解除して整合性を保つ
+    if (this.rootNodeIds.has(nodeId) && this.getSelectedStartId() === null) {
+      for (const id of Array.from(this.allocatedIds)) {
+        if (this.stargazerNodeToCluster.has(id)) {
+          this.allocatedIds.delete(id);
+          refundedSg += 1;
+        }
+      }
+      this.selectedStargazerId = null;
+    }
     this._save();
     this._emitChange();
-    return { ok: true };
+    return { ok: true, isStargazer: isSg, refundedSg };
   }
 
   resetAllAllocations() {
-    const refunded = this.allocatedIds.size;
-    if (refunded === 0) return 0;
+    const refundedSp = this.getAllocatedNormalCount();
+    const refundedSg = this.getAllocatedStargazerCount();
+    if (refundedSp === 0 && refundedSg === 0 && !this.selectedStargazerId) return 0;
     this.allocatedIds.clear();
-    this.skillPoints += refunded;
+    this.skillPoints += refundedSp;
+    this.selectedStargazerId = null;
     this._save();
     this._emitChange();
-    return refunded;
+    return refundedSp + refundedSg;
+  }
+
+  /**
+   * ロードアウトからスキルツリー取得状態を一括復元する
+   * ・現在所持SP＋現在取得済み通常ノード数の合計を通常ノード上限、総SG Ptをスターゲイザー上限として復元
+   */
+  applySavedAllocation(savedNodeIds, savedStargazerId = null) {
+    if (!Array.isArray(savedNodeIds)) return { ok: false, applied: 0 };
+    const totalNormalBudget = this.skillPoints + this.getAllocatedNormalCount();
+    const totalSgBudget = this.getTotalStargazerPoints();
+    const validIds = savedNodeIds.filter((id) => this.nodeMap.has(id));
+    const uniqueIds = Array.from(new Set(validIds));
+
+    this.allocatedIds.clear();
+    this.skillPoints = totalNormalBudget;
+    this.selectedStargazerId = null;
+
+    // 開始地点は排他なので最初の1つのみ採用
+    const targetSet = new Set(uniqueIds);
+    let chosenRoot = null;
+    for (const id of uniqueIds) {
+      if (this.rootNodeIds.has(id)) {
+        chosenRoot = id;
+        break;
+      }
+    }
+    if (!chosenRoot) {
+      for (const rId of this.rootNodeIds) {
+        if (targetSet.has(rId)) {
+          chosenRoot = rId;
+          break;
+        }
+      }
+    }
+
+    // スターゲイザー復元（指定がなければ保存ノード内のスターゲイザーから推測）
+    let targetSgId = savedStargazerId && this.stargazerMap.has(savedStargazerId) ? savedStargazerId : null;
+    if (!targetSgId) {
+      for (const id of uniqueIds) {
+        const cid = this.stargazerNodeToCluster.get(id);
+        if (cid) {
+          targetSgId = cid;
+          break;
+        }
+      }
+    }
+    if (targetSgId && chosenRoot) {
+      const sg = this.stargazerMap.get(targetSgId);
+      if (sg && sg.connectedRoots.includes(chosenRoot)) {
+        this.selectedStargazerId = targetSgId;
+      }
+    }
+
+    let applied = 0;
+    if (chosenRoot && this.skillPoints > 0) {
+      // 1. 通常ノードを開始ノードから幅優先復元（他スタート地点とスターゲイザーノードを除外）
+      const queue = [chosenRoot];
+      const visited = new Set([chosenRoot]);
+      while (queue.length > 0 && this.skillPoints > 0) {
+        const curr = queue.shift();
+        this.allocatedIds.add(curr);
+        this.skillPoints -= 1;
+        applied += 1;
+        for (const nb of this.adjacency.get(curr) || []) {
+          if (this.rootNodeIds.has(nb) && nb !== chosenRoot) continue;
+          if (this.stargazerNodeToCluster.has(nb)) continue;
+          if (targetSet.has(nb) && !visited.has(nb)) {
+            visited.add(nb);
+            queue.push(nb);
+          }
+        }
+      }
+
+      // 2. スターゲイザーノードを開始ノード接続から幅優先復元
+      if (this.selectedStargazerId && totalSgBudget > 0) {
+        let sgSpent = 0;
+        const sgQueue = [];
+        const sgVisited = new Set();
+        for (const nb of this.adjacency.get(chosenRoot) || []) {
+          if (this.stargazerNodeToCluster.get(nb) === this.selectedStargazerId && targetSet.has(nb)) {
+            sgQueue.push(nb);
+            sgVisited.add(nb);
+          }
+        }
+        while (sgQueue.length > 0 && sgSpent < totalSgBudget) {
+          const curr = sgQueue.shift();
+          this.allocatedIds.add(curr);
+          sgSpent += 1;
+          applied += 1;
+          for (const nb of this.adjacency.get(curr) || []) {
+            if (
+              this.stargazerNodeToCluster.get(nb) === this.selectedStargazerId &&
+              targetSet.has(nb) &&
+              !sgVisited.has(nb)
+            ) {
+              sgVisited.add(nb);
+              sgQueue.push(nb);
+            }
+          }
+        }
+      }
+    }
+
+    this._save();
+    this._emitChange();
+    return { ok: true, applied, requested: uniqueIds.length };
+  }
+
+  /**
+   * テストモード用：SP/SG制限を無視して、指定ルートから関連クラスター・キーストーンを最短経路で接続全取得し、
+   * 指定スターゲイザーの全ノードも一括取得する
+   */
+  applyTestBuildPreset(rootId, targetClusterIds = [], targetExtraNodeIds = [], excludeNodeIds = [], stargazerId = null) {
+    const startRoot = this.nodeMap.has(rootId) ? rootId : Array.from(this.rootNodeIds)[0];
+    if (!startRoot) return { ok: false, applied: 0 };
+
+    // 既存SPを壊さないよう、元の所持SP総量を保持（マイナスにしない）
+    const preservedSp = Math.max(0, this.skillPoints);
+    const excludeSet = new Set(excludeNodeIds || []);
+    const clusterSet = new Set(targetClusterIds || []);
+
+    const desired = new Set([startRoot]);
+    for (const n of this.tree.nodes) {
+      if (this.stargazerNodeToCluster.has(n.id)) continue;
+      if (excludeSet.has(n.id)) continue;
+      if (n.clusterId && clusterSet.has(n.clusterId)) {
+        desired.add(n.id);
+      }
+    }
+    for (const nid of targetExtraNodeIds || []) {
+      if (this.nodeMap.has(nid) && !this.stargazerNodeToCluster.has(nid) && !excludeSet.has(nid)) {
+        desired.add(nid);
+      }
+    }
+
+    // BFSで startRoot から各通常ノードへの最短経路親マップを構築（別ルート・除外ノード・SGは原則迂回）
+    const parent = new Map();
+    parent.set(startRoot, null);
+    const queue = [startRoot];
+    while (queue.length > 0) {
+      const cur = queue.shift();
+      for (const nb of this.adjacency.get(cur) || []) {
+        if (parent.has(nb)) continue;
+        if (this.stargazerNodeToCluster.has(nb)) continue;
+        if (this.rootNodeIds.has(nb) && nb !== startRoot) continue;
+        if (excludeSet.has(nb)) continue;
+        parent.set(nb, cur);
+        queue.push(nb);
+      }
+    }
+
+    this.allocatedIds.clear();
+    this.allocatedIds.add(startRoot);
+    for (const tid of desired) {
+      if (!parent.has(tid)) continue;
+      let cur = tid;
+      while (cur !== null && cur !== undefined) {
+        this.allocatedIds.add(cur);
+        cur = parent.get(cur);
+      }
+    }
+
+    // 指定スターゲイザーの全ノードを取得
+    this.selectedStargazerId = null;
+    if (stargazerId && this.stargazerMap.has(stargazerId)) {
+      this.selectedStargazerId = stargazerId;
+      const sg = this.stargazerMap.get(stargazerId);
+      for (const n of sg.nodes || []) {
+        this.allocatedIds.add(n.id);
+      }
+    }
+
+    this.skillPoints = preservedSp;
+    this._save();
+    this._emitChange();
+    return { ok: true, applied: this.allocatedIds.size, stargazerId: this.selectedStargazerId };
   }
 
   addSkillPoints(amount) {
@@ -1472,6 +3031,7 @@ class SkillTreeManager {
   resetAllData() {
     this.allocatedIds.clear();
     this.skillPoints = 0;
+    this.selectedStargazerId = null;
     try {
       localStorage.removeItem(SAVE_KEY);
     } catch {
@@ -1481,18 +3041,22 @@ class SkillTreeManager {
   }
 
   allocateAllDescribedNodes() {
-    const targets = this.tree.nodes.filter((n) => getNodeParsedModifiers(n).length > 0);
+    const startId = this.getSelectedStartId() || Array.from(this.rootNodeIds)[0];
+    if (!startId) return 0;
+
+    const targets = this.tree.nodes.filter(
+      (n) => !this.stargazerNodeToCluster.has(n.id) && !(this.rootNodeIds.has(n.id) && n.id !== startId) && getNodeParsedModifiers(n).length > 0
+    );
     if (targets.length === 0) return 0;
 
     const parent = new Map();
-    const queue = [];
-    for (const rId of this.rootNodeIds) {
-      parent.set(rId, null);
-      queue.push(rId);
-    }
+    const queue = [startId];
+    parent.set(startId, null);
     while (queue.length > 0) {
       const curr = queue.shift();
       for (const nb of this.adjacency.get(curr) || []) {
+        if (this.stargazerNodeToCluster.has(nb)) continue;
+        if (this.rootNodeIds.has(nb) && nb !== startId) continue;
         if (!parent.has(nb)) {
           parent.set(nb, curr);
           queue.push(nb);
@@ -1524,6 +3088,7 @@ class SkillTreeManager {
   computeStats() {
     const stats = createEmptySkillStats();
     stats.allocatedCount = this.allocatedIds.size;
+    stats.selectedStargazerId = this.selectedStargazerId || null;
 
     for (const id of this.allocatedIds) {
       const node = this.nodeMap.get(id);
@@ -1556,6 +3121,23 @@ class SkillTreeManager {
             stats.championChargeAreaMorePct = Math.max(stats.championChargeAreaMorePct, 5);
           } else if (mod.special === 'ironChargeEnabled') {
             stats.ironChargeEnabled = true;
+            stats.ironChargeRecoveryMorePct = Math.max(stats.ironChargeRecoveryMorePct, 5);
+            stats.ironChargeDrPct = Math.max(stats.ironChargeDrPct, 2);
+          } else if (mod.special === 'chargeSyncKeystone') {
+            stats.chargeSyncKeystone = true;
+            // 共鳴で他種チャージを獲得した際も基礎効果が正しく働くよう最低基礎値を確保
+            stats.masterChargeBreakMorePct = Math.max(stats.masterChargeBreakMorePct, 5);
+            stats.masterChargePostureMorePct = Math.max(stats.masterChargePostureMorePct, 5);
+            stats.championChargeSpeedMorePct = Math.max(stats.championChargeSpeedMorePct, 5);
+            stats.championChargeAreaMorePct = Math.max(stats.championChargeAreaMorePct, 5);
+            stats.ironChargeRecoveryMorePct = Math.max(stats.ironChargeRecoveryMorePct, 5);
+            stats.ironChargeDrPct = Math.max(stats.ironChargeDrPct, 2);
+          } else if (mod.special === 'evadeGrantsMasterCharge') {
+            stats.evadeGrantsMasterCharge = true;
+            stats.masterChargeBreakMorePct = Math.max(stats.masterChargeBreakMorePct, 5);
+            stats.masterChargePostureMorePct = Math.max(stats.masterChargePostureMorePct, 5);
+          } else if (mod.special === 'guardGrantsIronCharge') {
+            stats.guardGrantsIronCharge = true;
             stats.ironChargeRecoveryMorePct = Math.max(stats.ironChargeRecoveryMorePct, 5);
             stats.ironChargeDrPct = Math.max(stats.ironChargeDrPct, 2);
           } else {
@@ -1610,6 +3192,50 @@ class SkillTreeManager {
       }
     }
 
+    // CL-62-02: 最大ライフに対する増減が、指定割合（100%）ですべてのダメージにも影響
+    if (stats.maxHpToAllDamageRatioPct > 0) {
+      const ratio = stats.maxHpToAllDamageRatioPct / 100;
+      if (stats.maxHp.inc !== 0) {
+        applyToBucket(stats.allDamage, 'inc', stats.maxHp.inc * ratio);
+      }
+      if (Math.abs(stats.maxHp.more - 1) > 0.0001) {
+        const moreDeltaPct = (stats.maxHp.more - 1) * 100 * ratio;
+        applyToBucket(stats.allDamage, 'more', moreDeltaPct);
+      }
+    }
+
+    // CL-77-05: 回避クールダウン効率に対する増減が、指定割合（50%）で最大ライフにも影響
+    if (stats.dodgeCdToMaxHpRatioPct > 0) {
+      const ratio = stats.dodgeCdToMaxHpRatioPct / 100;
+      if (stats.dodgeCooldownEff.inc !== 0) {
+        applyToBucket(stats.maxHp, 'inc', stats.dodgeCooldownEff.inc * ratio);
+      }
+      if (Math.abs(stats.dodgeCooldownEff.more - 1) > 0.0001) {
+        const moreDeltaPct = (stats.dodgeCooldownEff.more - 1) * 100 * ratio;
+        applyToBucket(stats.maxHp, 'more', moreDeltaPct);
+      }
+    }
+
+    // SM-227: 移動速度に対する増減が、指定割合（50%）ですべての攻撃速度にも影響（incのみ反映し疾風等の二重暴走を防止）
+    if (stats.moveSpeedToAttackSpeedRatioPct > 0) {
+      const ratio = stats.moveSpeedToAttackSpeedRatioPct / 100;
+      if (stats.moveSpeed.inc !== 0) {
+        applyToBucket(stats.allAttackSpeed, 'inc', stats.moveSpeed.inc * ratio);
+      }
+    }
+
+    // SM-245: 最大エネルギーに対する増減が、指定割合（100%）でリロード速度にも影響
+    if (stats.maxEnergyToReloadRatioPct > 0) {
+      const ratio = stats.maxEnergyToReloadRatioPct / 100;
+      if (stats.maxEnergy.inc !== 0) {
+        applyToBucket(stats.reloadSpeed, 'inc', stats.maxEnergy.inc * ratio);
+      }
+      if (Math.abs(stats.maxEnergy.more - 1) > 0.0001) {
+        const moreDeltaPct = (stats.maxEnergy.more - 1) * 100 * ratio;
+        applyToBucket(stats.reloadSpeed, 'more', moreDeltaPct);
+      }
+    }
+
     return stats;
   }
 
@@ -1632,19 +3258,19 @@ class SkillTreeManager {
     pushIf(
       calc > 0,
       '演算 (右上)',
-      `${calc} (回避CD効率+${Math.floor(calc / 5)}% / 全攻速+${Math.floor(calc / 10)}%)`,
+      `${calc} (回避クールダウン効率+${Math.floor(calc / 5)}% / 全攻撃速度+${Math.floor(calc / 10)}%)`,
       'cyan'
     );
     pushIf(
       drive > 0,
       '駆動 (下)',
-      `${drive} (最大EN+${Math.floor(drive / 5) * 5} / EN回復+${Math.floor(drive / 10)}%)`,
+      `${drive} (最大エネルギー+${Math.floor(drive / 5) * 5} / エネルギー回復効率+${Math.floor(drive / 10)}%)`,
       'amber'
     );
     pushIf(
       circ > 0,
       '循環 (左上)',
-      `${circ} (最大HP+${Math.floor(circ / 5) * 5} / 体幹ダメ+${Math.floor(circ / 10)}%)`,
+      `${circ} (最大ライフ+${Math.floor(circ / 5) * 5} / 体幹ダメージ+${Math.floor(circ / 10)}%)`,
       'green'
     );
 
@@ -1657,10 +3283,11 @@ class SkillTreeManager {
     pushIf(hasBucket(stats.maxEnergy) || stats.bloodMagic, '最大エネルギー', stats.bloodMagic ? '0 (ライフ消費)' : `${effEn} (${fmtBucket(stats.maxEnergy)})`, 'cyan');
 
     pushIf(hasBucket(stats.energyRegen), 'エネルギー回復効率', fmtBucket(stats.energyRegen), 'cyan');
+    pushIf(stats.energyRegenPctPerSec > 0, 'エネルギー自動回復', `毎秒 +${stats.energyRegenPctPerSec}%`, 'cyan');
     pushIf(hasBucket(stats.energyCost), '全エネルギー消費', fmtBucket(stats.energyCost), 'cyan');
     pushIf(stats.freeEnergyChancePct > 0, 'エネルギー無消費確率', `${stats.freeEnergyChancePct}%`, 'cyan');
 
-    pushIf(hasBucket(stats.allDamage), '全ダメージ', fmtBucket(stats.allDamage), 'amber');
+    pushIf(hasBucket(stats.allDamage), 'すべてのダメージ', fmtBucket(stats.allDamage), 'amber');
     pushIf(hasBucket(stats.allAttackSpeed), 'すべての攻撃速度', fmtBucket(stats.allAttackSpeed), 'cyan');
     pushIf(hasBucket(stats.allAttackArea), 'すべての攻撃範囲', fmtBucket(stats.allAttackArea), 'cyan');
     pushIf(hasBucket(stats.moveSpeed), '移動速度', fmtBucket(stats.moveSpeed), 'cyan');
@@ -1687,18 +3314,18 @@ class SkillTreeManager {
     pushIf(stats.pulseEchoChancePct > 0, 'パルス再発生確率', `${stats.pulseEchoChancePct}%`, 'cyan');
 
     pushIf(hasBucket(stats.meleeSpeed), '近接攻撃速度', fmtBucket(stats.meleeSpeed), 'amber');
-    pushIf(hasBucket(stats.meleeRange), '近接射程', fmtBucket(stats.meleeRange), 'amber');
-    pushIf(hasBucket(stats.meleeArc), '近接角度', fmtBucket(stats.meleeArc), 'amber');
+    pushIf(hasBucket(stats.meleeRange), '近接攻撃射程', fmtBucket(stats.meleeRange), 'amber');
+    pushIf(hasBucket(stats.meleeArc), '近接攻撃角度', fmtBucket(stats.meleeArc), 'amber');
     pushIf(hasBucket(stats.meleeEnergyCost), '近接エネルギー消費', fmtBucket(stats.meleeEnergyCost), 'amber');
-    pushIf(stats.meleeFreeEnergyChancePct > 0, '近接エネ無消費確率', `${stats.meleeFreeEnergyChancePct}%`, 'amber');
-    pushIf(stats.meleeDoubleChancePct > 0, '近接2倍会心率', `${stats.meleeDoubleChancePct}%`, 'gold');
+    pushIf(stats.meleeFreeEnergyChancePct > 0, '近接エネルギー無消費確率', `${stats.meleeFreeEnergyChancePct}%`, 'amber');
+    pushIf(stats.meleeDoubleChancePct > 0, '近接ダメージ2倍確率', `${stats.meleeDoubleChancePct}%`, 'gold');
     pushIf(stats.meleeLeechPct > 0, '近接ライフ吸収', `${stats.meleeLeechPct}%`, 'green');
 
     // 回避系
-    pushIf(hasBucket(stats.dodgeCooldownEff), '回避CD効率', fmtBucket(stats.dodgeCooldownEff), 'cyan');
+    pushIf(hasBucket(stats.dodgeCooldownEff), '回避クールダウン効率', fmtBucket(stats.dodgeCooldownEff), 'cyan');
     pushIf(hasBucket(stats.dodgeInvuln), '回避無敵時間', fmtBucket(stats.dodgeInvuln), 'cyan');
     pushIf(hasBucket(stats.dodgeDistance), '回避距離', fmtBucket(stats.dodgeDistance), 'cyan');
-    pushIf(hasBucket(stats.dodgeCost), '回避消費エネルギー', fmtBucket(stats.dodgeCost), 'cyan');
+    pushIf(hasBucket(stats.dodgeCost), '回避エネルギー消費', fmtBucket(stats.dodgeCost), 'cyan');
 
     // ダメージタイプ別枠
     for (const [key, info] of Object.entries(DAMAGE_TYPES)) {
@@ -1709,11 +3336,21 @@ class SkillTreeManager {
     pushIf(hasBucket(stats.detonatedMissileDamage), '誘爆ミサイルダメージ', fmtBucket(stats.detonatedMissileDamage), 'amber');
 
     pushIf(hasBucket(stats.shieldArc) || stats.fullCircleShield, 'シールド角度', stats.fullCircleShield ? '360° (全方向)' : fmtBucket(stats.shieldArc), 'cyan');
-    pushIf(hasBucket(stats.guardEnergyCost), '防御時エネ消費', fmtBucket(stats.guardEnergyCost), 'cyan');
+    const effShieldDia = evalBucket(62, stats.shieldDiameter, 40);
+    pushIf(hasBucket(stats.shieldDiameter), 'シールド直径', `${Math.round(effShieldDia)}px (${fmtBucket(stats.shieldDiameter)})`, 'cyan');
+    const maxGuardCap = Math.min(95, 75 + (stats.maxGuardRateBonusPct || 0));
+    const effGuardRate = Math.min(maxGuardCap, Math.max(0, 50 + (stats.guardRateAddPct || 0)));
+    pushIf(
+      stats.guardRateAddPct !== 0 || stats.maxGuardRateBonusPct > 0,
+      `防御率 (加算・上限${maxGuardCap}%)`,
+      `${effGuardRate.toFixed(0)}% (基礎50% ${stats.guardRateAddPct >= 0 ? '+' : ''}${stats.guardRateAddPct}%)`,
+      'cyan'
+    );
+    pushIf(hasBucket(stats.guardEnergyCost), '防御時エネルギー消費', fmtBucket(stats.guardEnergyCost), 'cyan');
     pushIf(hasBucket(stats.parryWindow), 'パリィ受付時間', fmtBucket(stats.parryWindow), 'cyan');
-    pushIf(hasBucket(stats.parryCooldownEff), 'パリィCD効率', fmtBucket(stats.parryCooldownEff), 'cyan');
-    pushIf(stats.parryEnergyRestorePct > 0, 'パリィ時エネ回復', `+${stats.parryEnergyRestorePct}%`, 'cyan');
-    pushIf(stats.parryPostureRatioDmgPct > 0, 'パリィ時現在体幹ダメージ', `${stats.parryPostureRatioDmgPct}%`, 'gold');
+    pushIf(hasBucket(stats.parryCooldownEff), 'パリィクールダウン効率', fmtBucket(stats.parryCooldownEff), 'cyan');
+    pushIf(stats.parryEnergyRestorePct > 0, 'パリィ時エネルギー回復', `+${stats.parryEnergyRestorePct}%`, 'cyan');
+    pushIf(stats.parryPostureRatioDmgPct > 0, 'パリィ時現在体幹→体幹ダメージ', `${stats.parryPostureRatioDmgPct}%`, 'gold');
 
     pushIf(hasBucket(stats.postureDamage), '体幹ダメージ (全般)', fmtBucket(stats.postureDamage), 'amber');
     pushIf(hasBucket(stats.parryPostureDamage), 'パリィ時体幹ダメージ', fmtBucket(stats.parryPostureDamage), 'amber');
@@ -1724,8 +3361,8 @@ class SkillTreeManager {
     pushIf(hasBucket(stats.breakDamageMult), '対ブレイク倍率 (全般)', `x${effBreak.toFixed(2)} (${fmtBucket(stats.breakDamageMult)})`, 'gold');
     pushIf(hasBucket(stats.meleeBreakDamageMult), '近接対ブレイク倍率', `x${effMeleeBreak.toFixed(2)} (${fmtBucket(stats.meleeBreakDamageMult)})`, 'gold');
     pushIf(hasBucket(stats.enemyBreakDuration), '敵ブレイク時間', fmtBucket(stats.enemyBreakDuration), 'gold');
-    pushIf(stats.breakExecuteThresholdPct > 0, 'ブレイク即死ライン', `HP ${stats.breakExecuteThresholdPct}%以下`, 'danger');
-    pushIf(stats.breakEnergyRegenPct > 0, 'ブレイク時エネ回復(1s)', `${stats.breakEnergyRegenPct}%`, 'cyan');
+    pushIf(stats.breakExecuteThresholdPct > 0, 'ブレイク即死ライン', `ライフ ${stats.breakExecuteThresholdPct}%以下`, 'danger');
+    pushIf(stats.breakEnergyRegenPct > 0, 'ブレイク時エネルギー回復(1秒)', `${stats.breakEnergyRegenPct}%`, 'cyan');
 
     // ダメージ軽減（加算・上限75%＋最大値ボーナス）＆回復・熱武器系
     const drCap = Math.min(90, 75 + (stats.maxDmgReductionBonusPct || 0));
@@ -1737,11 +3374,11 @@ class SkillTreeManager {
     );
     pushIf(stats.hitDmgReductionPct > 0, 'ヒットダメージ軽減', `+${stats.hitDmgReductionPct}%`, 'green');
     pushIf(stats.dotDmgReductionPct > 0, 'DoTダメージ軽減', `+${stats.dotDmgReductionPct}%`, 'green');
-    pushIf(stats.highEnergyDmgReductionPct > 0, 'エネ50%以上時軽減', `+${stats.highEnergyDmgReductionPct}%`, 'green');
+    pushIf(stats.highEnergyDmgReductionPct > 0, 'エネルギー50%以上時軽減', `+${stats.highEnergyDmgReductionPct}%`, 'green');
     pushIf(stats.hitProcDrChancePct > 0, '被弾時追加軽減', `${stats.hitProcDrChancePct}%で +${stats.hitProcDrBonusPct}%`, 'green');
     pushIf(hasBucket(stats.damageTaken), 'すべての被ダメージ', fmtBucket(stats.damageTaken), 'amber');
     pushIf(stats.lifeRegenPctPerSec > 0, 'ライフ自動回復', `毎秒 +${stats.lifeRegenPctPerSec}%`, 'green');
-    pushIf(stats.recentHitRegenPctPerSec > 0, '被弾後自動回復', `${stats.recentHitRegenDuration}秒間 +${stats.recentHitRegenPctPerSec}%/s`, 'green');
+    pushIf(stats.recentHitRegenPctPerSec > 0, '被弾後自動回復', `${stats.recentHitRegenDuration}秒間 毎秒+${stats.recentHitRegenPctPerSec}%`, 'green');
     pushIf(hasBucket(stats.lifeRecovery), 'ライフ回復量', fmtBucket(stats.lifeRecovery), 'green');
     pushIf(hasBucket(stats.repairHealAmount) || stats.repairMaxUsesAdd > 0 || stats.repairOnKillChancePct > 0, 'リペア強化',
       [
@@ -1751,48 +3388,54 @@ class SkillTreeManager {
       ].filter(Boolean).join(' / '),
       'green'
     );
-    pushIf(stats.energyCostToLifePct > 0, '消費エネ→ライフ肩代わり', `${stats.energyCostToLifePct}%`, 'danger');
-    pushIf(stats.ailmentAvoidChancePct > 0, '状態異常回避', `${stats.ailmentAvoidChancePct}%`, 'cyan');
+    pushIf(stats.energyCostToLifePct > 0, '消費エネルギー→ライフ肩代わり', `${stats.energyCostToLifePct}%`, 'danger');
+    pushIf(stats.ailmentAvoidChancePct > 0, '状態異常回避確率', `+${stats.ailmentAvoidChancePct}%`, 'cyan');
     pushIf(stats.ailmentThresholdIncPct > 0, '状態異常閾値', `+${stats.ailmentThresholdIncPct}%`, 'cyan');
     pushIf(hasBucket(stats.heatEnergyCost), '熱武器エネルギー消費', fmtBucket(stats.heatEnergyCost), 'amber');
     pushIf(hasBucket(stats.heatArea), '熱武器攻撃範囲', fmtBucket(stats.heatArea), 'amber');
-    pushIf(stats.heatDecayBonusSec > 0, '熱ダメージ継続時間', `+${stats.heatDecayBonusSec}秒`, 'amber');
+    pushIf(stats.heatDecayBonusSec > 0, '熱ダメージ効果時間', `+${stats.heatDecayBonusSec}秒`, 'amber');
     pushIf(hasBucket(stats.heatSpeed), '熱ダメージ加速', fmtBucket(stats.heatSpeed), 'amber');
     pushIf(stats.heatDealsPosture, '熱ダメージ体幹付与', '有効', 'gold');
 
-    // 状態異常系（ベース確率5% + スキル加算）
-    const traumaEff = Math.round(20 * evalBucket(1, stats.traumaEffect, 0.2));
+    // 状態異常系（ベース確率5% + スキル加算 / 基礎ダメージ上昇率50%）
+    const traumaEff = Math.round(50 * evalBucket(1, stats.traumaEffect, 0.2));
     const traumaDur = evalBucket(4.0, stats.traumaDuration, 0.5).toFixed(1);
     pushIf(
       stats.traumaChancePct > 0 || hasBucket(stats.traumaDuration) || hasBucket(stats.traumaEffect),
       '外傷 (物理)',
-      `確率 ${5 + stats.traumaChancePct}% / ${traumaDur}s / ライフ被ダメ+${traumaEff}%上昇`,
+      `確率 ${5 + stats.traumaChancePct}% / ${traumaDur}秒 / ライフ被ダメージ${traumaEff}%上昇`,
       'amber'
     );
-    const magnetEff = Math.round(20 * evalBucket(1, stats.magnetEffect, 0.2));
+    const magnetEff = Math.round(50 * evalBucket(1, stats.magnetEffect, 0.2));
     const magnetDur = evalBucket(4.0, stats.magnetDuration, 0.5).toFixed(1);
     pushIf(
       stats.magnetChancePct > 0 || hasBucket(stats.magnetDuration) || hasBucket(stats.magnetEffect),
       '帯磁 (電磁)',
-      `確率 ${5 + stats.magnetChancePct}% / ${magnetDur}s / 体幹被ダメ+${magnetEff}%上昇`,
+      `確率 ${5 + stats.magnetChancePct}% / ${magnetDur}秒 / 体幹被ダメージ${magnetEff}%上昇`,
       'cyan'
     );
     const afterDmgPct = (5 * evalBucket(1, stats.aftershockDamage, 0.1)).toFixed(1);
     pushIf(
       stats.aftershockChancePct > 0 || hasBucket(stats.aftershockArea) || hasBucket(stats.aftershockDamage),
       '余波 (爆破)',
-      `確率 ${5 + stats.aftershockChancePct}% / 周囲へ最大HP ${afterDmgPct}%特殊ダメ${hasBucket(stats.aftershockArea) ? ' / 範囲 ' + fmtBucket(stats.aftershockArea) : ''}`,
+      `確率 ${5 + stats.aftershockChancePct}% / 周囲へ最大ライフ ${afterDmgPct}%特殊ダメージ${hasBucket(stats.aftershockArea) ? ' / 範囲 ' + fmtBucket(stats.aftershockArea) : ''}`,
       'amber'
     );
     pushIf(hasBucket(stats.ailmentTargetDamageMore), '状態異常敵へのダメージ', fmtBucket(stats.ailmentTargetDamageMore), 'gold');
+    pushIf(stats.onAilmentAllDamageMorePct > 0, 'アドレナリン', `状態異常発生時 ${stats.onAilmentAllDamageDuration || 4}秒間 すべてのダメージ${stats.onAilmentAllDamageMorePct}%上昇`, 'gold');
+    pushIf(hasBucket(stats.ailmentChanceMult), '異常値蓄積確率', fmtBucket(stats.ailmentChanceMult), 'cyan');
+    pushIf(hasBucket(stats.ailmentBuildupEff), '全状態異常蓄積効率', fmtBucket(stats.ailmentBuildupEff), 'amber');
+    pushIf(hasBucket(stats.traumaBuildupEff), '外傷蓄積効率', fmtBucket(stats.traumaBuildupEff), 'amber');
+    pushIf(hasBucket(stats.magnetBuildupEff), '帯磁蓄積効率', fmtBucket(stats.magnetBuildupEff), 'cyan');
+    pushIf(hasBucket(stats.aftershockBuildupEff), '余波蓄積効率', fmtBucket(stats.aftershockBuildupEff), 'amber');
 
     // 特殊・キーストーン機構
-    pushIf(stats.bloodMagic, 'キーストーン: 血の代償', 'エネ0・ライフ消費', 'danger');
-    pushIf(stats.noNormalBlock, 'キーストーン: 防御不可', 'パリィ専用', 'danger');
-    pushIf(stats.boomerangSaber, 'キーストーン: 投擲セイバー', '往復ブーメラン (近接-75%乗算)', 'gold');
-    pushIf(stats.dualGunOnly, 'キーストーン: 機銃二丁特化', '近接/熱武器不可・機銃2枠装備', 'cyan');
+    pushIf(stats.bloodMagic, 'キーストーン: 血の代償', 'エネルギー0・ライフ消費', 'danger');
+    pushIf(stats.noNormalBlock, 'キーストーン: 全方位シールド', '防御不可・全方向シールド', 'danger');
+    pushIf(stats.boomerangSaber, 'キーストーン: 投擲セイバー', '往復ブーメラン (近接ダメージ75%低下)', 'gold');
+    pushIf(stats.dualGunOnly, 'キーストーン: 機銃二丁特化', '機銃以外装備不可・機銃2枠装備', 'cyan');
     pushIf(stats.chargeSyncKeystone, 'キーストーン: チャージ共鳴', '獲得時50%で全種+1 / 喪失で全喪失', 'gold');
-    pushIf(stats.incineratorKeystone, 'キーストーン: 焼却者', '熱武器継続0.5s毎 +2%熱ダメ＆消費上昇', 'danger');
+    pushIf(stats.incineratorKeystone, 'キーストーン: 焼却者', '熱武器継続1秒毎 2次関数上昇（熱ダメージ(15n+8n²)%上昇 / 消費(12n+6n²)%上昇）', 'danger');
     pushIf(stats.riflePierce, 'ライフル貫通', '敵を貫通', 'cyan');
     pushIf(stats.rifleSplit, 'ライフルスプリット', 'ヒット時最大3体へ1/4小弾', 'cyan');
     pushIf(stats.missileClusterSplit, 'ミサイル分裂', 'ヒット時小ミサイルx4 (5%)', 'amber');
@@ -1800,25 +3443,87 @@ class SkillTreeManager {
     pushIf(
       stats.masterChargeEnabled,
       '達人チャージ',
-      `最大3 (ブレイク/体幹+${stats.masterChargeBreakMorePct}%乗算 / ダメ+${stats.masterChargeDamageIncPct}% / 消費-${stats.masterChargeEnergyCostRedPct}%)`,
+      `最大${stats.masterChargeMax || 3} (ブレイク/体幹${stats.masterChargeBreakMorePct}%上昇 / ダメージ${stats.masterChargeDamageIncPct}%増加 / 消費${stats.masterChargeEnergyCostRedPct}%減少)`,
+      'gold'
+    );
+    pushIf(
+      !stats.masterChargeEnabled && (stats.masterChargeMax || 3) > 3,
+      '最大達人チャージ',
+      `+${(stats.masterChargeMax || 3) - 3} (最大${stats.masterChargeMax})`,
       'gold'
     );
     pushIf(
       stats.championChargeEnabled,
       '覇者チャージ',
-      `最大3 (攻速/範囲+${stats.championChargeSpeedMorePct}%乗算 / 無敵+${stats.championChargeDodgeInvulnIncPct}% / 移動+${stats.championChargeMoveSpeedIncPct}%)`,
+      `最大${stats.championChargeMax || 3} (攻撃速度/範囲${stats.championChargeSpeedMorePct}%上昇 / 無敵${stats.championChargeDodgeInvulnIncPct}%増加 / 移動${stats.championChargeMoveSpeedIncPct}%増加)`,
+      'cyan'
+    );
+    pushIf(
+      !stats.championChargeEnabled && (stats.championChargeMax || 3) > 3,
+      '最大覇者チャージ',
+      `+${(stats.championChargeMax || 3) - 3} (最大${stats.championChargeMax})`,
       'cyan'
     );
     pushIf(
       stats.ironChargeEnabled,
       '鉄人チャージ',
-      `最大3 (回復量+${stats.ironChargeRecoveryMorePct}%乗算 / 軽減+${stats.ironChargeDrPct}%${stats.ironChargeAreaIncPct > 0 ? ` / 範囲+${stats.ironChargeAreaIncPct}%` : ''}${stats.ironChargeRegenPctPerSec > 0 ? ` / 自動回復+${stats.ironChargeRegenPctPerSec}%/s` : ''})`,
+      `最大${stats.ironChargeMax || 3} (回復量${stats.ironChargeRecoveryMorePct}%上昇 / 軽減+${stats.ironChargeDrPct}%${stats.ironChargeAreaIncPct > 0 ? ` / 範囲${stats.ironChargeAreaIncPct}%増加` : ''}${stats.ironChargeRegenPctPerSec > 0 ? ` / 自動回復毎秒+${stats.ironChargeRegenPctPerSec}%` : ''})`,
       'green'
     );
+    pushIf(
+      !stats.ironChargeEnabled && (stats.ironChargeMax || 3) > 3,
+      '最大鉄人チャージ',
+      `+${(stats.ironChargeMax || 3) - 3} (最大${stats.ironChargeMax})`,
+      'green'
+    );
+    pushIf(stats.triggerHappyEnabled, '★ トリガーハッピー', '機銃発射毎+1スタック (攻撃速度/リロード1%上昇・4秒個別)', 'gold');
+    pushIf(stats.meleeMagazineDischarge, '★ 近接マガジン放射放出', '近接ヒット時残弾を放射状放出 (発射ではない)', 'gold');
+    pushIf(stats.pulseChainOnHit, '★ パルス連鎖再発生', 'ヒット敵中心にパルス再発生 (発生源除外・再連鎖可)', 'cyan');
+    pushIf(stats.allHitsBuildTrauma || stats.allHitsBuildMagnet || stats.allHitsBuildAftershock, '★ 全ヒット異常蓄積', '全ヒットで外傷/帯磁/余波を蓄積可', 'gold');
+    pushIf(stats.traumaBuildWhileActive, '★ 外傷中再蓄積', '外傷中でも蓄積・効果時間更新', 'amber');
+    pushIf(stats.magnetBuildWhileActive, '★ 帯磁中再蓄積', '帯磁中でも蓄積・効果時間更新', 'cyan');
+    pushIf(stats.dodgeTriggersSaber, '★ 回避セイバー反撃', '回避時エネルギー無消費で最寄り敵へ近接攻撃', 'cyan');
+    pushIf(stats.evadeGrantsMasterCharge, '★ 回避時達人チャージ', '敵攻撃回避で達人チャージ獲得', 'gold');
+    pushIf(stats.dodgeSpawnsMirage, '★ 回避ミラージュ', '回避元位置に4秒出現 (最大2・ダメージ60%低下)', 'cyan');
+    pushIf(stats.dodgeCleansesAilments, '★ 回避状態異常解除', '回避時すべての状態異常を解除', 'green');
+    pushIf(stats.evadeGrantsGale, '★ 疾風 (GALE)', '敵攻撃回避時4秒間 移動/全攻撃速度/リロード50%上昇', 'gold');
+    pushIf(stats.breakAssaultMelee, '★ ブレイク突撃', '溜め→全エネルギー消費でブレイク敵へ順次突撃 (4倍ダメージ×4倍対ブレイク倍率)', 'gold');
+    pushIf(stats.breakChainWave, '★ ブレイク連鎖波動', '敵ブレイク時、中範囲波動で周囲の敵もブレイク', 'gold');
+    pushIf(stats.parryInflictsMagnet, '★ パリィ帯磁付与', 'パリィ時、敵を帯磁状態にする', 'cyan');
+    pushIf(stats.chargeNovaMelee, '★ チャージノヴァ', '長押しチャネリング(移動速度50%低下)→離して円形範囲攻撃(2秒最大)', 'amber');
+    pushIf(stats.guardWhileChanneling, '★ チャネリング防御', 'チャネリング中、防御状態を維持', 'cyan');
+    pushIf(stats.guardGrantsIronCharge, '★ 防御時鉄人チャージ', '敵攻撃防御で鉄人チャージ獲得', 'green');
+    pushIf(stats.chargeNovaLeavesHeatArea, '★ チャージノヴァ熱エリア', '発動範囲に2秒熱エリア発生 (50%熱DPS)', 'amber');
+    pushIf(stats.noGunAllowed, '★ 機銃装備不可', '機銃スロット使用不可 (近接特化)', 'danger');
+    pushIf(stats.tornadoPullsEnemies, '★ 竜巻吸引', '竜巻が周囲の敵を引き寄せる', 'cyan');
+    pushIf(stats.meleeCanParry, '★ 近接パリィ', '近接攻撃でパリィ可能 / シールド使用不可', 'gold');
+    pushIf(
+      stats.meleeSpawnsShadows,
+      '★ シャドウ近接攻撃',
+      stats.shadowDamageLessPct > 0
+        ? `近接攻撃時、範囲内の敵2体の背後にシャドウ同時攻撃（ダメージ${stats.shadowDamageLessPct}%低下）`
+        : '近接攻撃時、範囲内の敵2体の背後にシャドウ同時攻撃',
+      'purple'
+    );
+    pushIf(stats.thermalKillSpreadsHeatArea, '★ 熱撃破伝播エリア', `熱ダメージ撃破時、周囲に同DPSの熱エリアを${stats.thermalKillHeatDuration || 2}秒間発生`, 'amber');
+    pushIf(stats.heatLeechHighestPct > 0, '★ 最高熱ダメージ吸収', `現在与えている最高熱DPSの${stats.heatLeechHighestPct}%を毎秒ライフ回復`, 'green');
+    pushIf(stats.immuneToThermalDamage, '★ 熱ダメージ無効', '敵の熱ダメージを受けない', 'cyan');
+    pushIf(stats.allDamageSpawnsHeatArea, '★ 全攻撃熱エリア化', `全ダメージが元ダメージの${Math.round((stats.allDamageHeatDpsRatio || 0.8) * 100)}%DPSの熱エリアを${stats.allDamageHeatDuration || 2}秒間発生`, 'amber');
+    pushIf(stats.maxHpToAllDamageRatioPct > 0, '★ 最大ライフ→すべてのダメージ', `最大ライフ増減の${stats.maxHpToAllDamageRatioPct}%がすべてのダメージへ影響`, 'gold');
+    pushIf(stats.hitDamageRecoupPct > 0, '★ ヒット被弾回収', `ヒット被弾時、軽減前ダメージの${stats.hitDamageRecoupPct}%を${stats.hitDamageRecoupDuration || 2}秒かけて回復`, 'green');
+    pushIf(stats.missingHpRecoveryMorePerPct > 0, '★ 減少ライフ回復上昇', `減少ライフ1%ごとにライフ回復量${stats.missingHpRecoveryMorePerPct}%上昇`, 'green');
+    pushIf(stats.mentalScarEnabled, '★ 心の傷', '攻撃ヒットで獲得（既所持1つごとに最大ライフ1%物理ヒット自傷 / すべてのダメージ4%上昇・ライフ40%未満で全喪失）', 'danger');
+    pushIf(stats.repairAutoUseEnabled, '★ 自動リペア', '回数最大 or ライフ40%未満で自動使用（クールダウン2秒）', 'green');
+    pushIf(stats.repairFullHpHeatAreaPct > 0, '★ リペア熱エリア', `ライフ最大時、リペア毎秒回復量の${stats.repairFullHpHeatAreaPct}%を自機周囲の大型熱エリア化`, 'amber');
+    pushIf(stats.repairGrantsAllCharges, '★ リペア全チャージ', 'リペア使用時、全種類のチャージを+1獲得', 'gold');
+    pushIf(stats.repairGrantsAilmentImmune, '★ リペア異常回避', 'リペア効果時間中、状態異常を100%回避', 'cyan');
+    pushIf(stats.repairAutoGainInterval > 0, '★ リペア自動補充', `${stats.repairAutoGainInterval}秒ごとにリペア使用回数+1`, 'green');
+    pushIf(stats.repairHoTDuration > 0, '★ リペア継続回復', `リペアが${stats.repairHoTDuration}秒かけてライフを継続回復`, 'green');
+    pushIf(stats.repairEffectBuildupMorePct > 0, '★ リペア蓄積加速', `リペア効果時間中、蓄積効率${stats.repairEffectBuildupMorePct}%上昇`, 'amber');
     pushIf(stats.meleeTornadoOn3Hits, '3連ヒット竜巻', '発動有効', 'gold');
-    pushIf(stats.fullHpLightWave, '最大HP光波', 'セイバー1/2ダメ', 'cyan');
-    pushIf(stats.guardExplosion, '防御時爆発', '周囲に体幹ダメ', 'amber');
-    pushIf(stats.parryExplosion, 'パリィ成功時爆発', '周囲に体幹ダメ', 'gold');
+    pushIf(stats.fullHpLightWave, '最大ライフ光波', 'セイバー1/2ダメージ', 'cyan');
+    pushIf(stats.guardExplosion, '防御時爆発', '周囲に体幹ダメージ', 'amber');
+    pushIf(stats.parryExplosion, 'パリィ時爆発', '周囲に体幹ダメージ', 'gold');
 
     return lines;
   }
@@ -1832,7 +3537,10 @@ NS.createBucket = createBucket;
 NS.evalBucket = evalBucket;
 NS.createEmptySkillStats = createEmptySkillStats;
 NS.calculateDamage = calculateDamage;
+NS.getIncineratorBonus = getIncineratorBonus;
 NS.calculateBreakMultiplier = calculateBreakMultiplier;
+NS.calculateCriticalStats = calculateCriticalStats;
+NS.rollCriticalHit = rollCriticalHit;
 NS.parseMeritTextToModifiers = parseMeritTextToModifiers;
 NS.getNodeParsedModifiers = getNodeParsedModifiers;
 NS.SkillTreeManager = SkillTreeManager;
