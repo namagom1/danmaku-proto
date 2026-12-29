@@ -34,8 +34,8 @@ function drawLightningArc(ctx, x1, y1, x2, y2, color = '#5cf2ff', alpha = 1) {
 
   ctx.strokeStyle = color;
   ctx.lineWidth = 7;
-  ctx.lineCap = 'round';
-  ctx.lineJoin = 'round';
+  ctx.lineCap = 'butt';
+  ctx.lineJoin = 'miter';
   ctx.beginPath();
   pts.forEach((p, i) => (i === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y)));
   ctx.stroke();
@@ -75,7 +75,7 @@ function drawBossBeam(ctx, x, y, angle, length, width, isTelegraph, chargeRatio 
     const pulse = 0.88 + 0.12 * Math.sin(performance.now() * 0.045);
     ctx.strokeStyle = `rgba(255, 68, 28, ${0.42 * pulse})`;
     ctx.lineWidth = width * 1.15;
-    ctx.lineCap = 'round';
+    ctx.lineCap = 'butt';
     ctx.beginPath();
     ctx.moveTo(0, 0);
     ctx.lineTo(length, 0);
@@ -350,7 +350,7 @@ class BaseBoss {
     this.attackHitResolved = true;
     this.vx = 0;
     this.vy = 0;
-    effects.playEnemyBreak(this.x, this.y);
+    effects.playEnemyBreak(this.x, this.y, true);
     H.notifyEnemyBroken(this);
     H.tryBreakExecute(this, effects);
   }
@@ -1603,7 +1603,7 @@ class TwinUnit extends BaseBoss {
     const res = super.takeDamage(rawDamage, postureChip, effects, isMelee);
     if (this.hp <= 0) {
       this.alive = false;
-      effects.playEnemyBreak(this.x, this.y);
+      effects.playEnemyBreak(this.x, this.y, true);
       effects.spawnFloatingText(this.x, this.y - 40, `${this.bossName} DOWN!`, this.unitColor, 1.3, 0.9);
     }
     return res;
@@ -1614,7 +1614,7 @@ class TwinUnit extends BaseBoss {
     const res = super.takeSpecialDamage(rawDamage, effects);
     if (this.hp <= 0) {
       this.alive = false;
-      effects.playEnemyBreak(this.x, this.y);
+      effects.playEnemyBreak(this.x, this.y, true);
       effects.spawnFloatingText(this.x, this.y - 40, `${this.bossName} DOWN!`, this.unitColor, 1.3, 0.9);
     }
     return res;
@@ -2425,7 +2425,7 @@ class TwinBossController {
             grad.addColorStop(1, '#f472b6');
             ctx.strokeStyle = grad;
             ctx.lineWidth = 20;
-            ctx.lineCap = 'round';
+            ctx.lineCap = 'butt';
             ctx.beginPath();
             ctx.moveTo(u0.x, u0.y);
             ctx.lineTo(u1.x, u1.y);
@@ -3300,7 +3300,7 @@ class ShootingStarBoss extends BaseBoss {
         this.warpState = 'in';
         this.warpTimer = 0.24;
         effects.spawnRing(this.x, this.y, 14, this.radius * 1.9, '#c084fc', 5, 0.3);
-        effects.audio.playDodge();
+        effects.audio.playEnemyWarp();
       } else if (this.warpState === 'in' && this.warpTimer <= 0) {
         this.warpState = 'none';
       }
@@ -3498,7 +3498,7 @@ class ShootingStarBoss extends BaseBoss {
             const aimA = Math.atan2(player.y - this.y, player.x - this.x);
             this.angle = aimA;
             effects.spawnRing(this.x, this.y, 12, this.radius * 1.9, '#fef08a', 5, 0.28);
-            effects.audio.playDodge();
+            effects.audio.playEnemyWarp();
             for (const lOff of [-0.22, 0, 0.22]) {
               this.uberMeteorLasers.push({
                 x1: this.x,

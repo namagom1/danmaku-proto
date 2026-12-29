@@ -158,42 +158,57 @@ class Bullet {
     ctx.save();
     if (this.owner === 'enemy') {
       if (this.style === 'crescent_wave') {
-        // UBER STEEL: 巨大な白銀の三日月斬撃波（パリィ反射可能）
+        // UBER STEEL: 角張った白銀のV字シェブロン斬撃波（パリィ反射可能）
         ctx.translate(this.x, this.y);
         ctx.rotate(this.angle);
         ctx.globalCompositeOperation = 'lighter';
-        ctx.strokeStyle = 'rgba(203, 213, 225, 0.55)';
-        ctx.lineWidth = 14;
-        ctx.lineCap = 'round';
+        const sr = this.radius * 1.65;
+        ctx.strokeStyle = 'rgba(203, 213, 225, 0.58)';
+        ctx.lineWidth = 13;
+        ctx.lineCap = 'butt';
+        ctx.lineJoin = 'miter';
         ctx.beginPath();
-        ctx.arc(-8, 0, this.radius * 1.55, -0.95, 0.95);
+        ctx.moveTo(-sr * 0.65, -sr * 1.05);
+        ctx.lineTo(sr * 0.45, -sr * 0.48);
+        ctx.lineTo(sr * 0.85, 0);
+        ctx.lineTo(sr * 0.45, sr * 0.48);
+        ctx.lineTo(-sr * 0.65, sr * 1.05);
         ctx.stroke();
 
         ctx.strokeStyle = '#ffffff';
-        ctx.lineWidth = 5;
+        ctx.lineWidth = 4.6;
         ctx.beginPath();
-        ctx.arc(-5, 0, this.radius * 1.5, -0.9, 0.9);
+        ctx.moveTo(-sr * 0.55, -sr * 0.96);
+        ctx.lineTo(sr * 0.48, -sr * 0.44);
+        ctx.lineTo(sr * 0.88, 0);
+        ctx.lineTo(sr * 0.48, sr * 0.44);
+        ctx.lineTo(-sr * 0.55, sr * 0.96);
         ctx.stroke();
         ctx.restore();
         return;
       }
 
       if (this.style === 'star_shard') {
-        // UBER SHOOTING STAR: 星屑ダイヤ弾
+        // UBER SHOOTING STAR: 角張った星屑ダイヤ弾
         const col = this.color || '#fde047';
         ctx.translate(this.x, this.y);
         ctx.rotate(this.angle + this.age * 4);
         ctx.globalCompositeOperation = 'lighter';
         ctx.fillStyle = col;
-        ctx.globalAlpha = 0.45;
+        ctx.globalAlpha = 0.42;
         ctx.beginPath();
-        ctx.arc(0, 0, this.radius * 2.1, 0, Math.PI * 2);
+        const rG = this.radius * 2.15;
+        ctx.moveTo(rG, 0);
+        ctx.lineTo(0, -rG);
+        ctx.lineTo(-rG, 0);
+        ctx.lineTo(0, rG);
+        ctx.closePath();
         ctx.fill();
         ctx.globalAlpha = 1;
         ctx.fillStyle = col;
         ctx.beginPath();
-        const rOut = this.radius * 1.45;
-        const rIn = this.radius * 0.55;
+        const rOut = this.radius * 1.5;
+        const rIn = this.radius * 0.52;
         for (let k = 0; k < 8; k++) {
           const a = (k * Math.PI) / 4;
           const r = k % 2 === 0 ? rOut : rIn;
@@ -202,26 +217,31 @@ class Bullet {
         }
         ctx.closePath();
         ctx.fill();
+        const rC = this.radius * 0.52;
         ctx.fillStyle = '#ffffff';
         ctx.beginPath();
-        ctx.arc(0, 0, this.radius * 0.45, 0, Math.PI * 2);
+        ctx.moveTo(rC, 0);
+        ctx.lineTo(0, -rC);
+        ctx.lineTo(-rC, 0);
+        ctx.lineTo(0, rC);
+        ctx.closePath();
         ctx.fill();
         ctx.restore();
         return;
       }
 
-      // 敵弾：鮮やかな赤〜クリムゾンの高視認性プラズマ球（holo_bolt等は色オーバーライド可）
+      // 敵弾：角張った高視認性ダイヤモンド・プリズム弾（進行方向を向く鋭角シルエット）
       const mainCol = this.color || '#ff2a4b';
-      const glowCol = this.style === 'holo_bolt' ? 'rgba(56, 217, 255, 0.55)' : 'rgba(255, 42, 75, 0.5)';
+      const glowCol = this.style === 'holo_bolt' ? 'rgba(56, 217, 255, 0.52)' : 'rgba(255, 42, 75, 0.48)';
       if (this.trail.length > 1) {
+        ctx.lineCap = 'butt';
         for (let i = 1; i < this.trail.length; i++) {
           const t = i / this.trail.length;
           ctx.strokeStyle =
             this.style === 'holo_bolt'
               ? `rgba(56, 217, 255, ${t * 0.65})`
               : `rgba(255, 42, 75, ${t * 0.6})`;
-          ctx.lineWidth = this.radius * 1.45 * t;
-          ctx.lineCap = 'round';
+          ctx.lineWidth = this.radius * 1.3 * t;
           ctx.beginPath();
           ctx.moveTo(this.trail[i - 1].x, this.trail[i - 1].y);
           ctx.lineTo(this.trail[i].x, this.trail[i].y);
@@ -229,17 +249,31 @@ class Bullet {
         }
       }
 
-      // 外側グロー
+      ctx.translate(this.x, this.y);
+      ctx.rotate(this.angle);
+      const rr = this.radius;
+
+      // 外側角型グロー
       ctx.globalCompositeOperation = 'lighter';
       ctx.fillStyle = glowCol;
       ctx.beginPath();
-      ctx.arc(this.x, this.y, this.radius * 1.95, 0, Math.PI * 2);
+      ctx.moveTo(rr * 2.25, 0);
+      ctx.lineTo(0, -rr * 1.75);
+      ctx.lineTo(-rr * 1.85, 0);
+      ctx.lineTo(0, rr * 1.75);
+      ctx.closePath();
       ctx.fill();
 
-      // 本体
+      // 鋭角六角ダイヤ本体
       ctx.fillStyle = mainCol;
       ctx.beginPath();
-      ctx.arc(this.x, this.y, this.radius, 0, Math.PI * 2);
+      ctx.moveTo(rr * 1.4, 0);
+      ctx.lineTo(rr * 0.25, -rr * 0.96);
+      ctx.lineTo(-rr * 0.95, -rr * 0.72);
+      ctx.lineTo(-rr * 1.25, 0);
+      ctx.lineTo(-rr * 0.95, rr * 0.72);
+      ctx.lineTo(rr * 0.25, rr * 0.96);
+      ctx.closePath();
       ctx.fill();
 
       // 高コントラスト敵弾強調（視認性オプション）
@@ -247,39 +281,38 @@ class Bullet {
         ctx.globalCompositeOperation = 'source-over';
         ctx.strokeStyle = '#050810';
         ctx.lineWidth = 3.2;
-        ctx.beginPath();
-        ctx.arc(this.x, this.y, this.radius + 2.2, 0, Math.PI * 2);
         ctx.stroke();
-
         ctx.strokeStyle = '#ffffff';
-        ctx.lineWidth = 2.0;
-        ctx.beginPath();
-        ctx.arc(this.x, this.y, this.radius + 0.6, 0, Math.PI * 2);
+        ctx.lineWidth = 1.8;
         ctx.stroke();
       }
 
-      // コア白光
+      // コア白光ダイヤ
       ctx.fillStyle = '#fff0f3';
       ctx.beginPath();
-      ctx.arc(this.x, this.y, this.radius * 0.52, 0, Math.PI * 2);
+      ctx.moveTo(rr * 0.78, 0);
+      ctx.lineTo(0, -rr * 0.48);
+      ctx.lineTo(-rr * 0.62, 0);
+      ctx.lineTo(0, rr * 0.48);
+      ctx.closePath();
       ctx.fill();
     } else {
-      // 反射弾：シアン＆白の鋭いビームボルト（スターウォーズ風）
+      // 反射弾：シアン＆白の鋭利なスピア型角張りレーザーボルト
       const allyAlpha = Math.max(0.2, Math.min(1, Number(NS.EFFECT_CONFIG?.allyEffectAlpha) || 1));
       ctx.globalAlpha *= allyAlpha;
       ctx.globalCompositeOperation = 'lighter';
+      ctx.lineCap = 'butt';
       if (this.trail.length > 1) {
         const tail = this.trail[0];
         ctx.strokeStyle = 'rgba(76, 232, 255, 0.55)';
-        ctx.lineWidth = 12;
-        ctx.lineCap = 'round';
+        ctx.lineWidth = 11;
         ctx.beginPath();
         ctx.moveTo(tail.x, tail.y);
         ctx.lineTo(this.x, this.y);
         ctx.stroke();
 
         ctx.strokeStyle = '#ffffff';
-        ctx.lineWidth = 5;
+        ctx.lineWidth = 4.5;
         ctx.beginPath();
         ctx.moveTo(tail.x, tail.y);
         ctx.lineTo(this.x, this.y);
@@ -290,12 +323,22 @@ class Bullet {
       ctx.rotate(this.angle);
       ctx.fillStyle = '#5cf2ff';
       ctx.beginPath();
-      ctx.ellipse(0, 0, 18, 6, 0, 0, Math.PI * 2);
+      ctx.moveTo(22, 0);
+      ctx.lineTo(2, -6.5);
+      ctx.lineTo(-18, -3.2);
+      ctx.lineTo(-14, 0);
+      ctx.lineTo(-18, 3.2);
+      ctx.lineTo(2, 6.5);
+      ctx.closePath();
       ctx.fill();
 
       ctx.fillStyle = '#ffffff';
       ctx.beginPath();
-      ctx.ellipse(2, 0, 11, 3, 0, 0, Math.PI * 2);
+      ctx.moveTo(15, 0);
+      ctx.lineTo(2, -3);
+      ctx.lineTo(-10, 0);
+      ctx.lineTo(2, 3);
+      ctx.closePath();
       ctx.fill();
     }
     ctx.restore();
@@ -456,36 +499,51 @@ class Missile {
     ctx.translate(this.x, this.y);
     ctx.rotate(this.angle);
 
-    // 誘爆直前は白金に激しく光る
+    // 誘爆直前は白金に激しく光る（角型ダイヤ）
     if (this.detonating) {
       ctx.globalCompositeOperation = 'lighter';
+      const dr = this.radius * 2.5;
       ctx.fillStyle = 'rgba(255, 224, 102, 0.8)';
       ctx.beginPath();
-      ctx.arc(0, 0, this.radius * 2.4, 0, Math.PI * 2);
+      ctx.moveTo(dr, 0);
+      ctx.lineTo(0, -dr);
+      ctx.lineTo(-dr, 0);
+      ctx.lineTo(0, dr);
+      ctx.closePath();
       ctx.fill();
     } else if (this.isUberCore) {
-      // UBERコアミサイル：黄金の分裂カウントダウンリング＆大型グロー（パリィ誘爆チャンス表示）
+      // UBERコアミサイル：黄金の六角カウントダウン枠
       const ratio = Math.max(0, Math.min(1, this.splitTimer / Math.max(0.01, this.splitTimerMax)));
       ctx.save();
       ctx.globalCompositeOperation = 'lighter';
       ctx.strokeStyle = ratio < 0.35 ? '#ffffff' : '#ffe066';
       ctx.lineWidth = 2.4;
+      const hr = this.radius * (1.35 + ratio * 1.45);
       ctx.beginPath();
-      ctx.arc(0, 0, this.radius * (1.35 + ratio * 1.45), 0, Math.PI * 2);
+      for (let k = 0; k < 6; k++) {
+        const a = (k / 6) * Math.PI * 2;
+        const px = Math.cos(a) * hr;
+        const py = Math.sin(a) * hr;
+        if (k === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      }
+      ctx.closePath();
       ctx.stroke();
-      ctx.fillStyle = 'rgba(255, 224, 102, 0.38)';
-      ctx.beginPath();
-      ctx.arc(0, 0, this.radius * 1.8, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(255, 224, 102, 0.35)';
       ctx.fill();
       ctx.restore();
     }
 
-    // 噴射炎
+    // 鋭角トライアングル噴射炎
     ctx.save();
     ctx.globalCompositeOperation = 'lighter';
-    ctx.fillStyle = 'rgba(255, 165, 38, 0.75)';
+    const flameLen = 11 + Math.random() * 6;
+    ctx.fillStyle = 'rgba(255, 165, 38, 0.8)';
     ctx.beginPath();
-    ctx.ellipse(-10, 0, 8 + Math.random() * 4, 4.5, 0, 0, Math.PI * 2);
+    ctx.moveTo(-7, -4.5);
+    ctx.lineTo(-7 - flameLen, 0);
+    ctx.lineTo(-7, 4.5);
+    ctx.closePath();
     ctx.fill();
     ctx.restore();
 
@@ -506,10 +564,14 @@ class Missile {
     ctx.fill();
     ctx.stroke();
 
-    // 弾頭コア
+    // 弾頭ダイヤコア
     ctx.fillStyle = '#fff5d6';
     ctx.beginPath();
-    ctx.arc(4, 0, 2.6, 0, Math.PI * 2);
+    ctx.moveTo(8, 0);
+    ctx.lineTo(4, -2.6);
+    ctx.lineTo(1, 0);
+    ctx.lineTo(4, 2.6);
+    ctx.closePath();
     ctx.fill();
 
     ctx.restore();
@@ -629,7 +691,7 @@ class PlayerGunBullet {
       const boostW = Math.min(8, this.bouncedCount * 1.4);
       ctx.strokeStyle = 'rgba(251, 191, 36, 0.85)';
       ctx.lineWidth = Math.max(7, this.radius * 1.45) + boostW;
-      ctx.lineCap = 'round';
+      ctx.lineCap = 'butt';
       ctx.beginPath();
       ctx.moveTo(this.prevX, this.prevY);
       ctx.lineTo(this.x, this.y);
@@ -644,6 +706,7 @@ class PlayerGunBullet {
       ctx.restore();
       return;
     }
+    ctx.lineCap = 'butt';
     ctx.strokeStyle = this.isSplitChild
       ? 'rgba(192, 132, 252, 0.8)'
       : this.isShrapnel
@@ -652,7 +715,6 @@ class PlayerGunBullet {
           ? 'rgba(92, 242, 255, 0.65)'
           : 'rgba(255, 224, 102, 0.55)';
     ctx.lineWidth = this.isSplitChild ? 4.2 : this.isShrapnel ? 4.5 : Math.max(5.5, this.radius * 1.15);
-    ctx.lineCap = 'round';
     ctx.beginPath();
     ctx.moveTo(this.prevX, this.prevY);
     ctx.lineTo(this.x, this.y);
@@ -664,6 +726,17 @@ class PlayerGunBullet {
     ctx.moveTo(this.prevX, this.prevY);
     ctx.lineTo(this.x, this.y);
     ctx.stroke();
+    // 鋭角ダイヤ先端チップ
+    ctx.translate(this.x, this.y);
+    ctx.rotate(this.angle);
+    ctx.fillStyle = this.isSplitChild ? '#f3e8ff' : '#ffffff';
+    ctx.beginPath();
+    ctx.moveTo(5.5, 0);
+    ctx.lineTo(0, -2.4);
+    ctx.lineTo(-3.5, 0);
+    ctx.lineTo(0, 2.4);
+    ctx.closePath();
+    ctx.fill();
     ctx.restore();
   }
 }
@@ -898,25 +971,31 @@ class LightWaveProjectile {
     const allyAlpha = Math.max(0.2, Math.min(1, Number(NS.EFFECT_CONFIG?.allyEffectAlpha) || 1));
     ctx.globalAlpha = 0.88 * Math.min(1, fade * 2.4) * allyAlpha;
 
-    // 外側シアン（ユニーク時は黄金）光波アーク（近接攻撃角度と同一角で拡大）
+    // 外側シアン（ユニーク時は黄金）多角形ファセット光波（角張った斬撃波）
+    const traceWave = (rad, ha, segs = 6) => {
+      ctx.beginPath();
+      for (let i = 0; i <= segs; i++) {
+        const a = -ha + (ha * 2 * i) / segs;
+        const px = Math.cos(a) * rad;
+        const py = Math.sin(a) * rad;
+        if (i === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      }
+      ctx.stroke();
+    };
+    ctx.lineCap = 'butt';
+    ctx.lineJoin = 'miter';
     ctx.strokeStyle = this.isGold ? 'rgba(251, 191, 36, 0.65)' : 'rgba(110, 247, 255, 0.55)';
     ctx.lineWidth = 14;
-    ctx.lineCap = 'round';
-    ctx.beginPath();
-    ctx.arc(0, 0, this.traveled, -halfArc, halfArc);
-    ctx.stroke();
+    traceWave(this.traveled, halfArc, 6);
 
     ctx.strokeStyle = this.isGold ? '#fde047' : '#6ef7ff';
     ctx.lineWidth = 7.5;
-    ctx.beginPath();
-    ctx.arc(0, 0, this.traveled, -halfArc, halfArc);
-    ctx.stroke();
+    traceWave(this.traveled, halfArc, 6);
 
     ctx.strokeStyle = this.isGold ? '#fffbeb' : '#ffffff';
     ctx.lineWidth = 3;
-    ctx.beginPath();
-    ctx.arc(0, 0, this.traveled, -halfArc * 0.94, halfArc * 0.94);
-    ctx.stroke();
+    traceWave(this.traveled, halfArc * 0.94, 6);
     ctx.restore();
   }
 }
@@ -993,28 +1072,40 @@ class BoomerangSaberProjectile {
     ctx.rotate(this.spinAngle);
     ctx.globalCompositeOperation = 'lighter';
 
-    // 回転ブレード円環
-    ctx.strokeStyle = this.isGold ? 'rgba(251, 191, 36, 0.6)' : 'rgba(92, 242, 255, 0.45)';
-    ctx.lineWidth = 6;
+    // 回転八角ブレードフレーム
+    ctx.strokeStyle = this.isGold ? 'rgba(251, 191, 36, 0.6)' : 'rgba(92, 242, 255, 0.48)';
+    ctx.lineWidth = 5.5;
     ctx.beginPath();
-    ctx.arc(0, 0, this.radius, 0, Math.PI * 2);
+    for (let k = 0; k < 8; k++) {
+      const a = (k / 8) * Math.PI * 2;
+      const px = Math.cos(a) * this.radius;
+      const py = Math.sin(a) * this.radius;
+      if (k === 0) ctx.moveTo(px, py);
+      else ctx.lineTo(px, py);
+    }
+    ctx.closePath();
     ctx.stroke();
 
-    // 回転セイバー棒
-    ctx.strokeStyle = this.isGold ? '#fde047' : '#6ef7ff';
-    ctx.lineWidth = 8;
-    ctx.lineCap = 'round';
+    // 回転する鋭角両刃エネルギーブレード
+    ctx.fillStyle = this.isGold ? '#fde047' : '#6ef7ff';
     ctx.beginPath();
-    ctx.moveTo(-this.radius, 0);
-    ctx.lineTo(this.radius, 0);
-    ctx.stroke();
+    ctx.moveTo(this.radius + 3, 0);
+    ctx.lineTo(this.radius * 0.55, -5.2);
+    ctx.lineTo(-this.radius * 0.55, -5.2);
+    ctx.lineTo(-this.radius - 3, 0);
+    ctx.lineTo(-this.radius * 0.55, 5.2);
+    ctx.lineTo(this.radius * 0.55, 5.2);
+    ctx.closePath();
+    ctx.fill();
 
-    ctx.strokeStyle = this.isGold ? '#fffbeb' : '#ffffff';
-    ctx.lineWidth = 3;
+    ctx.fillStyle = this.isGold ? '#fffbeb' : '#ffffff';
     ctx.beginPath();
-    ctx.moveTo(-this.radius + 2, 0);
-    ctx.lineTo(this.radius - 2, 0);
-    ctx.stroke();
+    ctx.moveTo(this.radius, 0);
+    ctx.lineTo(0, -2.4);
+    ctx.lineTo(-this.radius, 0);
+    ctx.lineTo(0, 2.4);
+    ctx.closePath();
+    ctx.fill();
     ctx.restore();
   }
 }
@@ -1058,25 +1149,39 @@ class TornadoHazard {
     ctx.globalAlpha = alpha;
     ctx.globalCompositeOperation = 'lighter';
 
-    // 毎フレームのRadialGradient生成を避けた軽量な2層発光円＋渦巻きアーク
+    const tracePoly = (rad, sides, rot) => {
+      ctx.beginPath();
+      for (let k = 0; k < sides; k++) {
+        const a = rot + (k / sides) * Math.PI * 2;
+        const px = Math.cos(a) * rad;
+        const py = Math.sin(a) * rad;
+        if (k === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      }
+      ctx.closePath();
+    };
     ctx.fillStyle = this.isGold ? 'rgba(251, 191, 36, 0.14)' : 'rgba(56, 217, 255, 0.12)';
-    ctx.beginPath();
-    ctx.arc(0, 0, this.radius, 0, Math.PI * 2);
+    tracePoly(this.radius, 8, this.spin * 0.4);
     ctx.fill();
 
     ctx.fillStyle = this.isGold ? 'rgba(253, 224, 71, 0.22)' : 'rgba(110, 247, 255, 0.18)';
-    ctx.beginPath();
-    ctx.arc(0, 0, this.radius * 0.52, 0, Math.PI * 2);
+    tracePoly(this.radius * 0.54, 6, -this.spin * 0.65);
     ctx.fill();
 
-    // 渦巻きアーク
+    // 多重回転ポリゴン・サイクロンフレーム
     for (let ring = 0; ring < 3; ring++) {
-      const rr = this.radius * (0.35 + ring * 0.28);
+      const rr = this.radius * (0.36 + ring * 0.28);
       const baseA = this.spin * (1 + ring * 0.25) + ring * 2.1;
       ctx.strokeStyle = ring === 0 ? '#fffbeb' : this.isGold ? '#fbbf24' : '#6ef7ff';
       ctx.lineWidth = 3 - ring * 0.6;
       ctx.beginPath();
-      ctx.arc(0, 0, rr, baseA, baseA + Math.PI * 1.15);
+      for (let s = 0; s <= 4; s++) {
+        const a = baseA + (s / 4) * Math.PI * 1.15;
+        const px = Math.cos(a) * rr;
+        const py = Math.sin(a) * rr;
+        if (s === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      }
       ctx.stroke();
     }
     ctx.restore();

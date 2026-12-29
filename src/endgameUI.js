@@ -38,9 +38,14 @@ function initGlobalHoverTooltip() {
   const tipEl = document.getElementById('ui-hover-tooltip');
   if (!tipEl) return;
 
+  const ALT_HINT_HTML = '<div class="tip-alt-hint">[Alt] 長押しでツールチップを隠す</div>';
   let activeTarget = null;
-  const hide = () => {
-    activeTarget = null;
+  let altSuppressed = false;
+  let lastMouseX = 0;
+  let lastMouseY = 0;
+
+  const hide = (clearTarget = true) => {
+    if (clearTarget) activeTarget = null;
     tipEl.classList.add('hidden');
   };
 
@@ -55,17 +60,11 @@ function initGlobalHoverTooltip() {
     tipEl.style.top = `${Math.max(pad, top)}px`;
   };
 
-  document.addEventListener('mouseover', (e) => {
-    const target =
-      e.target && e.target.closest
-        ? e.target.closest('[data-tip-item-uid], [data-tip-html], [data-tip]')
-        : null;
-    if (!target) {
-      if (activeTarget) hide();
+  const renderAndShow = (target, cx, cy) => {
+    if (!target || !document.body.contains(target)) {
+      hide(true);
       return;
     }
-    if (target === activeTarget) return;
-    activeTarget = target;
     const itemUid = target.getAttribute('data-tip-item-uid');
     const cmpUid = target.getAttribute('data-tip-compare-uid') || null;
     let html = null;
@@ -75,20 +74,82 @@ function initGlobalHoverTooltip() {
       html = target.getAttribute('data-tip-html');
     }
     const txt = target.getAttribute('data-tip');
-    if (html) tipEl.innerHTML = html;
-    else if (txt) tipEl.textContent = txt;
-    else {
-      hide();
+    if (html) {
+      tipEl.innerHTML = `${html}${ALT_HINT_HTML}`;
+    } else if (txt) {
+      tipEl.innerHTML = `<div>${esc(txt)}</div>${ALT_HINT_HTML}`;
+    } else {
+      hide(true);
+      return;
+    }
+    if (altSuppressed) {
+      tipEl.classList.add('hidden');
       return;
     }
     tipEl.classList.remove('hidden');
-    position(e.clientX, e.clientY);
+    position(cx, cy);
+  };
+
+  window.addEventListener('keydown', (e) => {
+    if (e.key === 'Alt') {
+      if (activeTarget && !tipEl.classList.contains('hidden')) {
+        e.preventDefault();
+      }
+      altSuppressed = true;
+      hide(false);
+    }
+  });
+
+  window.addEventListener('keyup', (e) => {
+    if (e.key === 'Alt') {
+      altSuppressed = false;
+      if (activeTarget && document.body.contains(activeTarget)) {
+        renderAndShow(activeTarget, lastMouseX, lastMouseY);
+      }
+    }
+  });
+
+  window.addEventListener('blur', () => {
+    altSuppressed = false;
+    hide(true);
+  });
+
+  document.addEventListener('mouseover', (e) => {
+    lastMouseX = e.clientX;
+    lastMouseY = e.clientY;
+    if (e.altKey) altSuppressed = true;
+    const target =
+      e.target && e.target.closest
+        ? e.target.closest('[data-tip-item-uid], [data-tip-html], [data-tip]')
+        : null;
+    if (!target) {
+      if (activeTarget) hide(true);
+      return;
+    }
+    if (target === activeTarget) {
+      if (!altSuppressed && !e.altKey && tipEl.classList.contains('hidden')) {
+        renderAndShow(target, e.clientX, e.clientY);
+      }
+      return;
+    }
+    activeTarget = target;
+    renderAndShow(target, e.clientX, e.clientY);
   });
 
   document.addEventListener('mousemove', (e) => {
-    if (!activeTarget || tipEl.classList.contains('hidden')) return;
+    lastMouseX = e.clientX;
+    lastMouseY = e.clientY;
+    if (!activeTarget) return;
     if (!document.body.contains(activeTarget)) {
-      hide();
+      hide(true);
+      return;
+    }
+    if (altSuppressed || e.altKey) {
+      if (!tipEl.classList.contains('hidden')) hide(false);
+      return;
+    }
+    if (tipEl.classList.contains('hidden')) {
+      renderAndShow(activeTarget, e.clientX, e.clientY);
       return;
     }
     position(e.clientX, e.clientY);
@@ -98,11 +159,11 @@ function initGlobalHoverTooltip() {
     if (!activeTarget) return;
     const rel = e.relatedTarget;
     if (!rel || !activeTarget.contains(rel)) {
-      hide();
+      hide(true);
     }
   });
 
-  document.addEventListener('mousedown', () => hide());
+  document.addEventListener('mousedown', () => hide(true));
 }
 
 class EndgameUIController {
@@ -246,6 +307,7 @@ class EndgameUIController {
       garageInvTitle: document.getElementById('garage-inv-title'),
       garageList: document.getElementById('garage-list'),
       btnStartTraining: document.getElementById('btn-start-training'),
+      btnGarageStripMods: document.getElementById('btn-garage-strip-mods'),
       btnGarageToggleSell: document.getElementById('btn-garage-toggle-sell'),
       btnGarageClearNew: document.getElementById('btn-garage-clear-new'),
       garageFilterSearch: document.getElementById('garage-filter-search'),
@@ -457,7 +519,6 @@ class EndgameUIController {
     e.btnEjectKey?.addEventListener('click', () => {
       this.effects.unlockAudio();
       this.endgame.ejectAllKeys();
-      this.effects.playFocusToggle(false);
       this.onDataChanged();
     });
     e.btnOpenKeyTutorial?.addEventListener('click', () => {
@@ -505,17 +566,14 @@ class EndgameUIController {
     });
     e.btnOpenPatchTerminal?.addEventListener('click', () => {
       this.effects.unlockAudio();
-      this.effects.playFocusToggle(true);
       this.openPatchModal();
     });
     e.btnOpenItemFilter?.addEventListener('click', () => {
       this.effects.unlockAudio();
-      this.effects.playFocusToggle(true);
       this.openItemFilterModal();
     });
     e.btnOpenArchive?.addEventListener('click', () => {
       this.effects.unlockAudio();
-      this.effects.playFocusToggle(true);
       this.openArchiveModal();
     });
     e.btnArchiveClose?.addEventListener('click', () => this.closeModals());
@@ -528,14 +586,12 @@ class EndgameUIController {
     });
     e.btnIfMasterToggle?.addEventListener('click', () => {
       this.endgame.setItemFilterEnabled(!this.endgame.itemFilter.enabled);
-      this.effects.playFocusToggle(this.endgame.itemFilter.enabled);
       this.renderItemFilterModal();
       this.onDataChanged();
     });
     e.btnIfApplyNow?.addEventListener('click', () => {
       const res = this.endgame.applyItemFilterToInventory(this.progression, this.modManager);
       if (res.totalSold > 0) {
-        this.effects.playFocusToggle(true);
         const shardTxt = res.totalShards > 0 ? ` / +❖${res.totalShards.toLocaleString()}` : '';
         this.showToast(
           `フィルター一括売却: 装備${res.equipSold} / キー${res.keySold} / MOD${res.modSold} (+$${res.totalGold.toLocaleString()}${shardTxt})`,
@@ -563,7 +619,6 @@ class EndgameUIController {
           } else {
             this._startNewFilterDraft('equip');
           }
-          this.effects.playFocusToggle(true);
           this.showToast('アイテムフィルタープリセットを読み込みました', 'success');
           this.renderItemFilterModal();
           this.onDataChanged();
@@ -636,6 +691,21 @@ class EndgameUIController {
       this.effects.unlockAudio();
       if (this.startTrainingMode) this.startTrainingMode();
     });
+    e.btnGarageStripMods?.addEventListener('click', () => {
+      if (!this.modManager || typeof this.modManager.stripModsFromUnequipped !== 'function') return;
+      const eqUids = new Set(Object.values(this.endgame.equippedSlots || {}).filter(Boolean));
+      const res = this.modManager.stripModsFromUnequipped(eqUids);
+      this.effects.unlockAudio();
+      if (res.removedMods > 0) {
+        this.effects.playUiCancel();
+        this.showToast(`未装備の装備品 ${res.affectedWeapons}個から MOD ${res.removedMods}個を回収しました`, 'success');
+        this.renderGarageModal();
+        this.onDataChanged();
+      } else {
+        this.effects.playUiClick();
+        this.showToast('未装備の装備品に装着中のMODはありません', 'info');
+      }
+    });
     e.btnGarageToggleSell?.addEventListener('click', () => {
       this.garageSellMode = !this.garageSellMode;
       this.garageSelectedSellUids.clear();
@@ -686,7 +756,6 @@ class EndgameUIController {
         }
         this.progression.addMoney(res.totalGold);
         this.garageSelectedSellUids.clear();
-        this.effects.playFocusToggle(true);
         this.showToast(`装備 ${res.soldCount}個を売却（+$${res.totalGold.toLocaleString()}）`, 'success');
         this.renderGarageModal();
         this.onDataChanged();
@@ -696,7 +765,6 @@ class EndgameUIController {
     // テストメニュー拡張イベント
     const grantBigGold = (amt) => {
       this.progression.addMoney(amt);
-      this.effects.playFocusToggle(true);
       this.showToast(`テスト: +$${amt.toLocaleString()}`, 'success');
       this.onDataChanged();
     };
@@ -710,7 +778,6 @@ class EndgameUIController {
       const mcRaw = Number(e.tmKeyModCount?.value);
       const key = this.endgame.createMissionKey(mId, rank, mcRaw >= 0 ? mcRaw : null);
       this.endgame.insertKey(key.uid);
-      this.effects.playFocusToggle(true);
       this.showToast(`生成＆挿入: ${this.endgame.getKeyDisplayName(key)}`, 'success');
       this.renderTestEditors();
       this.onDataChanged();
@@ -721,7 +788,6 @@ class EndgameUIController {
         this.endgame.createMissionKey(1, r);
         this.endgame.createMissionKey(9, r);
       }
-      this.effects.playFocusToggle(true);
       this.showToast('M1/M9 キー (Rank I〜XVI) 計10個を生成！', 'success');
       this.renderTestEditors();
       this.onDataChanged();
@@ -736,7 +802,6 @@ class EndgameUIController {
       const key = this.endgame.createUberKey(mId);
       if (key) {
         this.endgame.insertKey(key.uid);
-        this.effects.playFocusToggle(true);
         this.showToast(`生成＆挿入: ${this.endgame.getKeyDisplayName(key)}`, 'success');
         this.renderTestEditors();
         this.onDataChanged();
@@ -748,7 +813,6 @@ class EndgameUIController {
       for (const mId of list) {
         this.endgame.createUberKey(mId);
       }
-      this.effects.playFocusToggle(true);
       this.showToast(`全${list.length}種のUBERキーを生成しました！`, 'success');
       this.renderTestEditors();
       this.onDataChanged();
@@ -760,7 +824,6 @@ class EndgameUIController {
       if (rank === 0 && this.endgame.keys.length === 0) {
         this.endgame.createMissionKey(1, 1);
       }
-      this.effects.playFocusToggle(true);
       const label = rank === 0 ? '通常 M1-M11' : `Rank ${NS.toRoman(rank)} M1-M11`;
       this.showToast(`${label} 達成！（新規マイルストーン ${achieved.length}件）`, 'success');
       this.renderTestEditors();
@@ -775,7 +838,6 @@ class EndgameUIController {
       if (this.endgame.keys.length === 0) {
         this.endgame.createMissionKey(1, 16);
       }
-      this.effects.playFocusToggle(true);
       this.showToast(`全ミッション Normal〜Rank XVI 完全制覇！（新規マイルストーン ${achieved.length}件）`, 'success');
       this.renderTestEditors();
       this.onDataChanged();
@@ -785,14 +847,12 @@ class EndgameUIController {
       this.endgame.stargazerPoints += 1;
       this.endgame._save();
       this.endgame._emit();
-      this.effects.playFocusToggle(true);
       this.showToast(`スターゲイザーPt +1（現在 ${this.endgame.stargazerPoints} Pt）`, 'success');
       this.onDataChanged();
     });
 
     e.btnTmGrantPatches?.addEventListener('click', () => {
       this.endgame.grantAllPatches(10);
-      this.effects.playFocusToggle(true);
       this.showToast('パッチ全5種を +10 個ずつ付与しました！', 'success');
       this.onDataChanged();
     });
@@ -800,7 +860,6 @@ class EndgameUIController {
     e.btnTmGrantShards?.addEventListener('click', () => {
       if (this.modManager && typeof this.modManager.addDataShards === 'function') {
         const total = this.modManager.addDataShards(500);
-        this.effects.playFocusToggle(true);
         this.showToast(`❖ データシャード +500 付与！（現在 ${total.toLocaleString()}）`, 'success');
         this.onDataChanged();
       }
@@ -824,7 +883,6 @@ class EndgameUIController {
             this.modManager
           );
           if (res.ok) {
-            this.effects.playFocusToggle(true);
             this.showToast(
               `★ 最強セット適用：「${res.preset.label}」（ツリー${res.appliedNodes}個＋理想T1＋武器+10＋12枠MOD ${res.totalModsPlaced}個）`,
               'success'
@@ -839,7 +897,6 @@ class EndgameUIController {
 
     e.btnTmGenUniqueAll?.addEventListener('click', () => {
       const created = this.endgame.generateAllUniqueTestSet();
-      this.effects.playFocusToggle(true);
       this.showToast(
         `★ 全${created.length}種のユニーク装備一式（コンセプト理想T1・武器+10・MOD全12枠）を生成しました！`,
         'success'
@@ -854,7 +911,6 @@ class EndgameUIController {
       if (!uid) return;
       const item = this.endgame.generateConceptUniqueTestItem(uid);
       if (item) {
-        this.effects.playFocusToggle(true);
         this.showToast(`★ ユニーク理想生成: ${this.endgame.getEquipmentDisplayName(item)}`, 'success');
         this.renderTestEditors();
         this.renderGarageModal();
@@ -867,7 +923,6 @@ class EndgameUIController {
       if (!uid) return;
       const item = this.endgame.generateUniqueEquipment(uid, NS.MAX_KEY_RANK);
       if (item) {
-        this.effects.playFocusToggle(true);
         this.showToast(`★ ユニーク生成: ${this.endgame.getEquipmentDisplayName(item)}`, 'success');
         this.renderTestEditors();
         this.renderGarageModal();
@@ -885,7 +940,6 @@ class EndgameUIController {
         forceAffixCount: countRaw >= 0 ? countRaw : undefined,
         enhanceLevel: enh,
       });
-      this.effects.playFocusToggle(true);
       this.showToast(`装備生成: ${this.endgame.getEquipmentDisplayName(item)}`, 'success');
       this.renderTestEditors();
       this.onDataChanged();
@@ -1371,10 +1425,12 @@ class EndgameUIController {
         if (this.endgame.isKeyInserted(uid)) {
           if (k.isUber) this.endgame.ejectUberKeyForMission(k.missionId);
           else this.endgame.ejectKeyForMission(k.missionId);
-          this.effects.playFocusToggle(false);
+          this.effects.unlockAudio();
+          this.effects.playUiCancel();
         } else {
           this.endgame.insertKey(uid);
-          this.effects.playFocusToggle(true);
+          this.effects.unlockAudio();
+          this.effects.playUiEquip();
         }
         this.renderKeyModal();
         this.onDataChanged();
@@ -1550,7 +1606,6 @@ class EndgameUIController {
         if (res.ok) {
           this.endgame.ensureBaseWeaponOwned(id);
           this.effects.unlockAudio();
-          this.effects.playFocusToggle(true);
           this.renderShopModal();
           this.onDataChanged();
         }
@@ -1627,10 +1682,10 @@ class EndgameUIController {
         if (!res.ok) return;
         this.effects.unlockAudio();
         if (res.success) {
-          this.effects.playFocusToggle(true);
+          this.effects.playUiPatch();
           this.showToast(`★ 強化成功！ ${eg.getEquipmentDisplayName(res.item)}`, 'success');
         } else {
-          this.effects.playLowEnergy();
+          this.effects.playUiError();
           this.showToast(`強化失敗（成功率 ${res.ratePct}%）`, 'error');
         }
         this.renderShopModal();
@@ -1694,7 +1749,6 @@ class EndgameUIController {
       const res = eg.rerollModShopWithGold(prog);
       if (res.ok) {
         this.effects.unlockAudio();
-        this.effects.playFocusToggle(true);
         this.renderShopModal();
         this.onDataChanged();
       }
@@ -1706,7 +1760,6 @@ class EndgameUIController {
         if (res.ok) {
           const dispName = NS.getModDisplayName ? NS.getModDisplayName(res.mod) : (NS.MOD_CATALOG[res.mod.typeId]?.name || res.mod.typeId);
           this.effects.unlockAudio();
-          this.effects.playFocusToggle(true);
           this.showToast(`購入: ${dispName}`, 'success');
           this.renderShopModal();
           this.onDataChanged();
@@ -1856,7 +1909,7 @@ class EndgameUIController {
         el.addEventListener('click', () => {
           this.shopIrregularSelectedUid = el.dataset.pickIrrMod;
           this.effects.unlockAudio();
-          this.effects.playFocusToggle(true);
+          this.effects.playUiClick();
           this._renderShopIrregularTab(container);
         });
       });
@@ -1882,9 +1935,12 @@ class EndgameUIController {
     document.getElementById('btn-exec-irregularize')?.addEventListener('click', () => {
       if (!this.shopIrregularSelectedUid) return;
       const res = mm.irregularizeMod(this.shopIrregularSelectedUid);
-      if (!res.ok) return;
       this.effects.unlockAudio();
-      this.effects.playFocusToggle(true);
+      if (!res.ok) {
+        this.effects.playUiError();
+        return;
+      }
+      this.effects.playUiPatch();
       this.showToast(
         `⚡ イレギュラー化完了！ ${NS.getModDisplayName(res.mod)}（既存 x${res.boostMult.toFixed(2)} / ${res.invertedLabel}）`,
         'success'
@@ -2237,7 +2293,8 @@ class EndgameUIController {
           if (ev.target.closest('[data-open-mod-weapon]') || ev.target.closest('[data-toggle-lock-uid]')) return;
           this.garageSelectedSlot = card.dataset.selectSlot;
           this.garageSelectedSellUids.clear();
-          this.effects.playFocusToggle(true);
+          this.effects.unlockAudio();
+          this.effects.playUiTab();
           this.renderGarageModal();
         });
       });
@@ -2249,7 +2306,6 @@ class EndgameUIController {
           const res = eg.toggleEquipmentLock(uid);
           if (res.ok) {
             if (res.locked) this.garageSelectedSellUids.delete(uid);
-            this.effects.playFocusToggle(res.locked);
             this.renderGarageModal();
           }
         });
@@ -2324,7 +2380,8 @@ class EndgameUIController {
             const res = eg.renameLoadout(idx, inp.value);
             this.editingLoadoutIndex = null;
             if (res.ok) {
-              this.effects.playFocusToggle(true);
+              this.effects.unlockAudio();
+              this.effects.playUiClick();
               this.showToast(`ロードアウト名を変更：「${res.name}」`, 'info');
             }
             this.renderGarageModal();
@@ -2352,7 +2409,8 @@ class EndgameUIController {
             const saveRes = eg.saveLoadout(idx, null, this.skillManager);
             this.editingLoadoutIndex = null;
             const loName = saveRes?.loadout?.name || `ロードアウト #${idx + 1}`;
-            this.effects.playFocusToggle(true);
+            this.effects.unlockAudio();
+            this.effects.playUiEquip();
             this.showToast(`「${loName}」保存（装備＋スキル${this.skillManager.allocatedIds.size}個）`, 'success');
             this.renderGarageModal();
           });
@@ -2368,7 +2426,8 @@ class EndgameUIController {
               if (!confirmed) return;
               eg.resetToBlankLoadout(this.skillManager);
               this.editingLoadoutIndex = null;
-              this.effects.playFocusToggle(false);
+              this.effects.unlockAudio();
+              this.effects.playUiCancel();
               this.showToast(`Slot ${idx + 1}（未使用）読込：装備とスキルをまっさらな状態に初期化しました`, 'info');
               this.renderGarageModal();
               this.onDataChanged();
@@ -2378,7 +2437,8 @@ class EndgameUIController {
             const res = eg.applyLoadout(idx, isDualGun, this.skillManager);
             this.editingLoadoutIndex = null;
             if (res.ok) {
-              this.effects.playFocusToggle(true);
+              this.effects.unlockAudio();
+              this.effects.playUiEquip();
               this.showToast(`「${loName}」読込（装備＋スキル${res.skillsApplied}個）`, 'success');
               this.renderGarageModal();
               this.onDataChanged();
@@ -2393,6 +2453,13 @@ class EndgameUIController {
     const equippedInSlot = eg.getEquippedItem(this.garageSelectedSlot);
     if (e.garageInvTitle) {
       e.garageInvTitle.textContent = `${slotInfo ? slotInfo.label : this.garageSelectedSlot} (${items.length}件) — ホバーで装備中と比較`;
+    }
+    if (e.btnGarageStripMods && this.modManager && typeof this.modManager.countModsOnUnequipped === 'function') {
+      const eqUids = new Set(Object.values(eg.equippedSlots || {}).filter(Boolean));
+      const { modCount } = this.modManager.countModsOnUnequipped(eqUids);
+      e.btnGarageStripMods.textContent = modCount > 0 ? `未装備MOD回収 (${modCount})` : '未装備MOD回収 (0)';
+      e.btnGarageStripMods.classList.toggle('primary', modCount > 0);
+      e.btnGarageStripMods.disabled = modCount === 0;
     }
     if (e.btnGarageToggleSell) {
       e.btnGarageToggleSell.textContent = `売却モード: ${this.garageSellMode ? 'ON' : 'OFF'}`;
@@ -2504,7 +2571,6 @@ class EndgameUIController {
         const res = eg.toggleEquipmentLock(uid);
         if (res.ok) {
           if (res.locked) this.garageSelectedSellUids.delete(uid);
-          this.effects.playFocusToggle(res.locked);
           this.renderGarageModal();
         }
       });
@@ -2525,12 +2591,15 @@ class EndgameUIController {
         const target = eg.getEquippedItem(this.garageSelectedSlot);
         if (!target || !fromUid || fromUid === target.uid) return;
         const tr = this.modManager.transferModsBetweenWeapons(fromUid, target.uid);
+        this.effects.unlockAudio();
         if (tr.ok && (tr.moved > 0 || tr.overflow > 0)) {
-          this.effects.playFocusToggle(true);
+          this.effects.playUiEquip();
           const ov = tr.overflow > 0 ? `（枠不足 ${tr.overflow}個はインベントリへ返却）` : '';
           this.showToast(`MOD ${tr.moved}個を装備中武器へ移植しました${ov}`, 'success');
           this.renderGarageModal();
           this.onDataChanged();
+        } else {
+          this.effects.playUiError();
         }
       });
     });
@@ -2557,11 +2626,13 @@ class EndgameUIController {
               this.showToast(`旧武器からMOD ${tr.moved}個を自動移植しました${ov}`, 'success');
             }
           }
-          this.effects.playFocusToggle(true);
+          this.effects.unlockAudio();
+          this.effects.playUiEquip();
           this.renderGarageModal();
           this.onDataChanged();
         } else {
-          if (typeof this.effects.playLowEnergy === 'function') this.effects.playLowEnergy();
+          this.effects.unlockAudio();
+          this.effects.playUiError();
           if (res.reason === 'incompatible_with_heat_weapon') {
             this.showToast('エラー：熱武器（ビーム）装備中はゼファルクスを機銃スロットに装備できません', 'error');
           } else if (res.reason === 'incompatible_with_dual_saber') {
@@ -2582,7 +2653,6 @@ class EndgameUIController {
             this.modManager.unequipAllForWeapon(uid);
           }
           this.progression.addMoney(res.totalGold);
-          this.effects.playFocusToggle(true);
           this.showToast(`売却 +$${res.totalGold}`, 'info');
           this.renderGarageModal();
           this.onDataChanged();
@@ -2724,7 +2794,6 @@ class EndgameUIController {
           this.selectedPatchId = btn.dataset.selectPatch;
           this.patchLastResult = null;
           this.patchTargetCellKey = null;
-          this.effects.playFocusToggle(true);
           this.renderPatchModal();
         });
       });
@@ -2789,7 +2858,6 @@ class EndgameUIController {
             this.patchTargetAffixIdx = 0;
             this.patchTargetCellKey = null;
             this.patchLastResult = null;
-            this.effects.playFocusToggle(true);
             this.renderPatchModal();
           });
         });
@@ -2988,14 +3056,19 @@ class EndgameUIController {
       } finally {
         this._suppressExternalPatchRender = false;
       }
-      if (!res || !res.ok) return;
+      if (!res || !res.ok) {
+        this.effects.unlockAudio();
+        this.effects.playUiError();
+        if (res && res.message) this.showToast(res.message, 'error');
+        return;
+      }
       this.patchLastResult = res;
       this.effects.unlockAudio();
       if (res.success) {
-        this.effects.playFocusToggle(true);
+        this.effects.playUiPatch();
         this.showToast(res.message, 'success');
       } else {
-        this.effects.playLowEnergy();
+        this.effects.playUiError();
         this.showToast(res.message, 'error');
       }
       this.renderPatchModal();
@@ -3413,7 +3486,6 @@ class EndgameUIController {
         this.filterDraft = JSON.parse(JSON.stringify(created));
         this.showToast('フィルタールールを追加しました', 'success');
       }
-      this.effects.playFocusToggle(true);
       this.renderItemFilterModal();
       this.onDataChanged();
     });
@@ -3423,7 +3495,6 @@ class EndgameUIController {
       const created = eg.addItemFilterRule(payload);
       this.filterEditingRuleId = created.id;
       this.filterDraft = JSON.parse(JSON.stringify(created));
-      this.effects.playFocusToggle(true);
       this.showToast('ルールを複製して追加しました', 'success');
       this.renderItemFilterModal();
       this.onDataChanged();
@@ -3519,7 +3590,8 @@ class EndgameUIController {
               allEntries.filter((x) => unlockedSet.has(x.id) && !eg.readArchiveIds.has(x.id)).map((x) => x.id)
             );
           }
-          this.effects.playFocusToggle(true);
+          this.effects.unlockAudio();
+          this.effects.playUiTab();
           this.renderArchiveModal();
           if (e.archiveList) e.archiveList.scrollTop = 0;
         });
@@ -3568,7 +3640,6 @@ class EndgameUIController {
         const id = btn.dataset.archiveId;
         if (!unlockedSet.has(id)) return;
         this.archiveSelectedId = id;
-        this.effects.playFocusToggle(true);
         this.renderArchiveModal();
       });
     });

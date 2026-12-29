@@ -203,7 +203,7 @@ function applySmoothDotDamage(entity, rawDamage, postureChip = 0, effects = null
     entity.alive = false;
     if (effects) {
       if (entity.kind === 'destructible_target') {
-        effects.playEnemyBreak(entity.x, entity.y);
+        effects.playEnemyBreak(entity.x, entity.y, false);
         effects.spawnFloatingText(entity.x, entity.y - entity.radius - 20, 'TARGET DESTROYED!', '#ffe066', 1.3, 0.9);
       } else {
         effects.playMobDefeat(entity.x, entity.y, '#ff9f43');
@@ -212,7 +212,7 @@ function applySmoothDotDamage(entity, rawDamage, postureChip = 0, effects = null
   } else if (defeated && isBoss && entity.unitColor) {
     entity.alive = false;
     if (effects) {
-      effects.playEnemyBreak(entity.x, entity.y);
+      effects.playEnemyBreak(entity.x, entity.y, true);
       effects.spawnFloatingText(entity.x, entity.y - 40, `${entity.bossName} DOWN!`, entity.unitColor, 1.3, 0.9);
     }
   }
@@ -235,7 +235,7 @@ function tryBreakExecute(entity, effects) {
       0.95
     );
     effects.spawnRing(entity.x, entity.y, entity.radius * 0.5, entity.radius * 2.5, '#ff4757', 5, 0.34);
-    effects.playEnemyBreak(entity.x, entity.y);
+    effects.playEnemyBreak(entity.x, entity.y, Boolean(entity.bossName));
     return true;
   }
   return false;
@@ -690,7 +690,7 @@ class Enemy {
     this.attackHitResolved = true;
     this.vx = 0;
     this.vy = 0;
-    effects.playEnemyBreak(this.x, this.y);
+    effects.playEnemyBreak(this.x, this.y, true);
     notifyEnemyBroken(this);
     tryBreakExecute(this, effects);
   }
@@ -1429,7 +1429,7 @@ class Enemy {
           ctx.globalAlpha = a;
           ctx.strokeStyle = '#ff4d5a';
           ctx.lineWidth = 22 * a;
-          ctx.lineCap = 'round';
+          ctx.lineCap = 'butt';
           ctx.beginPath();
           ctx.moveTo(ps.x1, ps.y1);
           ctx.lineTo(ps.x2, ps.y2);
@@ -1514,8 +1514,8 @@ class Enemy {
     const shift = (progress * 180) % 70;
     ctx.strokeStyle = isLocked ? '#ffffff' : '#ffe066';
     ctx.lineWidth = 3;
-    ctx.lineCap = 'round';
-    ctx.lineJoin = 'round';
+    ctx.lineCap = 'butt';
+    ctx.lineJoin = 'miter';
     for (let i = 0; i < chevronCount; i++) {
       const cx = 36 + i * 70 + shift * 0.45;
       if (cx > dist - 14) continue;
@@ -1713,20 +1713,30 @@ class Enemy {
       ctx.save();
       ctx.rotate(bladeAngle);
       ctx.globalCompositeOperation = 'lighter';
-      ctx.strokeStyle = bladeColor;
-      ctx.lineWidth = bladeWidth;
-      ctx.lineCap = 'round';
+      const bStart = this.radius * 0.4;
+      const bEnd = this.radius + bladeLen;
+      const bShoulder = bEnd - Math.min(22, bladeLen * 0.28);
+      const bw = bladeWidth * 0.55;
+      // 鋭角先端を持つ角張りエネルギーブレード刀身
+      ctx.fillStyle = bladeColor;
       ctx.beginPath();
-      ctx.moveTo(this.radius * 0.4, 0);
-      ctx.lineTo(this.radius + bladeLen, 0);
-      ctx.stroke();
+      ctx.moveTo(bStart, -bw);
+      ctx.lineTo(bShoulder, -bw * 0.85);
+      ctx.lineTo(bEnd + 6, 0);
+      ctx.lineTo(bShoulder, bw * 0.85);
+      ctx.lineTo(bStart, bw);
+      ctx.closePath();
+      ctx.fill();
 
-      ctx.strokeStyle = '#ffffff';
-      ctx.lineWidth = 3.8;
+      ctx.fillStyle = '#ffffff';
       ctx.beginPath();
-      ctx.moveTo(this.radius * 0.5, 0);
-      ctx.lineTo(this.radius + bladeLen - 2, 0);
-      ctx.stroke();
+      ctx.moveTo(bStart + 4, -2.2);
+      ctx.lineTo(bShoulder + 2, -1.6);
+      ctx.lineTo(bEnd + 2, 0);
+      ctx.lineTo(bShoulder + 2, 1.6);
+      ctx.lineTo(bStart + 4, 2.2);
+      ctx.closePath();
+      ctx.fill();
       ctx.restore();
     }
 
@@ -2010,31 +2020,43 @@ class MobShooter {
     ctx.fill();
     ctx.stroke();
 
-    // コア
+    // 角張ったダイヤコア
     ctx.fillStyle = charging ? '#ff6b81' : '#ff4d79';
     ctx.beginPath();
-    ctx.arc(2, 0, 5, 0, Math.PI * 2);
+    ctx.moveTo(8, 0);
+    ctx.lineTo(2, -5.2);
+    ctx.lineTo(-4, 0);
+    ctx.lineTo(2, 5.2);
+    ctx.closePath();
     ctx.fill();
 
-    // 赤いチャージコア
+    // 赤いチャージダイヤコア
     if (charging) {
       const p = 1 - Math.max(0, this.timer) / MOB_CONFIG.shooterTelegraph;
-      const orbR = 3 + p * 6;
+      const orbR = 3.5 + p * 6.5;
       const mx = this.radius + 7;
       ctx.save();
+      ctx.translate(mx, 0);
+      ctx.rotate(p * Math.PI * 1.5);
       ctx.globalCompositeOperation = 'lighter';
       ctx.fillStyle = `rgba(255, 42, 75, ${0.45 + p * 0.45})`;
       ctx.beginPath();
-      ctx.arc(mx, 0, orbR * 2, 0, Math.PI * 2);
+      ctx.moveTo(orbR * 2, 0);
+      ctx.lineTo(0, -orbR * 2);
+      ctx.lineTo(-orbR * 2, 0);
+      ctx.lineTo(0, orbR * 2);
+      ctx.closePath();
       ctx.fill();
       ctx.fillStyle = '#ff2a4b';
       ctx.beginPath();
-      ctx.arc(mx, 0, orbR, 0, Math.PI * 2);
+      ctx.moveTo(orbR, 0);
+      ctx.lineTo(0, -orbR);
+      ctx.lineTo(-orbR, 0);
+      ctx.lineTo(0, orbR);
+      ctx.closePath();
       ctx.fill();
       ctx.fillStyle = '#fff0f3';
-      ctx.beginPath();
-      ctx.arc(mx, 0, orbR * 0.45, 0, Math.PI * 2);
-      ctx.fill();
+      ctx.fillRect(-orbR * 0.36, -orbR * 0.36, orbR * 0.72, orbR * 0.72);
       ctx.restore();
     }
 
@@ -2271,9 +2293,17 @@ class MobSaber {
     if (isStunned) {
       ctx.strokeStyle = 'rgba(255, 224, 102, 0.85)';
       ctx.lineWidth = 2.5;
-      ctx.setLineDash([5, 4]);
+      ctx.setLineDash([6, 4]);
+      const br = this.radius + 10;
       ctx.beginPath();
-      ctx.arc(0, 0, this.radius + 9, 0, Math.PI * 2);
+      for (let k = 0; k < 8; k++) {
+        const a = (k / 8) * Math.PI * 2 + Math.PI / 8;
+        const px = Math.cos(a) * br;
+        const py = Math.sin(a) * br;
+        if (k === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      }
+      ctx.closePath();
       ctx.stroke();
       ctx.setLineDash([]);
 
@@ -2302,24 +2332,31 @@ class MobSaber {
 
     ctx.rotate(drawAngle);
 
-    // 敵Bのセイバー棒
+    // 敵Bの角張りエネルギーブレード
     if (!isStunned) {
       ctx.save();
       ctx.rotate(rodAngle);
       ctx.globalCompositeOperation = 'lighter';
-      ctx.strokeStyle = isGlint ? '#fff3b0' : '#ff7b3b';
-      ctx.lineWidth = isActive ? 8 : 5.5;
-      ctx.lineCap = 'round';
+      const bStart = this.radius * 0.45;
+      const bEnd = this.radius + rodLen;
+      const bMid = bEnd - 10;
+      const bw = isActive ? 4.4 : 3.2;
+      ctx.fillStyle = isGlint ? '#fff3b0' : '#ff7b3b';
       ctx.beginPath();
-      ctx.moveTo(this.radius * 0.4, 0);
-      ctx.lineTo(this.radius + rodLen, 0);
-      ctx.stroke();
-      ctx.strokeStyle = '#ffffff';
-      ctx.lineWidth = 2.2;
+      ctx.moveTo(bStart, -bw);
+      ctx.lineTo(bMid, -bw * 0.8);
+      ctx.lineTo(bEnd + 3, 0);
+      ctx.lineTo(bMid, bw * 0.8);
+      ctx.lineTo(bStart, bw);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = '#ffffff';
       ctx.beginPath();
-      ctx.moveTo(this.radius * 0.5, 0);
-      ctx.lineTo(this.radius + rodLen - 2, 0);
-      ctx.stroke();
+      ctx.moveTo(bStart + 2, -1.3);
+      ctx.lineTo(bEnd, 0);
+      ctx.lineTo(bStart + 2, 1.3);
+      ctx.closePath();
+      ctx.fill();
       ctx.restore();
     }
 
@@ -2631,7 +2668,7 @@ class MissileMan {
     this.attackHitResolved = true;
     this.vx = 0;
     this.vy = 0;
-    effects.playEnemyBreak(this.x, this.y);
+    effects.playEnemyBreak(this.x, this.y, true);
     notifyEnemyBroken(this);
     tryBreakExecute(this, effects);
   }
@@ -3405,8 +3442,8 @@ class MissileMan {
     const shift = (progress * 180) % 70;
     ctx.strokeStyle = isLocked ? '#ffffff' : '#ffe066';
     ctx.lineWidth = 3;
-    ctx.lineCap = 'round';
-    ctx.lineJoin = 'round';
+    ctx.lineCap = 'butt';
+    ctx.lineJoin = 'miter';
     for (let i = 0; i < chevronCount; i++) {
       const cx = 36 + i * 70 + shift * 0.45;
       if (cx > dist - 14) continue;
@@ -3572,20 +3609,30 @@ class MissileMan {
       ctx.save();
       ctx.rotate(bladeAngle);
       ctx.globalCompositeOperation = 'lighter';
-      ctx.strokeStyle = bladeColor;
-      ctx.lineWidth = bladeWidth;
-      ctx.lineCap = 'round';
+      const bStart = this.radius * 0.4;
+      const bEnd = this.radius + bladeLen;
+      const bShoulder = bEnd - Math.min(22, bladeLen * 0.28);
+      const bw = bladeWidth * 0.55;
+      // 鋭角先端を持つ角張りエネルギーブレード刀身
+      ctx.fillStyle = bladeColor;
       ctx.beginPath();
-      ctx.moveTo(this.radius * 0.4, 0);
-      ctx.lineTo(this.radius + bladeLen, 0);
-      ctx.stroke();
+      ctx.moveTo(bStart, -bw);
+      ctx.lineTo(bShoulder, -bw * 0.85);
+      ctx.lineTo(bEnd + 6, 0);
+      ctx.lineTo(bShoulder, bw * 0.85);
+      ctx.lineTo(bStart, bw);
+      ctx.closePath();
+      ctx.fill();
 
-      ctx.strokeStyle = '#ffffff';
-      ctx.lineWidth = 3.8;
+      ctx.fillStyle = '#ffffff';
       ctx.beginPath();
-      ctx.moveTo(this.radius * 0.5, 0);
-      ctx.lineTo(this.radius + bladeLen - 2, 0);
-      ctx.stroke();
+      ctx.moveTo(bStart + 4, -2.2);
+      ctx.lineTo(bShoulder + 2, -1.6);
+      ctx.lineTo(bEnd + 2, 0);
+      ctx.lineTo(bShoulder + 2, 1.6);
+      ctx.lineTo(bStart + 4, 2.2);
+      ctx.closePath();
+      ctx.fill();
       ctx.restore();
     }
 
@@ -3980,7 +4027,7 @@ class DestructibleTarget {
     effects.playHitEnemy(this.x, this.y, finalDamage, false);
     if (this.hp <= 0) {
       this.alive = false;
-      effects.playEnemyBreak(this.x, this.y);
+      effects.playEnemyBreak(this.x, this.y, false);
       effects.spawnFloatingText(this.x, this.y - this.radius - 20, 'TARGET DESTROYED!', '#ffe066', 1.3, 0.9);
       return { defeated: true, isStunCrit: false, executed: false, finalDamage };
     }
@@ -3997,7 +4044,7 @@ class DestructibleTarget {
     effects.playHitEnemy(this.x, this.y, finalDamage, false);
     if (this.hp <= 0) {
       this.alive = false;
-      effects.playEnemyBreak(this.x, this.y);
+      effects.playEnemyBreak(this.x, this.y, false);
       effects.spawnFloatingText(this.x, this.y - this.radius - 20, 'TARGET DESTROYED!', '#ffe066', 1.3, 0.9);
       return { defeated: true, isStunCrit: false, executed: false, finalDamage };
     }
@@ -4220,7 +4267,7 @@ class TrainingDummy {
       this.breakTimer = this.currentBreakDuration;
       this.breakCount += 1;
       notifyEnemyBroken(this);
-      if (effects) effects.playEnemyBreak(this.x, this.y);
+      if (effects) effects.playEnemyBreak(this.x, this.y, true);
       return { broke: true, executed: false };
     }
     return { broke: false, executed: false };
@@ -4450,7 +4497,7 @@ class BugElite {
       this.state = 'stunned';
       this.breakTimer = getEffectiveBreakDuration(2.4);
       this.timer = this.breakTimer;
-      effects.playEnemyBreak(this.x, this.y);
+      effects.playEnemyBreak(this.x, this.y, false);
       notifyEnemyBroken(this);
       if (tryBreakExecute(this, effects)) {
         this.alive = false;
@@ -4660,10 +4707,14 @@ class BugElite {
     drawFrame(jitterX + 2.5, -jitterY, 'rgba(232, 121, 249, 0.34)', 'rgba(232, 121, 249, 0.85)');
     drawFrame(0, 0, this.hitFlashTimer > 0 ? '#ffffff' : '#26143a', this.isBroken ? '#ffe066' : '#f0abfc');
 
-    // コアアイ
+    // コアアイ（鋭角ダイヤ）
     ctx.fillStyle = this.isBroken ? '#ffe066' : '#5cf2ff';
     ctx.beginPath();
-    ctx.arc(6, 0, 5.5, 0, Math.PI * 2);
+    ctx.moveTo(12, 0);
+    ctx.lineTo(6, -5.2);
+    ctx.lineTo(0, 0);
+    ctx.lineTo(6, 5.2);
+    ctx.closePath();
     ctx.fill();
     ctx.restore();
 
@@ -4741,7 +4792,7 @@ class ErrorElite {
       this.state = 'stunned';
       this.breakTimer = getEffectiveBreakDuration(2.6);
       this.timer = this.breakTimer;
-      effects.playEnemyBreak(this.x, this.y);
+      effects.playEnemyBreak(this.x, this.y, false);
       notifyEnemyBroken(this);
       if (tryBreakExecute(this, effects)) {
         this.alive = false;
@@ -4989,10 +5040,15 @@ class ErrorElite {
     ctx.stroke();
     ctx.restore();
 
-    // 中心コア
+    // 中心コア（鋭角ダイヤ）
+    const er = this.state === 'charge' ? 10 : 7.5;
     ctx.fillStyle = this.state === 'charge' ? '#ffe066' : '#ff4757';
     ctx.beginPath();
-    ctx.arc(0, 0, this.state === 'charge' ? 9 : 6.5, 0, Math.PI * 2);
+    ctx.moveTo(er, 0);
+    ctx.lineTo(0, -er);
+    ctx.lineTo(-er, 0);
+    ctx.lineTo(0, er);
+    ctx.closePath();
     ctx.fill();
     ctx.fillStyle = '#ffffff';
     ctx.beginPath();

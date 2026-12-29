@@ -39,37 +39,78 @@
                    ダークシンセウェーブ／メカアクション系ビート。
   検索キーワード : darksynth combat loop, industrial techno action, cyber mech battle
 
-[S] ボス戦（M2 / M3 / M5 / M6 / M8 / M10）
-  推奨ファイル名 : bgm_boss_normal.ogg
-  ループ         : あり（90〜150秒）
-  再生タイミング : 通常ボス出現〜HP50%まで
-  雰囲気・方向性 : BPM 132〜142前後。重厚なベースと鋭いリード、先輩機体との
-                   緊迫したタイマンを演出するメカボスバトル曲。
-  検索キーワード : mecha boss battle music, aggressive darksynth, cyber boss fight
+[S] ボス戦（全7体 × 通常 / UBER 各専用曲・フェーズ2切替なし）
+  ※ 各ボスに通常版とUBER版の2曲を用意（HP50%フェーズ移行によるBGM切替は行わない）
 
-[A] ボス戦・佳境（フェーズ2 / HP50%以下）
-  推奨ファイル名 : bgm_boss_phase2.ogg
-  ループ         : あり（60〜120秒）
-  再生タイミング : ボスHP50%以下・高警戒移行時
-  雰囲気・方向性 : BPM 142〜155前後。通常ボス戦よりさらに切迫感のある高速リズムと
-                   高音アルペジオ／歪んだギターまたはシンセ。
-  検索キーワード : intense boss phase 2, fast industrial metal electronic, high speed bullet hell
+  --- M2: TEST SENTINEL（初期試験官・標準機動フレーム） ---
+  [S] 通常 : bgm_boss_m02_sentinel.ogg（ループあり / 90〜150秒）
+      雰囲気・方向性 : BPM 130前後。最初の壁となる正統派メカ戦。シャープなシンセベースと
+                       規則正しいインダストリアルビートで「実戦試験の始まり」を演出。
+      検索キーワード : mecha boss battle music, cyberpunk combat synth, tactical darksynth
+  [A] UBER : bgm_boss_m02_sentinel_uber.ogg（ループあり / 120〜180秒）
+      雰囲気・方向性 : BPM 145〜155。規定の枠を超えた暴走試験機。歪んだ重低音と
+                       グリッチ・ブレイクビーツが絡む高密度サイバー戦。
+      検索キーワード : aggressive glitch darksynth, overclocked mech boss, cyberpunk breakbeat
 
-[S] ラスボス戦（M11 SHOOTING STAR）
-  推奨ファイル名 : bgm_boss_final.ogg
-  ループ         : あり（120〜180秒）
-  再生タイミング : M11 キャンペーン最終試験官戦
-  雰囲気・方向性 : 圧倒的なスピード感の中に「役目を終えたい先輩機」の切なさ・
-                   悲壮美が混じるハイテンポSFオーケストラ×エレクトロニック。
-  検索キーワード : tragic sci-fi final boss, electronic orchestral boss, armored core style boss
+  --- M3: MISSILE MAN（重装弾幕・飽和ミサイル試験官） ---
+  [S] 通常 : bgm_boss_m03_missile_man.ogg（ループあり / 90〜150秒）
+      雰囲気・方向性 : BPM 126〜136。重装甲と大量ミサイルの圧力を感じるヘヴィ・インダストリアル／
+                       重量級ドラム＆金属パーカッション。
+      検索キーワード : heavy industrial mech boss, military electronic action, heavy bass synth
+  [A] UBER : bgm_boss_m03_missile_man_uber.ogg（ループあり / 120〜180秒）
+      雰囲気・方向性 : BPM 140〜150。空を埋め尽くす飽和爆撃の狂気。重厚なインダストリアルメタル×
+                       ディストーションシンセの圧倒的物量感。
+      検索キーワード : industrial metal boss, massive artillery electronic, aggressive cyber metal
 
-[S] UBERボス戦（全UBERミッション共通 または 専用）
-  推奨ファイル名 : bgm_boss_uber.ogg
-  ループ         : あり（120〜180秒）
-  再生タイミング : UBERキー挿入時のボス戦
-  雰囲気・方向性 : 規格外の威圧感。グリッチ・ブレイクコア・重低音インダストリアル。
-                   深層シミュレーションの暴走を感じさせる極限決戦曲。
-  検索キーワード : glitch industrial boss, breakcore boss battle, extreme cyberpunk boss
+  --- M5: HEATER（灼熱炉心・熱エリア＆ビーム試験官） ---
+  [S] 通常 : bgm_boss_m05_heater.ogg（ループあり / 90〜150秒）
+      雰囲気・方向性 : BPM 132〜142。燃え続ける炉心と灼熱の緊張感。うねるアシッドシンセと
+                       熱いギターリフ／焼けつくようなシンセリード。
+      検索キーワード : fiery cyberpunk boss, acid darksynth battle, intense synth rock
+  [A] UBER : bgm_boss_m05_heater_uber.ogg（ループあり / 120〜180秒）
+      雰囲気・方向性 : BPM 148〜160。炉心融解・メルトダウン寸前の極限高温戦。
+                       灼熱のハイゲインギター＋暴走する高速ドラム＆アラーム感。
+      検索キーワード : meltdown industrial rock, fast aggressive synth metal, inferno boss theme
+
+  --- M6: STEEL（白兵剣豪・近接＆召喚剣試験官） ---
+  [S] 通常 : bgm_boss_m06_steel.ogg（ループあり / 90〜150秒）
+      雰囲気・方向性 : BPM 138〜148。刃と刃が交錯するストイックな一騎打ち。
+                       鋭いストリングスや和・東洋ニュアンスを帯びたサイバー剣戟ロック。
+      検索キーワード : cyber samurai boss, sharp electronic rock duel, fast sword fight synth
+  [A] UBER : bgm_boss_m06_steel_uber.ogg（ループあり / 120〜180秒）
+      雰囲気・方向性 : BPM 155〜170。五剣包囲の極限見切り戦。研ぎ澄まされた超高速ドラムンベース／
+                       鋭利なギター＆ストリングスの死闘。
+      検索キーワード : high speed cyber katana boss, intense dnb rock, anime sword boss theme
+
+  --- M8: TWIN ALPHA & BETA（双子連携・同時攻撃試験官） ---
+  [S] 通常 : bgm_boss_m08_twin.ogg（ループあり / 90〜150秒）
+      雰囲気・方向性 : BPM 136〜146。2機が掛け合うようなツインリード／左右対称のアルペジオ。
+                       スピード感と美しい同期を感じさせるエレクトロ・トランス系ボス曲。
+      検索キーワード : twin boss electronic, dual synth lead battle, futuristic trance action
+  [A] UBER : bgm_boss_m08_twin_uber.ogg（ループあり / 120〜180秒）
+      雰囲気・方向性 : BPM 150〜165。同期限界を突破した変則連携。目まぐるしく展開する
+                       ハイテック・トランス／グリッチ・ドラムンベースの高速交差戦。
+      検索キーワード : hi-tech trance boss, chaotic dual lead electronic, fast glitch dnb
+
+  --- M10: COMPRESSOR（重力圧縮・圧力場試験官） ---
+  [S] 通常 : bgm_boss_m10_compressor.ogg（ループあり / 90〜150秒）
+      雰囲気・方向性 : BPM 122〜134。空間が押し潰されるような圧倒的サブベースと冷徹な威圧感。
+                       最深部手前の門番にふさわしい重厚ダークエレクトロニカ／ダブステップ要素。
+      検索キーワード : heavy bass sci-fi boss, dark cyber dubstep battle, ominous mech theme
+  [A] UBER : bgm_boss_m10_compressor_uber.ogg（ループあり / 120〜180秒）
+      雰囲気・方向性 : BPM 135〜148。特異点崩壊レベルの重力圧。地鳴りのような重低音ドロップと
+                       冷酷なインダストリアル／オーケストラブラスの極限威圧。
+      検索キーワード : colossal sci-fi boss, dark hybrid orchestral bass, crushing industrial dubstep
+
+  --- M11: SHOOTING STAR（最終試験官・直前の合格機） ---
+  [S] 通常 : bgm_boss_m11_shooting_star.ogg（ループあり / 120〜180秒）
+      雰囲気・方向性 : 圧倒的なスピード感の中に「役目を終えたい先輩機」の切なさ・
+                       悲壮美が混じるハイテンポSFオーケストラ×エレクトロニック。
+      検索キーワード : tragic sci-fi final boss, electronic orchestral boss, armored core style boss
+  [S] UBER : bgm_boss_m11_shooting_star_uber.ogg（ループあり / 120〜180秒）
+      雰囲気・方向性 : 全7体の頂点にして最後の解放戦。規格外のスピード・荘厳さ・切なさが
+                       極限まで昇華した究極のファイナル・シンフォニック・エレクトロニカ／ブレイクコア。
+      検索キーワード : epic tragic final boss electronic orchestral, ultimate mecha finale, emotional breakcore boss
 
 [B] エンドレス試験（M12 ENDLESS）
   推奨ファイル名 : bgm_endless.ogg
@@ -116,11 +157,11 @@
   雰囲気・方向性 : 弾は硬質で軽快な高音金属弾き。ミサイルは少し重みのある撃ち返し音。
   検索キーワード : energy deflect ping, laser parry metallic, bullet ricochet synth
 
-[S] 敵体幹ブレイク（ENEMY BREAK）
-  推奨ファイル名 : se_enemy_break.ogg
-  長さ           : 0.6〜1.0秒
-  雰囲気・方向性 : 装甲が砕け散る重厚な破砕音＋サブベース衝撃波＋金属共鳴。
-  検索キーワード : armor shatter impact, posture break boom, heavy mech stagger
+[S] 体幹ブレイク（雑魚 / ボス 別音）
+  推奨ファイル名 :
+    - se_mob_break.ogg         : 雑魚体幹ブレイク（0.25〜0.45秒・軽快でキレのある装甲クラック音、連発しても快適）
+    - se_boss_break.ogg        : ボス体幹ブレイク（0.6〜1.0秒・装甲が砕け散る重厚な破砕音＋サブベース衝撃波＋金属共鳴）
+  検索キーワード : crisp armor crack impact, heavy posture break boom, heavy mech stagger shatter
 
 [A] ブレイクアサルト（連撃 / フィニッシュ）
   推奨ファイル名 : se_break_strike.ogg / se_break_finish.ogg
@@ -128,25 +169,27 @@
   雰囲気・方向性 : 高速斬撃の鋭い風切り＆斬鉄音。フィニッシュは空間を裂くような大衝撃。
   検索キーワード : anime high speed slash, cyber katana finisher, heavy energy cleave
 
-[A] ガード / 重ガード / ガードブレイク
-  推奨ファイル名 : se_guard.ogg / se_guard_heavy.ogg / se_guard_break.ogg
+[A] ガード / ガードブレイク（※重ガードは se_guard.ogg を低ピッチ再生で共用）
+  推奨ファイル名 : se_guard.ogg / se_guard_break.ogg
   長さ           : 0.15〜0.5秒
   雰囲気・方向性 : 鈍く硬い金属受け止め音。ガードブレイクはガラス/シールド破砕＋警告音。
   検索キーワード : metal shield block, energy shield crack shatter
 
-[A] 回避ブースト / グレイズ（かすり）
-  推奨ファイル名 : se_dodge.ogg / se_graze.ogg
-  長さ           : 0.2秒 / 0.08秒
-  雰囲気・方向性 : 回避は鋭いスラスター噴射（シュッ＋低音キック）。グレイズは微細な静電気スパーク。
-  検索キーワード : mech thruster dash, sci-fi booster whoosh, electric spark tick
+[A] 回避ブースト
+  推奨ファイル名 : se_dodge.ogg
+  長さ           : 0.2秒
+  雰囲気・方向性 : 回避は鋭いスラスター噴射（シュッ＋低音キック）。
+  検索キーワード : mech thruster dash, sci-fi booster whoosh
 
-[A] 武器攻撃音（プレイヤー側）
+[A] 武器攻撃音・リロード・接触
   推奨ファイル名 :
-    - se_saber_swing.ogg       : セイバー斬撃（プラズマ＋金属の風切り）
-    - se_gun_fire.ogg          : ライフル／機銃（タイトで連射しても耳障りにならない銃声）
+    - se_saber_swing.ogg       : セイバー斬撃（敵・ボスは低ピッチ共用）
+    - se_gun_fire.ogg          : ライフル／機銃（敵・ボスは低ピッチ共用）
+    - se_reload.ogg            : 武器リロード完了音
+    - se_collision.ogg         : 機体どうしの接触・弾き音（対ボス低ピッチ／対雑魚高ピッチ共用）
     - se_missile_launch.ogg    : ミサイル発射（マイクロミサイルの連続シュパッ音）
     - se_missile_explode.ogg   : ミサイル爆発（小気味よい連鎖爆発・低音控えめ）
-    - se_pulse_wave.ogg        : パルス衝撃波（電磁波の広がり・ドォン）
+    - se_pulse_wave.ogg        : パルス衝撃波（ERR-500大規模パルスは低ピッチ共用）
     - se_beam_loop.ogg         : ビーム照射（高出力レーザーの唸り・ループ可）
   検索キーワード : plasma sword swing, sci-fi assault rifle tight, micro missile launch, emp pulse, laser beam hum
 
@@ -158,10 +201,10 @@
     - se_mob_defeat.ogg        : 雑魚撃破（小規模な電子爆発）
   検索キーワード : sci-fi hit marker, metallic critical hit, mech hull damage impact
 
-[S] ボス撃破シーケンス（撃破瞬間 / 連続誘爆 / 最終大爆発）
-  推奨ファイル名 : se_boss_kill_impact.ogg / se_boss_blast.ogg / se_boss_final_boom.ogg
-  長さ           : 0.8秒 / 0.4秒 / 2.0秒
-  雰囲気・方向性 : 撃破瞬間は音が吸い込まれるような重衝撃→複数回の誘爆→圧巻の最終爆発。
+[S] ボス撃破シーケンス（連続誘爆 / 最終大爆発）
+  推奨ファイル名 : se_boss_blast.ogg / se_boss_final_boom.ogg
+  長さ           : 0.4秒 / 2.0秒
+  雰囲気・方向性 : 複数回の連続誘爆→圧巻の最終大爆発。
   検索キーワード : massive mech explosion, bass drop shockwave, sci-fi reactor detonation
 
 [A] ボス演出・警告・イベント
@@ -169,10 +212,11 @@
     - se_boss_warning.ogg      : ボス接近警告（重厚な戦術アラーム）
     - se_boss_land.ogg         : ボス着地衝撃（重い金属着地ドスン）
     - se_phase_shift.ogg       : フェーズ移行チャージ＆衝撃波
-    - se_radio_chirp.ogg       : 無線通信の開始ノイズ（ザッ・ピッ）
-    - se_overdrive_on.ogg      : オーバードライブビーコン起動（炉心出力上昇音）
+    - se_overdrive_on.ogg      : オーバードライブビーコン起動（乱入エリート浄化報酬にも共用）
+    - se_enemy_beep.ogg        : 敵・ボス強攻撃／ミサイル直前の警告ビープ
+    - se_enemy_warp.ogg        : 敵・ボス瞬間ワープ音（ERR-500 / SHOOTING STAR 共用）
     - se_anomaly_warn.ogg      : 乱入エリート（BUG-404 / ERR-500）警告グリッチ音
-  検索キーワード : sci-fi warning alarm, heavy mech landing, military radio static chirp, glitch alert
+  検索キーワード : sci-fi warning alarm, heavy mech landing, glitch alert
 
 [S] 激レア・セミユニーク・UBERキードロップ
   推奨ファイル名 : se_unique_drop.ogg
@@ -187,7 +231,6 @@
 
 [B] UI共通・拠点操作
   推奨ファイル名 :
-    - se_ui_hover.ogg          : カーソルホバー（極小の乾いた電子ティック）
     - se_ui_click.ogg          : 決定・ボタン押下（タイトな戦術端末クリック）
     - se_ui_cancel.ogg         : 閉じる・戻る（やや低めのソフトなクリック）
     - se_ui_tab.ogg            : タブ・画面切替（スライド電子音）

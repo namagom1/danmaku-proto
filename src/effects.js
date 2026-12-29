@@ -40,7 +40,90 @@ const EFFECT_CONFIG = {
 };
 
 // ============================================================
-// 簡易 Web Audio API シンセSE（外部ファイル不要・上限＆リミッター付き）
+// BGMアセット定義（./assets/audio/bgm/<file>.ogg / .mp3 を Web Audio API で完全ギャップレス再生）
+// ※ 未配置の戦闘曲は自動でシンセBGMへフォールバック。音源を配置すると自動で差し替わります。
+// ============================================================
+const BGM_BASE_PATH = './assets/audio/bgm/';
+const BGM_EXT_CANDIDATES = ['ogg', 'mp3'];
+const BGM_TRACK_CATALOG = {
+  title: { file: 'bgm_title', loop: true, gain: 0.72, synthFallback: null },
+  base: { file: 'bgm_base', loop: true, gain: 0.68, synthFallback: null },
+  mobs: { file: 'bgm_mobs_normal', loop: true, gain: 0.74, synthFallback: 'mobs' },
+  endless: { file: 'bgm_endless', loop: true, gain: 0.78, synthFallback: 'mobs' },
+  story_log: { file: 'bgm_story_log', loop: true, gain: 0.72, synthFallback: null },
+  credits: { file: 'bgm_credits', loop: false, gain: 0.78, synthFallback: null },
+  result_clear: { file: 'bgm_result_clear', loop: false, gain: 0.8, synthFallback: null },
+  result_fail: { file: 'bgm_result_fail', loop: false, gain: 0.8, synthFallback: null },
+  boss_m02_sentinel: { file: 'bgm_boss_m02_sentinel', loop: true, gain: 0.8, synthFallback: 'boss' },
+  boss_m02_sentinel_uber: { file: 'bgm_boss_m02_sentinel_uber', loop: true, gain: 0.84, synthFallback: 'boss' },
+  boss_m03_missile_man: { file: 'bgm_boss_m03_missile_man', loop: true, gain: 0.8, synthFallback: 'boss' },
+  boss_m03_missile_man_uber: { file: 'bgm_boss_m03_missile_man_uber', loop: true, gain: 0.84, synthFallback: 'boss' },
+  boss_m05_heater: { file: 'bgm_boss_m05_heater', loop: true, gain: 0.8, synthFallback: 'boss' },
+  boss_m05_heater_uber: { file: 'bgm_boss_m05_heater_uber', loop: true, gain: 0.84, synthFallback: 'boss' },
+  boss_m06_steel: { file: 'bgm_boss_m06_steel', loop: true, gain: 0.8, synthFallback: 'boss' },
+  boss_m06_steel_uber: { file: 'bgm_boss_m06_steel_uber', loop: true, gain: 0.84, synthFallback: 'boss' },
+  boss_m08_twin: { file: 'bgm_boss_m08_twin', loop: true, gain: 0.8, synthFallback: 'boss' },
+  boss_m08_twin_uber: { file: 'bgm_boss_m08_twin_uber', loop: true, gain: 0.84, synthFallback: 'boss' },
+  boss_m10_compressor: { file: 'bgm_boss_m10_compressor', loop: true, gain: 0.8, synthFallback: 'boss' },
+  boss_m10_compressor_uber: { file: 'bgm_boss_m10_compressor_uber', loop: true, gain: 0.84, synthFallback: 'boss' },
+  boss_m11_shooting_star: { file: 'bgm_boss_m11_shooting_star', loop: true, gain: 0.82, synthFallback: 'boss' },
+  boss_m11_shooting_star_uber: { file: 'bgm_boss_m11_shooting_star_uber', loop: true, gain: 0.86, synthFallback: 'boss' },
+};
+
+// ============================================================
+// SEアセット定義（./assets/audio/se/<file>.ogg / .mp3 を Web Audio API で低遅延再生）
+// ※ 未配置のSEは自動で既存シンセSEへフォールバック。音源を配置するだけで順次差し替わります。
+// ============================================================
+const SE_BASE_PATH = './assets/audio/se/';
+const SE_EXT_CANDIDATES = ['ogg', 'mp3'];
+const SE_ASSET_CATALOG = {
+  // 戦闘アクション（32種）
+  se_parry_melee: { file: 'se_parry_melee', gain: 0.95, impact: true, pitchJitter: 0.03 },
+  se_parry_bullet: { file: 'se_parry_bullet', gain: 0.85, impact: true, pitchJitter: 0.04 },
+  se_parry_missile: { file: 'se_parry_missile', gain: 0.92, impact: true, pitchJitter: 0.03 },
+  se_mob_break: { file: 'se_mob_break', gain: 0.88, impact: true, pitchJitter: 0.04 },
+  se_boss_break: { file: 'se_boss_break', gain: 1.0, impact: true, pitchJitter: 0.02 },
+  se_break_strike: { file: 'se_break_strike', gain: 0.82, impact: true, pitchJitter: 0.06 },
+  se_break_finish: { file: 'se_break_finish', gain: 0.96, impact: true, pitchJitter: 0.02 },
+  se_guard: { file: 'se_guard', gain: 0.78, impact: false, pitchJitter: 0.05 },
+  se_guard_break: { file: 'se_guard_break', gain: 0.95, impact: true, pitchJitter: 0.02 },
+  se_collision: { file: 'se_collision', gain: 0.84, impact: false, pitchJitter: 0.04 },
+  se_dodge: { file: 'se_dodge', gain: 0.72, impact: false, pitchJitter: 0.04 },
+  se_saber_swing: { file: 'se_saber_swing', gain: 0.72, impact: false, pitchJitter: 0.06 },
+  se_gun_fire: { file: 'se_gun_fire', gain: 0.56, impact: false, pitchJitter: 0.06 },
+  se_reload: { file: 'se_reload', gain: 0.65, impact: false, pitchJitter: 0.03 },
+  se_missile_launch: { file: 'se_missile_launch', gain: 0.64, impact: false, pitchJitter: 0.07 },
+  se_missile_explode: { file: 'se_missile_explode', gain: 0.76, impact: false, pitchJitter: 0.05 },
+  se_pulse_wave: { file: 'se_pulse_wave', gain: 0.8, impact: false, pitchJitter: 0.04 },
+  se_beam_loop: { file: 'se_beam_loop', gain: 0.62, impact: false, pitchJitter: 0, loop: true },
+  se_hit_enemy: { file: 'se_hit_enemy', gain: 0.68, impact: false, pitchJitter: 0.06 },
+  se_hit_crit: { file: 'se_hit_crit', gain: 0.86, impact: false, pitchJitter: 0.04 },
+  se_hit_player: { file: 'se_hit_player', gain: 0.92, impact: true, pitchJitter: 0.03 },
+  se_mob_defeat: { file: 'se_mob_defeat', gain: 0.76, impact: false, pitchJitter: 0.06 },
+  se_boss_blast: { file: 'se_boss_blast', gain: 0.88, impact: true, pitchJitter: 0.05 },
+  se_boss_final_boom: { file: 'se_boss_final_boom', gain: 1.0, impact: true, pitchJitter: 0 },
+  se_boss_warning: { file: 'se_boss_warning', gain: 0.9, impact: true, pitchJitter: 0 },
+  se_boss_land: { file: 'se_boss_land', gain: 0.94, impact: true, pitchJitter: 0 },
+  se_phase_shift: { file: 'se_phase_shift', gain: 0.95, impact: true, pitchJitter: 0 },
+  se_overdrive_on: { file: 'se_overdrive_on', gain: 0.94, impact: true, pitchJitter: 0 },
+  se_enemy_beep: { file: 'se_enemy_beep', gain: 0.86, impact: true, pitchJitter: 0.02 },
+  se_enemy_warp: { file: 'se_enemy_warp', gain: 0.84, impact: false, pitchJitter: 0.04 },
+  se_anomaly_warn: { file: 'se_anomaly_warn', gain: 0.9, impact: true, pitchJitter: 0 },
+  se_unique_drop: { file: 'se_unique_drop', gain: 0.96, impact: true, pitchJitter: 0 },
+  // UI・拠点操作（9種）
+  se_ui_click: { file: 'se_ui_click', gain: 0.65, impact: true, pitchJitter: 0 },
+  se_ui_cancel: { file: 'se_ui_cancel', gain: 0.65, impact: true, pitchJitter: 0 },
+  se_ui_tab: { file: 'se_ui_tab', gain: 0.62, impact: true, pitchJitter: 0 },
+  se_ui_equip: { file: 'se_ui_equip', gain: 0.75, impact: true, pitchJitter: 0 },
+  se_ui_mod_rotate: { file: 'se_ui_mod_rotate', gain: 0.65, impact: true, pitchJitter: 0.03 },
+  se_ui_patch: { file: 'se_ui_patch', gain: 0.82, impact: true, pitchJitter: 0 },
+  se_ui_skill: { file: 'se_ui_skill', gain: 0.78, impact: true, pitchJitter: 0 },
+  se_ui_unlock: { file: 'se_ui_unlock', gain: 0.85, impact: true, pitchJitter: 0 },
+  se_ui_error: { file: 'se_ui_error', gain: 0.7, impact: true, pitchJitter: 0 },
+};
+
+// ============================================================
+// Web Audio API シンセSE ＋ 完全ギャップレスBGMプレイヤー（上限＆リミッター付き）
 // ============================================================
 class SynthAudio {
   constructor() {
@@ -49,25 +132,221 @@ class SynthAudio {
     this.outputNode = null;
     this.sfxGain = null;
     this.impactGain = null;
-    this.bgmGain = null;
-    this.bgmFilter = null;
+    this.bgmGain = null; // 未配置曲フォールバック用シンセBGMゲイン
+    this.bgmSynthFilter = null; // シンセBGM専用トーン成形フィルタ
+    this.bgmFileGain = null; // ファイルBGM共通バス（音量＆ダッキング対象）
+    this.bgmFilter = null; // 全BGM共通の低HPこもりローパス（通常20kHzスルー / 低HP時520Hz）
     this.enabled = EFFECT_CONFIG.audioEnabled;
     this.sfxEnabled = true;
     this.bgmEnabled = true;
     this.masterVol = 0.85; // 0.0 - 1.0
     this.sfxVol = 0.85; // 0.0 - 1.0
     this.bgmVol = 0.7; // 0.0 - 1.0
-    this.bgmMode = 'silent'; // 'silent' | 'mobs' | 'boss' | 'boss_phase2'
+    this.bgmMode = 'silent'; // 'silent' | BGM_TRACK_CATALOG の各キー | 後方互換 'boss'
     this.bgmStepAccum = 0;
     this.bgmStepIndex = 0;
     this.bgmMuffled = false;
+    this.bgmCache = new Map();
+    this.seCache = new Map();
+    this._sePreloadStarted = false;
+    this._beamLoopSource = null;
+    this._beamLoopGain = null;
+    this._beamLoopHoldTimer = 0;
+    this._phaseShiftAssetPlayedAt = -999;
+    this._pausedByVisibility = false;
     this.channelState = new Map();
     this.voiceEnds = [];
+
+    if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') {
+      document.addEventListener('visibilitychange', () => {
+        if (!this.ctx) return;
+        if (document.hidden) {
+          this._pausedByVisibility = true;
+          if (this.ctx.state === 'running') {
+            this.ctx.suspend().catch(() => {});
+          }
+        } else {
+          this._pausedByVisibility = false;
+          if (this.enabled && this.ctx.state === 'suspended') {
+            this.ctx.resume().catch(() => {});
+          }
+        }
+      });
+    }
   }
 
   _getSfxBaseGain() {
     if (!this.enabled || !this.sfxEnabled) return 0;
     return Math.max(0, Math.min(1.5, this.sfxVol));
+  }
+
+  _getTargetFileBgmGain() {
+    if (!this.enabled || !this.bgmEnabled || this.bgmVol <= 0.001) return 0.0001;
+    return Math.max(0.0001, Math.min(1.5, this.bgmVol));
+  }
+
+  _getOrCreateBgmEntry(key) {
+    const def = BGM_TRACK_CATALOG[key];
+    if (!def || typeof fetch !== 'function') return null;
+    let entry = this.bgmCache.get(key);
+    if (entry) {
+      // 既にfetch完了していてAudioContextが準備できたらデコード開始
+      if (entry.status === 'fetched' && this.ctx) {
+        this._decodeBgmEntry(entry);
+      }
+      return entry;
+    }
+
+    entry = {
+      key,
+      def,
+      status: 'fetching', // 'fetching' | 'fetched' | 'decoding' | 'ready' | 'missing'
+      rawBuffer: null,
+      audioBuffer: null,
+      source: null,
+      gainNode: null,
+      fade: 0,
+      endedOnce: false,
+    };
+    this.bgmCache.set(key, entry);
+    this._fetchBgmEntry(entry);
+    return entry;
+  }
+
+  async _fetchBgmEntry(entry) {
+    for (const ext of BGM_EXT_CANDIDATES) {
+      const url = `${BGM_BASE_PATH}${entry.def.file}.${ext}`;
+      try {
+        const res = await fetch(url, { cache: 'no-store' });
+        if (!res.ok) continue;
+        const arrBuf = await res.arrayBuffer();
+        if (!arrBuf || arrBuf.byteLength === 0) continue;
+        entry.rawBuffer = arrBuf;
+        entry.status = 'fetched';
+        if (this.ctx) {
+          this._decodeBgmEntry(entry);
+        }
+        return;
+      } catch {
+        // 次の候補へ
+      }
+    }
+    entry.status = 'missing';
+    this.syncAudioGains();
+  }
+
+  _decodeBgmEntry(entry) {
+    if (!this.ctx || !entry || entry.status !== 'fetched' || !entry.rawBuffer) return;
+    entry.status = 'decoding';
+    const copy = entry.rawBuffer.slice(0);
+    this.ctx
+      .decodeAudioData(copy)
+      .then((audioBuf) => {
+        entry.audioBuffer = audioBuf;
+        entry.rawBuffer = null;
+        entry.status = 'ready';
+        if (this.bgmMode === entry.key && this.enabled && this.bgmEnabled && this.ctx && this.ctx.state === 'running') {
+          this._startBufferTrack(entry);
+        }
+        this.syncAudioGains();
+      })
+      .catch(() => {
+        entry.rawBuffer = null;
+        entry.status = 'missing';
+        this.syncAudioGains();
+      });
+  }
+
+  _startBufferTrack(entry) {
+    if (!this.ctx || !this.bgmFileGain || !entry || entry.status !== 'ready' || !entry.audioBuffer) return;
+    if (entry.source) return; // すでに再生中
+    if (!entry.def.loop && entry.endedOnce) return;
+    try {
+      const now = this.ctx.currentTime;
+      const src = this.ctx.createBufferSource();
+      src.buffer = entry.audioBuffer;
+      src.loop = Boolean(entry.def.loop);
+      if (src.loop) {
+        if (typeof entry.def.loopStart === 'number') src.loopStart = Math.max(0, entry.def.loopStart);
+        if (typeof entry.def.loopEnd === 'number' && entry.def.loopEnd > 0) {
+          src.loopEnd = Math.min(entry.audioBuffer.duration, entry.def.loopEnd);
+        }
+      }
+
+      const gainNode = this.ctx.createGain();
+      gainNode.gain.setValueAtTime(Math.max(0.0001, entry.fade * (entry.def.gain || 0.72)), now);
+      src.connect(gainNode);
+      gainNode.connect(this.bgmFileGain);
+
+      src._manualStop = false;
+      src.onended = () => {
+        if (entry.source === src) {
+          entry.source = null;
+          if (entry.gainNode === gainNode) {
+            try {
+              gainNode.disconnect();
+            } catch {
+              // ignore
+            }
+            entry.gainNode = null;
+          }
+        }
+        if (!src._manualStop && !entry.def.loop) {
+          entry.endedOnce = true;
+          entry.fade = 0;
+        }
+      };
+
+      entry.source = src;
+      entry.gainNode = gainNode;
+      src.start(now);
+    } catch {
+      entry.source = null;
+      entry.gainNode = null;
+    }
+  }
+
+  _stopBufferTrack(entry) {
+    if (!entry) return;
+    const src = entry.source;
+    const g = entry.gainNode;
+    entry.source = null;
+    entry.gainNode = null;
+    if (src) {
+      src._manualStop = true;
+      try {
+        src.stop();
+      } catch {
+        // ignore
+      }
+      try {
+        src.disconnect();
+      } catch {
+        // ignore
+      }
+    }
+    if (g) {
+      try {
+        g.disconnect();
+      } catch {
+        // ignore
+      }
+    }
+  }
+
+  _getActiveSynthBgmMode() {
+    if (!this.enabled || !this.bgmEnabled || this.bgmMode === 'silent' || this.bgmVol <= 0.001) return null;
+    const def = BGM_TRACK_CATALOG[this.bgmMode];
+    if (def) {
+      const entry = this.bgmCache.get(this.bgmMode);
+      // 実ファイルが読込中／デコード中／再生可能ならシンセBGMは鳴らさない
+      if (entry && entry.status !== 'missing') return null;
+      return def.synthFallback || null;
+    }
+    if (this.bgmMode === 'mobs' || this.bgmMode === 'boss' || this.bgmMode === 'boss_phase2') {
+      return this.bgmMode;
+    }
+    return null;
   }
 
   syncAudioGains() {
@@ -86,6 +365,9 @@ class SynthAudio {
       }
       if (this.bgmGain) {
         this.bgmGain.gain.setTargetAtTime(this._getTargetBgmGain(), now, 0.04);
+      }
+      if (this.bgmFileGain) {
+        this.bgmFileGain.gain.setTargetAtTime(this._getTargetFileBgmGain(), now, 0.03);
       }
     } catch {
       // ignore
@@ -143,15 +425,27 @@ class SynthAudio {
       impactGain.gain.value = sfxInit;
       impactGain.connect(masterGain);
 
-      // 動的低音ビート用バス（低ライフ時のこもり演出ローパス付き）
+      // 全BGM共通の低HPこもりローパス（通常時は20kHzスルー、低HP時のみ520Hzへ）
       const bgmFilter = this.ctx.createBiquadFilter();
       bgmFilter.type = 'lowpass';
-      bgmFilter.frequency.value = 2600;
-      bgmFilter.Q.value = 0.8;
+      bgmFilter.frequency.value = this.bgmMuffled ? 520 : 20000;
+      bgmFilter.Q.value = 0.7;
+      bgmFilter.connect(masterGain);
+
+      // ファイルBGM共通バス（音量＆ダッキング対象）
+      const bgmFileGain = this.ctx.createGain();
+      bgmFileGain.gain.value = this._getTargetFileBgmGain();
+      bgmFileGain.connect(bgmFilter);
+
+      // 未配置曲フォールバック用シンセBGMバス（2600Hzトーン成形フィルタ付き）
+      const bgmSynthFilter = this.ctx.createBiquadFilter();
+      bgmSynthFilter.type = 'lowpass';
+      bgmSynthFilter.frequency.value = 2600;
+      bgmSynthFilter.Q.value = 0.8;
       const bgmGain = this.ctx.createGain();
       bgmGain.gain.value = 0.0001;
-      bgmFilter.connect(bgmGain);
-      bgmGain.connect(masterGain);
+      bgmSynthFilter.connect(bgmGain);
+      bgmGain.connect(bgmFilter);
 
       if (typeof this.ctx.createDynamicsCompressor === 'function') {
         const comp = this.ctx.createDynamicsCompressor();
@@ -170,10 +464,27 @@ class SynthAudio {
       this.sfxGain = sfxGain;
       this.impactGain = impactGain;
       this.bgmGain = bgmGain;
+      this.bgmSynthFilter = bgmSynthFilter;
+      this.bgmFileGain = bgmFileGain;
       this.bgmFilter = bgmFilter;
+
+      // 先行fetch済みだったBGMがあれば即デコード開始
+      for (const entry of this.bgmCache.values()) {
+        if (entry.status === 'fetched') {
+          this._decodeBgmEntry(entry);
+        }
+      }
+      // 全SEアセットをバックグラウンドでメモリへプリロード（初回再生から遅延0で鳴らすため）
+      this._preloadAllSeAssets();
     }
-    if (this.ctx.state === 'suspended') {
+    if (this.ctx.state === 'suspended' && !this._pausedByVisibility) {
       this.ctx.resume().catch(() => {});
+    }
+    if (this.bgmMode && this.bgmMode !== 'silent' && BGM_TRACK_CATALOG[this.bgmMode]) {
+      const entry = this._getOrCreateBgmEntry(this.bgmMode);
+      if (entry && entry.status === 'ready' && !entry.source && this.bgmEnabled && this.ctx.state === 'running') {
+        this._startBufferTrack(entry);
+      }
     }
     this.syncAudioGains();
   }
@@ -196,7 +507,18 @@ class SynthAudio {
           g.linearRampToValueAtTime(base, now + 0.008 + holdSec + recoverSec);
         }
       }
-      if (this.bgmGain && this.bgmMode !== 'silent') {
+      if (this.bgmFileGain && this.bgmMode !== 'silent') {
+        const fg = this.bgmFileGain.gain;
+        const targetFile = this._getTargetFileBgmGain();
+        if (targetFile > 0.001) {
+          fg.cancelScheduledValues(now);
+          fg.setValueAtTime(Math.max(0.0001, fg.value), now);
+          fg.linearRampToValueAtTime(Math.max(0.0001, targetFile * Math.max(0.15, depth * 0.8)), now + 0.008);
+          fg.setValueAtTime(Math.max(0.0001, targetFile * Math.max(0.15, depth * 0.8)), now + 0.008 + holdSec);
+          fg.linearRampToValueAtTime(targetFile, now + 0.008 + holdSec + recoverSec * 1.2);
+        }
+      }
+      if (this.bgmGain && this._getActiveSynthBgmMode()) {
         const bg = this.bgmGain.gain;
         const targetBgm = this._getTargetBgmGain();
         bg.cancelScheduledValues(now);
@@ -218,39 +540,270 @@ class SynthAudio {
     try {
       const now = this.ctx.currentTime;
       this.bgmFilter.frequency.cancelScheduledValues(now);
-      this.bgmFilter.frequency.setValueAtTime(this.bgmFilter.frequency.value, now);
-      this.bgmFilter.frequency.exponentialRampToValueAtTime(flag ? 520 : 2600, now + 0.24);
+      this.bgmFilter.frequency.setValueAtTime(Math.max(80, this.bgmFilter.frequency.value), now);
+      this.bgmFilter.frequency.exponentialRampToValueAtTime(flag ? 520 : 20000, now + 0.24);
     } catch {
       // ignore
     }
   }
 
   _getTargetBgmGain() {
-    if (!this.enabled || !this.bgmEnabled || this.bgmMode === 'silent' || this.bgmVol <= 0.001) return 0.0001;
+    const synthMode = this._getActiveSynthBgmMode();
+    if (!synthMode) return 0.0001;
     const v = Math.max(0, Math.min(1.5, this.bgmVol));
-    if (this.bgmMode === 'mobs') return 0.42 * v;
-    if (this.bgmMode === 'boss') return 0.62 * v;
+    if (synthMode === 'mobs') return 0.42 * v;
+    if (synthMode === 'boss') return 0.62 * v;
     return 0.78 * v; // boss_phase2
+  }
+
+  // ---- ファイルSEプリロード＆低遅延再生（未配置SEはシンセSEへ自動フォールバック） ----
+  _preloadAllSeAssets() {
+    if (this._sePreloadStarted || typeof fetch !== 'function') return;
+    this._sePreloadStarted = true;
+    const keys = Object.keys(SE_ASSET_CATALOG);
+    let idx = 0;
+    const concurrency = 6;
+    const worker = async () => {
+      while (idx < keys.length) {
+        const k = keys[idx++];
+        await this._loadSeAsset(k);
+      }
+    };
+    for (let i = 0; i < concurrency; i++) {
+      worker();
+    }
+  }
+
+  async _loadSeAsset(key) {
+    const def = SE_ASSET_CATALOG[key];
+    if (!def || typeof fetch !== 'function') return null;
+    let entry = this.seCache.get(key);
+    if (entry) {
+      if (entry.status === 'fetched' && this.ctx) {
+        this._decodeSeEntry(entry);
+      }
+      return entry;
+    }
+    entry = {
+      key,
+      def,
+      status: 'fetching', // 'fetching' | 'fetched' | 'decoding' | 'ready' | 'missing'
+      rawBuffer: null,
+      audioBuffer: null,
+    };
+    this.seCache.set(key, entry);
+
+    for (const ext of SE_EXT_CANDIDATES) {
+      const url = `${SE_BASE_PATH}${def.file}.${ext}`;
+      try {
+        const res = await fetch(url, { cache: 'no-store' });
+        if (!res.ok) continue;
+        const arrBuf = await res.arrayBuffer();
+        if (!arrBuf || arrBuf.byteLength === 0) continue;
+        entry.rawBuffer = arrBuf;
+        entry.status = 'fetched';
+        if (this.ctx) {
+          await this._decodeSeEntry(entry);
+        }
+        return entry;
+      } catch {
+        // 次の拡張子候補へ
+      }
+    }
+    entry.status = 'missing';
+    return entry;
+  }
+
+  async _decodeSeEntry(entry) {
+    if (!this.ctx || !entry || entry.status !== 'fetched' || !entry.rawBuffer) return;
+    entry.status = 'decoding';
+    try {
+      const copy = entry.rawBuffer.slice(0);
+      const audioBuf = await this.ctx.decodeAudioData(copy);
+      entry.audioBuffer = audioBuf;
+      entry.rawBuffer = null;
+      entry.status = 'ready';
+    } catch {
+      entry.rawBuffer = null;
+      entry.status = 'missing';
+    }
+  }
+
+  _hasReadySeAsset(key) {
+    const entry = this.seCache.get(key);
+    return Boolean(entry && entry.status === 'ready' && entry.audioBuffer);
+  }
+
+  _playSeAsset(key, opts = {}) {
+    if (!this._canPlay() || !this.sfxEnabled) return false;
+    const entry = this.seCache.get(key);
+    if (!entry) {
+      this._loadSeAsset(key);
+      return false;
+    }
+    if (entry.status === 'fetched') {
+      this._decodeSeEntry(entry);
+      return false;
+    }
+    if (entry.status !== 'ready' || !entry.audioBuffer) return false;
+
+    const now = this.ctx.currentTime;
+    const dur = Math.min(2.5, entry.audioBuffer.duration || 0.25);
+    const congestionScale = this._acquireVoice(now + dur + 0.02);
+    if (congestionScale <= 0) return true; // ボイス上限到達時はシンセも鳴らさず静かに間引く
+
+    try {
+      const def = entry.def;
+      const src = this.ctx.createBufferSource();
+      src.buffer = entry.audioBuffer;
+      const jitter = typeof opts.pitchJitter === 'number' ? opts.pitchJitter : (def.pitchJitter || 0);
+      const baseRate = Number.isFinite(opts.rate) ? opts.rate : 1;
+      const finalRate = Math.max(0.5, Math.min(2.0, baseRate * (1 + (Math.random() * 2 - 1) * jitter)));
+      src.playbackRate.setValueAtTime(finalRate, now);
+
+      const g = this.ctx.createGain();
+      const gainScale = Number.isFinite(opts.gainScale) ? opts.gainScale : 1;
+      const vol = Math.max(0.0005, (def.gain || 0.8) * gainScale * EFFECT_CONFIG.masterVolume * congestionScale);
+      g.gain.setValueAtTime(vol, now);
+
+      const useImpact = opts.impact !== undefined ? Boolean(opts.impact) : Boolean(def.impact);
+      const dest = (useImpact && this.impactGain) ? this.impactGain : (this.outputNode || this.ctx.destination);
+      src.connect(g);
+      g.connect(dest);
+      src.start(now);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  _touchBeamLoopSe() {
+    if (!this._canPlay() || !this.sfxEnabled) return false;
+    const entry = this.seCache.get('se_beam_loop');
+    if (!entry || entry.status !== 'ready' || !entry.audioBuffer) return false;
+    this._beamLoopHoldTimer = 0.16;
+    if (this._beamLoopSource && this._beamLoopGain) {
+      try {
+        const now = this.ctx.currentTime;
+        const target = Math.max(0.001, (entry.def.gain || 0.62) * EFFECT_CONFIG.masterVolume);
+        this._beamLoopGain.gain.setTargetAtTime(target, now, 0.025);
+      } catch {
+        // ignore
+      }
+      return true;
+    }
+    try {
+      const now = this.ctx.currentTime;
+      const src = this.ctx.createBufferSource();
+      src.buffer = entry.audioBuffer;
+      src.loop = true;
+      const g = this.ctx.createGain();
+      const target = Math.max(0.001, (entry.def.gain || 0.62) * EFFECT_CONFIG.masterVolume);
+      g.gain.setValueAtTime(0.0001, now);
+      g.gain.linearRampToValueAtTime(target, now + 0.045);
+      src.connect(g);
+      g.connect(this.outputNode || this.ctx.destination);
+      src.start(now);
+      this._beamLoopSource = src;
+      this._beamLoopGain = g;
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  _stopBeamLoopSe() {
+    const src = this._beamLoopSource;
+    const g = this._beamLoopGain;
+    this._beamLoopSource = null;
+    this._beamLoopGain = null;
+    if (src && g && this.ctx) {
+      const now = this.ctx.currentTime;
+      try {
+        g.gain.cancelScheduledValues(now);
+        g.gain.setValueAtTime(Math.max(0.0001, g.gain.value), now);
+        g.gain.linearRampToValueAtTime(0.0001, now + 0.08);
+        src.stop(now + 0.095);
+      } catch {
+        try { src.stop(); } catch { /* ignore */ }
+      }
+    }
+  }
+
+  /**
+   * 次に流す予定のBGMを事前にプリフェッチ＆デコード（ボス着地時の遅延ゼロ起動用）
+   */
+  preloadBgm(key) {
+    if (!key || key === 'silent' || !BGM_TRACK_CATALOG[key]) return;
+    this._getOrCreateBgmEntry(key);
+  }
+
+  /**
+   * 雑魚戦BGM等を直前で急速フェードアウト（ボス出現アラート直前演出用）
+   */
+  fastFadeOutBgm(durationSec = 0.16) {
+    const dur = Math.max(0.04, Number(durationSec) || 0.16);
+    this.bgmMode = 'silent';
+    if (!this.ctx) return;
+    const now = this.ctx.currentTime;
+    for (const entry of this.bgmCache.values()) {
+      entry.fade = 0;
+      if (entry.source && entry.gainNode) {
+        const src = entry.source;
+        const g = entry.gainNode;
+        entry.source = null;
+        entry.gainNode = null;
+        src._manualStop = true;
+        try {
+          g.gain.cancelScheduledValues(now);
+          g.gain.setValueAtTime(Math.max(0.0001, g.gain.value), now);
+          g.gain.linearRampToValueAtTime(0.0001, now + dur);
+          src.stop(now + dur + 0.02);
+        } catch {
+          try { src.stop(); } catch { /* ignore */ }
+        }
+      }
+    }
+    if (this.bgmGain) {
+      try {
+        this.bgmGain.gain.cancelScheduledValues(now);
+        this.bgmGain.gain.setValueAtTime(Math.max(0.0001, this.bgmGain.gain.value), now);
+        this.bgmGain.gain.linearRampToValueAtTime(0.0001, now + dur);
+      } catch {
+        // ignore
+      }
+    }
   }
 
   setBgmMode(mode) {
     const next = mode || 'silent';
     if (this.bgmMode === next) return;
     this.bgmMode = next;
+
+    if (next !== 'silent' && BGM_TRACK_CATALOG[next]) {
+      const entry = this._getOrCreateBgmEntry(next);
+      if (entry) {
+        entry.endedOnce = false;
+        if (entry.status === 'ready' && this.ctx && this.ctx.state === 'running' && this.enabled && this.bgmEnabled) {
+          this._startBufferTrack(entry);
+        }
+      }
+    }
+
     if (!this.ctx || !this.bgmGain) return;
     try {
       const now = this.ctx.currentTime;
       const target = this._getTargetBgmGain();
       this.bgmGain.gain.cancelScheduledValues(now);
       this.bgmGain.gain.setValueAtTime(Math.max(0.0001, this.bgmGain.gain.value), now);
-      this.bgmGain.gain.linearRampToValueAtTime(target, now + (next === 'silent' ? 0.25 : 0.45));
+      this.bgmGain.gain.linearRampToValueAtTime(target, now + (target <= 0.001 ? 0.25 : 0.45));
     } catch {
       // ignore
     }
   }
 
   _bgmTone(type, freqStart, freqEnd, duration, gainPeak) {
-    if (!this._canPlay() || !this.bgmFilter) return;
+    if (!this._canPlay() || !this.bgmSynthFilter) return;
     try {
       const now = this.ctx.currentTime;
       const osc = this.ctx.createOscillator();
@@ -265,7 +818,7 @@ class SynthAudio {
       g.gain.linearRampToValueAtTime(peak, now + 0.006);
       g.gain.exponentialRampToValueAtTime(0.0001, now + duration);
       osc.connect(g);
-      g.connect(this.bgmFilter);
+      g.connect(this.bgmSynthFilter);
       osc.start(now);
       osc.stop(now + duration + 0.02);
     } catch {
@@ -274,7 +827,7 @@ class SynthAudio {
   }
 
   _bgmHat(duration, gainPeak, filterFreq = 6200) {
-    if (!this._canPlay() || !this.bgmFilter) return;
+    if (!this._canPlay() || !this.bgmSynthFilter) return;
     try {
       const now = this.ctx.currentTime;
       const sr = this.ctx.sampleRate;
@@ -293,7 +846,7 @@ class SynthAudio {
       g.gain.exponentialRampToValueAtTime(0.0001, now + duration);
       src.connect(hp);
       hp.connect(g);
-      g.connect(this.bgmFilter);
+      g.connect(this.bgmSynthFilter);
       src.start(now);
       src.stop(now + duration + 0.015);
     } catch {
@@ -302,8 +855,52 @@ class SynthAudio {
   }
 
   updateBgm(dt) {
+    const safeDt = Math.min(0.1, Math.max(0, dt || 0));
+    const ctxReady = Boolean(this.ctx && this.ctx.state === 'running' && !this._pausedByVisibility);
+    const canHearBgm = ctxReady && this.enabled && this.bgmEnabled && this.bgmVol > 0.001;
+
+    // 0. ビーム照射ループSE（se_beam_loop）のホールド終了監視
+    if (this._beamLoopSource) {
+      this._beamLoopHoldTimer -= safeDt;
+      if (this._beamLoopHoldTimer <= 0 || !ctxReady || !this.sfxEnabled) {
+        this._stopBeamLoopSe();
+      }
+    }
+
+    // 1. Web Audio API ファイルBGMの完全ギャップレス再生＆クロスフェード
+    if (ctxReady) {
+      const now = this.ctx.currentTime;
+      for (const entry of this.bgmCache.values()) {
+        if (entry.status !== 'ready') continue;
+        const isTarget = canHearBgm && entry.key === this.bgmMode && (entry.def.loop || !entry.endedOnce);
+        if (isTarget) {
+          if (!entry.source) {
+            this._startBufferTrack(entry);
+          }
+          if (entry.source) {
+            entry.fade = Math.min(1, entry.fade + safeDt / 0.42);
+          }
+        } else {
+          entry.fade = Math.max(0, entry.fade - safeDt / 0.32);
+          if (entry.fade <= 0.001 && entry.source) {
+            this._stopBufferTrack(entry);
+          }
+        }
+        if (entry.gainNode) {
+          try {
+            const targetGain = Math.max(0.0001, entry.fade * (entry.def.gain || 0.72));
+            entry.gainNode.gain.setTargetAtTime(targetGain, now, 0.018);
+          } catch {
+            // ignore
+          }
+        }
+      }
+    }
+
+    // 2. フォールバック用シンセBGM（未配置の戦闘曲のみ稼働）
+    const synthMode = this._getActiveSynthBgmMode();
     if (!this.ctx || !this.bgmGain) return;
-    if (!this.enabled || !this.bgmEnabled || this.bgmMode === 'silent' || this.ctx.state !== 'running') {
+    if (!synthMode || this.ctx.state !== 'running') {
       if (this.bgmGain.gain.value > 0.002) {
         try {
           const now = this.ctx.currentTime;
@@ -316,9 +913,9 @@ class SynthAudio {
       return;
     }
 
-    const bpm = this.bgmMode === 'boss_phase2' ? 142 : this.bgmMode === 'boss' ? 132 : 120;
+    const bpm = synthMode === 'boss_phase2' ? 142 : synthMode === 'boss' ? 132 : 120;
     const stepDur = 60 / bpm / 4; // 16分音符
-    this.bgmStepAccum += Math.min(0.08, dt);
+    this.bgmStepAccum += Math.min(0.08, safeDt);
     if (this.bgmStepAccum < stepDur) return;
     this.bgmStepAccum -= stepDur;
 
@@ -330,7 +927,7 @@ class SynthAudio {
     const rootNotes = [73.42, 73.42, 77.78, 65.41]; // D2, D2, Eb2, C2
     const root = rootNotes[bar];
 
-    if (this.bgmMode === 'mobs') {
+    if (synthMode === 'mobs') {
       // 通常戦：控えめな低音パルスで集中力だけを引き上げる
       if (step % 4 === 0) {
         this._bgmTone('triangle', root, root * 0.99, 0.16, 0.22);
@@ -340,7 +937,7 @@ class SynthAudio {
       if (step === 0 || step === 8) {
         this._bgmTone('sine', 96, 40, 0.11, 0.2);
       }
-    } else if (this.bgmMode === 'boss') {
+    } else if (synthMode === 'boss') {
       // ボス戦：タイトな低音ドライブ＋ドライなキック＆金属チック
       const bassMult = [1, 0, 1, 0, 1, 0, 1.189, 0, 1, 0, 1, 0, 1.335, 0, 1.059, 0][step];
       if (bassMult > 0) {
@@ -356,7 +953,7 @@ class SynthAudio {
         this._bgmHat(0.02, 0.045, 7600);
       }
     } else {
-      // ボス佳境（HP50%以下／ブレイク中）：16分駆動＋冷たい高音アルペジオ
+      // ボス佳境（後方互換フォールバック）：16分駆動＋冷たい高音アルペジオ
       const bassMult = [1, 1, 0, 1, 1, 0, 1.189, 1, 1, 1, 0, 1, 1.335, 0, 1.498, 1.059][step];
       if (bassMult > 0) {
         this._bgmTone('sawtooth', root * bassMult, root * bassMult * 0.99, 0.1, 0.22);
@@ -368,7 +965,6 @@ class SynthAudio {
         this._bgmHat(0.055, 0.15, 2900);
       }
       this._bgmHat(0.018, step % 2 === 0 ? 0.05 : 0.08, 7200);
-      // 緊張感を高める高域パルス（4ステップに1回）
       const arpNotes = [293.66, 311.13, 349.23, 440.0]; // D4, Eb4, F4, A4
       if (step % 2 === 0) {
         const arp = arpNotes[(step / 2 + bar) % arpNotes.length];
@@ -494,6 +1090,7 @@ class SynthAudio {
     if (!this._acquireChannel('parryMelee', 0.05, 2, 0.24)) return;
     // 瞬間ダッキングを貫通して響く鋭い金属弾き音
     this.duckAudio(0.18, 0.06, 0.14);
+    if (this._playSeAsset('se_parry_melee')) return;
     this._tone('triangle', 1280, 960, 0.24, 0.92, 0, true);
     this._tone('sine', 2460, 1980, 0.3, 0.65, 0, true);
     this._tone('square', 420, 160, 0.08, 0.44, 0, true);
@@ -502,6 +1099,7 @@ class SynthAudio {
 
   playParryBullet() {
     if (!this._acquireChannel('parryBullet', 0.045, 2, 0.16)) return;
+    if (this._playSeAsset('se_parry_bullet')) return;
     // スターウォーズ風の鋭い反射レーザー音
     this._tone('sawtooth', 980, 2200, 0.09, 0.52);
     this._tone('sine', 1960, 1180, 0.16, 0.6, 0.02);
@@ -514,6 +1112,7 @@ class SynthAudio {
   playParryMissile() {
     if (!this._acquireChannel('parryMissile', 0.05, 2, 0.22)) return;
     this.duckAudio(0.22, 0.05, 0.12);
+    if (this._playSeAsset('se_parry_missile')) return;
     this._tone('triangle', 1320, 2480, 0.1, 0.68, 0, true);
     this._tone('sine', 2640, 1980, 0.2, 0.58, 0.015, true);
     this._tone('sine', 980, 1560, 0.11, 0.42, 0.04, true);
@@ -522,12 +1121,14 @@ class SynthAudio {
 
   playGuard(isHeavy) {
     if (!this._acquireChannel('guard', 0.05, 2, 0.11)) return;
+    if (this._playSeAsset('se_guard', isHeavy ? { rate: 0.75, gainScale: 1.15 } : {})) return;
     this._tone('triangle', isHeavy ? 240 : 320, 95, 0.11, isHeavy ? 0.75 : 0.55);
     this._noise(0.07, 0.36, 900, 'lowpass');
   }
 
   playBodyCollision(isBoss) {
     if (!this._acquireChannel('bodyCollision', 0.07, 2, 0.14)) return;
+    if (this._playSeAsset('se_collision', isBoss ? { rate: 0.76, gainScale: 1.15 } : { rate: 1.16, gainScale: 0.82 })) return;
     if (isBoss) {
       // 重厚な金属フレーム衝突音（ボスに弾かれる）
       this._tone('triangle', 175, 58, 0.15, 0.72);
@@ -542,15 +1143,28 @@ class SynthAudio {
 
   playGuardBreak() {
     if (!this._acquireChannel('guardBreak', 0.12, 1, 0.3)) return;
+    if (this._playSeAsset('se_guard_break')) return;
     this._tone('sawtooth', 360, 75, 0.32, 0.85);
     this._tone('square', 190, 55, 0.28, 0.65, 0.04);
     this._noise(0.24, 0.68, 1600, 'bandpass');
   }
 
-  playEnemyBreak() {
-    if (!this._acquireChannel('enemyBreak', 0.1, 1, 0.35)) return;
-    // 瞬間無音ダッキング＋重厚なブレイク衝撃＋高音の体幹崩壊決まり音
+  playMobBreak() {
+    if (!this._acquireChannel('mobBreak', 0.08, 2, 0.24)) return;
+    // 雑魚体幹ブレイク：連戦でも耳障りにならない軽快・硬質なクラック音
+    this.duckAudio(0.45, 0.04, 0.12);
+    if (this._playSeAsset('se_mob_break')) return;
+    this._tone('triangle', 260, 88, 0.22, 0.62, 0, true);
+    this._tone('triangle', 980, 1780, 0.16, 0.54, 0.015, true);
+    this._tone('sine', 1860, 2480, 0.2, 0.36, 0.04, true);
+    this._noise(0.13, 0.38, 2200, 'bandpass', 0, true);
+  }
+
+  playBossBreak() {
+    if (!this._acquireChannel('bossBreak', 0.12, 1, 0.42)) return;
+    // ボス体幹ブレイク：瞬間無音ダッキング＋重厚なブレイク衝撃＋高音の体幹崩壊決まり音
     this.duckAudio(0.1, 0.12, 0.22);
+    if (this._playSeAsset('se_boss_break')) return;
     this._tone('sawtooth', 148, 38, 0.46, 0.92, 0, true);
     this._tone('sine', 96, 32, 0.52, 0.85, 0, true);
     this._tone('triangle', 820, 1640, 0.26, 0.68, 0.025, true);
@@ -558,11 +1172,20 @@ class SynthAudio {
     this._noise(0.22, 0.55, 1400, 'bandpass', 0, true);
   }
 
+  playEnemyBreak(isBoss = false) {
+    if (isBoss) {
+      this.playBossBreak();
+    } else {
+      this.playMobBreak();
+    }
+  }
+
   /**
    * 強攻撃・ミサイル直前の「ピピッ！」警告ビープ（視認性・集中力を高める）
    */
   playDangerBeep(urgency = 1) {
     if (!this._acquireChannel('dangerBeep', 0.28, 1, 0.18)) return;
+    if (this._playSeAsset('se_enemy_beep', { rate: urgency >= 2 ? 1.12 : 1.0 })) return;
     this._tone('triangle', 1760, 1790, 0.042, 0.52, 0, true);
     this._tone('sine', 2340, 2390, 0.048, 0.58, 0.062, true);
     if (urgency >= 2) {
@@ -588,12 +1211,14 @@ class SynthAudio {
 
   playSaberSwing() {
     if (!this._acquireChannel('saberSwing', 0.05, 2, 0.11)) return;
+    if (this._playSeAsset('se_saber_swing')) return;
     this._tone('sine', 420, 180, 0.1, 0.35);
     this._noise(0.11, 0.3, 2200, 'bandpass');
   }
 
   playEnemySwing(isHeavy) {
     if (!this._acquireChannel('enemySwing', 0.06, 2, 0.15)) return;
+    if (this._playSeAsset('se_saber_swing', { rate: isHeavy ? 0.68 : 0.78, gainScale: isHeavy ? 1.05 : 0.88 })) return;
     this._tone('sawtooth', isHeavy ? 210 : 260, 85, 0.15, 0.38);
     this._noise(0.14, 0.36, isHeavy ? 1100 : 1600, 'bandpass');
   }
@@ -601,27 +1226,34 @@ class SynthAudio {
   playHitEnemy(isBreakCrit, postureReach = 0) {
     if (!this._acquireChannel('hitEnemy', 0.055, 2, 0.12)) return;
     if (isBreakCrit) {
+      if (this._playSeAsset('se_hit_crit')) return;
       this._tone('square', 520, 180, 0.12, 0.65);
       this._tone('triangle', 1120, 760, 0.16, 0.55);
-    } else if (postureReach > 0.01) {
-      // 体幹リーチ（残25%以下）：金属的な高域倍音が徐々にせり上がる高揚ヒット音
-      const boost = Math.min(1, postureReach);
-      this._tone('triangle', 360 + boost * 140, 150 + boost * 60, 0.095, 0.54);
-      this._tone('sine', 1240 + boost * 520, 1480 + boost * 640, 0.09, 0.24 + boost * 0.16);
     } else {
-      this._tone('triangle', 340, 130, 0.09, 0.52);
+      const reachRate = postureReach > 0.01 ? 1 + Math.min(1, postureReach) * 0.16 : 1;
+      if (this._playSeAsset('se_hit_enemy', { rate: reachRate })) return;
+      if (postureReach > 0.01) {
+        // 体幹リーチ（残25%以下）：金属的な高域倍音が徐々にせり上がる高揚ヒット音
+        const boost = Math.min(1, postureReach);
+        this._tone('triangle', 360 + boost * 140, 150 + boost * 60, 0.095, 0.54);
+        this._tone('sine', 1240 + boost * 520, 1480 + boost * 640, 0.09, 0.24 + boost * 0.16);
+      } else {
+        this._tone('triangle', 340, 130, 0.09, 0.52);
+      }
     }
     this._noise(0.06, 0.35, 2000, 'bandpass');
   }
 
   playHitPlayer() {
     if (!this._acquireChannel('hitPlayer', 0.08, 1, 0.2)) return;
+    if (this._playSeAsset('se_hit_player')) return;
     this._tone('sawtooth', 190, 62, 0.2, 0.85);
     this._noise(0.14, 0.55, 800, 'lowpass');
   }
 
   playDodge() {
     if (!this._acquireChannel('dodge', 0.06, 2, 0.13)) return;
+    if (this._playSeAsset('se_dodge')) return;
     // クイックブースト噴射音（鋭い高周波ジップ＋推進バーニア噴射）
     this._tone('sine', 340, 680, 0.09, 0.3);
     this._tone('sawtooth', 195, 72, 0.12, 0.28);
@@ -630,21 +1262,25 @@ class SynthAudio {
 
   playEnemyFire() {
     if (!this._acquireChannel('enemyFire', 0.06, 2, 0.11)) return;
+    if (this._playSeAsset('se_gun_fire', { rate: 0.72, gainScale: 0.92 })) return;
     this._tone('sawtooth', 620, 260, 0.11, 0.32);
   }
 
   playGunFire() {
     if (!this._acquireChannel('gunFire', 0.055, 2, 0.05)) return;
+    if (this._playSeAsset('se_gun_fire')) return;
     this._tone('square', 720, 260, 0.035, 0.14);
   }
 
   playPulse(isEcho = false) {
     if (!this._acquireChannel('pulse', 0.07, 2, 0.15)) return;
+    if (this._playSeAsset('se_pulse_wave', { gainScale: isEcho ? 0.72 : 1, rate: isEcho ? 1.12 : 1 })) return;
     this._tone('sine', isEcho ? 520 : 420, isEcho ? 1480 : 1280, 0.14, isEcho ? 0.28 : 0.38);
     this._noise(0.1, 0.24, 2200, 'bandpass');
   }
 
   playBeamHum() {
+    if (this._touchBeamLoopSe()) return;
     if (!this._acquireChannel('beamHum', 0.11, 2, 0.14)) return;
     this._tone('sawtooth', 165, 185, 0.12, 0.18);
     this._tone('triangle', 520, 480, 0.11, 0.12);
@@ -653,6 +1289,7 @@ class SynthAudio {
 
   playLowEnergy() {
     if (!this._acquireChannel('lowEnergy', 0.12, 1, 0.09)) return;
+    if (this._playSeAsset('se_ui_cancel')) return;
     this._tone('square', 165, 140, 0.08, 0.32);
   }
 
@@ -675,6 +1312,7 @@ class SynthAudio {
 
   playBossWarning() {
     if (!this._acquireChannel('bossWarn', 0.4, 1, 0.9)) return;
+    if (this._playSeAsset('se_boss_warning')) return;
     this._tone('sawtooth', 220, 180, 0.22, 0.55, 0);
     this._tone('sawtooth', 220, 180, 0.22, 0.55, 0.28);
     this._tone('square', 110, 82, 0.45, 0.45, 0.55);
@@ -682,6 +1320,7 @@ class SynthAudio {
 
   playBossLand() {
     if (!this._acquireChannel('bossLand', 0.2, 1, 0.45)) return;
+    if (this._playSeAsset('se_boss_land')) return;
     this._tone('sawtooth', 140, 38, 0.45, 0.85);
     this._tone('triangle', 260, 62, 0.38, 0.65);
     this._noise(0.3, 0.65, 900, 'lowpass');
@@ -689,18 +1328,21 @@ class SynthAudio {
 
   playMobDefeat() {
     if (!this._acquireChannel('mobDefeat', 0.065, 2, 0.16)) return;
+    if (this._playSeAsset('se_mob_defeat')) return;
     this._tone('triangle', 480, 140, 0.16, 0.5);
     this._noise(0.12, 0.38, 1600, 'bandpass');
   }
 
   playMissileLaunch() {
     if (!this._acquireChannel('missileLaunch', 0.06, 2, 0.08)) return;
+    if (this._playSeAsset('se_missile_launch')) return;
     this._tone('sawtooth', 360, 160, 0.07, 0.2);
     this._noise(0.06, 0.18, 2400, 'highpass');
   }
 
   playMissileChainExplosion(chainDepth = 0) {
     if (!this._acquireChannel('missileExplosion', 0.065, 2, 0.22)) return;
+    if (this._playSeAsset('se_missile_explode', { rate: 1 + Math.min(10, chainDepth) * 0.035 })) return;
     // 連鎖数に応じて澄んだ高域倍音が駆け上がる爽快な誘爆音（被弾の鈍い低音SEと差別化）
     const pitchBoost = Math.min(12, chainDepth) * 62;
     this._tone('triangle', 420 + pitchBoost * 0.45, 190 + pitchBoost * 0.2, 0.15, 0.42);
@@ -711,26 +1353,20 @@ class SynthAudio {
   playBreakAssaultStrike(isFinal = false) {
     if (!this._acquireChannel('breakAssault', 0.035, 3, 0.14)) return;
     if (isFinal) {
+      if (this._playSeAsset('se_break_finish')) return;
       this._tone('triangle', 1280, 420, 0.14, 0.48);
       this._tone('sawtooth', 320, 110, 0.16, 0.42);
       this._noise(0.11, 0.32, 2400, 'bandpass');
     } else {
+      if (this._playSeAsset('se_break_strike')) return;
       this._tone('triangle', 1420, 680, 0.075, 0.34);
       this._noise(0.055, 0.2, 3200, 'highpass');
     }
   }
 
-  playBossKillImpact() {
-    if (!this._acquireChannel('bossKillImpact', 0.2, 1, 0.7)) return;
-    // 決着ヒットの金属破断音＋時間減速サブベースドロップ
-    this._tone('sawtooth', 210, 34, 0.62, 0.92);
-    this._tone('sine', 120, 28, 0.7, 0.85);
-    this._tone('triangle', 980, 180, 0.22, 0.55);
-    this._noise(0.32, 0.7, 1500, 'bandpass');
-  }
-
   playBossSecondaryBlast(index = 0) {
     if (!this._acquireChannel('bossSecBlast', 0.08, 3, 0.34)) return;
+    if (this._playSeAsset('se_boss_blast', { rate: 0.94 + (index % 4) * 0.06 })) return;
     const pitch = 1 + (index % 4) * 0.12;
     this._tone('sawtooth', 145 * pitch, 38, 0.28, 0.62);
     this._tone('triangle', 420 * pitch, 95, 0.19, 0.44);
@@ -739,6 +1375,7 @@ class SynthAudio {
 
   playBossFinalDetonation() {
     if (!this._acquireChannel('bossFinalBoom', 0.3, 1, 1.1)) return;
+    if (this._playSeAsset('se_boss_final_boom')) return;
     // 炉心完全爆散の超重低音＋多層衝撃波
     this._tone('sawtooth', 160, 26, 0.85, 0.98);
     this._tone('sine', 92, 22, 1.05, 0.95);
@@ -747,44 +1384,16 @@ class SynthAudio {
     this._noise(0.38, 0.55, 2800, 'bandpass', 0.04);
   }
 
-  playMissionStart() {
-    if (!this._acquireChannel('missionStart', 0.25, 1, 0.55)) return;
-    // 鋭い出撃システム起動チャイム＋高速ブースター点火音
-    this._tone('triangle', 520, 1040, 0.09, 0.38, 0);
-    this._tone('triangle', 780, 1560, 0.11, 0.42, 0.08);
-    this._tone('sawtooth', 150, 58, 0.28, 0.45, 0.03);
-    this._noise(0.22, 0.36, 1900, 'bandpass', 0.03);
-  }
-
-  /**
-   * 戦闘中リアルタイム無線の「ザッ・ピッ」ノイズ＆送信音
-   */
-  playRadioChirp(isBoss = true) {
-    if (!this._acquireChannel('radioChirp', 0.35, 1, 0.14)) return;
-    this._noise(0.042, 0.18, 3200, 'bandpass', 0, true);
-    if (isBoss) {
-      this._tone('triangle', 1420, 1680, 0.032, 0.18, 0.025, true);
-      this._tone('sine', 1980, 1840, 0.035, 0.14, 0.06, true);
-    } else {
-      this._tone('sine', 1620, 2140, 0.035, 0.16, 0.02, true);
-    }
-  }
-
-  /**
-   * ボス着地後の静寂から戦闘開始する瞬間のロックオン確定「ピピッ！」音
-   */
-  playLockOnConfirm() {
-    if (!this._acquireChannel('lockConfirm', 0.2, 1, 0.22)) return;
-    this._tone('triangle', 1560, 1560, 0.038, 0.42, 0, true);
-    this._tone('sine', 2340, 2640, 0.085, 0.48, 0.058, true);
-  }
-
   /**
    * ボスHP50%移行時のエネルギー収束吸引音（静→動の溜め）
    */
   playPhaseShiftCharge() {
     if (!this._acquireChannel('phaseCharge', 0.4, 1, 0.36)) return;
     this.duckAudio(0.12, 0.28, 0.28);
+    if (this._playSeAsset('se_phase_shift')) {
+      this._phaseShiftAssetPlayedAt = this.ctx ? this.ctx.currentTime : 0;
+      return;
+    }
     this._tone('sine', 160, 740, 0.32, 0.42, 0, true);
     this._tone('triangle', 320, 1280, 0.3, 0.28, 0.02, true);
     this._noise(0.24, 0.22, 2400, 'bandpass', 0.04, true);
@@ -795,6 +1404,8 @@ class SynthAudio {
    */
   playPhaseShiftWave() {
     if (!this._acquireChannel('phaseWave', 0.4, 1, 0.5)) return;
+    if (this.ctx && this.ctx.currentTime - this._phaseShiftAssetPlayedAt < 1.2) return;
+    if (this._playSeAsset('se_phase_shift')) return;
     this._tone('sawtooth', 165, 38, 0.44, 0.8, 0, true);
     this._tone('sine', 108, 32, 0.5, 0.78, 0, true);
     this._tone('triangle', 980, 320, 0.22, 0.42, 0.02, true);
@@ -806,43 +1417,10 @@ class SynthAudio {
    */
   playReloadDone() {
     if (!this._acquireChannel('reloadDone', 0.12, 1, 0.09)) return;
+    if (this._playSeAsset('se_reload')) return;
     this._tone('triangle', 1480, 920, 0.024, 0.2);
     this._tone('sine', 2280, 1860, 0.036, 0.22, 0.036);
     this._noise(0.022, 0.14, 4800, 'highpass', 0.03);
-  }
-
-  /**
-   * 回避CD完了のごく小さな澄んだ準備完了クリック
-   */
-  playDodgeReady() {
-    if (!this._acquireChannel('dodgeReady', 0.14, 1, 0.05)) return;
-    this._tone('sine', 1920, 2480, 0.032, 0.11);
-  }
-
-  /**
-   * EN回復開始時の微細なコンデンサ復帰クリック
-   */
-  playEnChargeClick() {
-    if (!this._acquireChannel('enReady', 0.35, 1, 0.05)) return;
-    this._tone('triangle', 1180, 1520, 0.035, 0.09);
-  }
-
-  /**
-   * 急反転時の姿勢制御バーニア微細噴射音
-   */
-  playAttitudeJet() {
-    if (!this._acquireChannel('attitudeJet', 0.18, 1, 0.07)) return;
-    this._noise(0.055, 0.13, 3200, 'bandpass');
-    this._tone('sine', 420, 260, 0.045, 0.08);
-  }
-
-  /**
-   * 弾丸かすり（グレイズ）の風切り＋装甲微細スパーク音
-   */
-  playGraze() {
-    if (!this._acquireChannel('graze', 0.065, 2, 0.07)) return;
-    this._tone('sine', 1760, 2860, 0.042, 0.15);
-    this._noise(0.045, 0.14, 5200, 'highpass');
   }
 
   /**
@@ -860,6 +1438,7 @@ class SynthAudio {
   playOverdriveActivate() {
     if (!this._acquireChannel('overdriveOn', 0.3, 1, 0.65)) return;
     this.duckAudio(0.14, 0.16, 0.24);
+    if (this._playSeAsset('se_overdrive_on')) return;
     this._tone('sawtooth', 180, 520, 0.22, 0.52, 0, true);
     this._tone('sine', 110, 38, 0.55, 0.85, 0.14, true);
     this._tone('triangle', 880, 1760, 0.28, 0.48, 0.14, true);
@@ -872,6 +1451,7 @@ class SynthAudio {
    */
   playAnomalyWarning() {
     if (!this._acquireChannel('anomalyWarn', 0.4, 1, 0.72)) return;
+    if (this._playSeAsset('se_anomaly_warn')) return;
     this._noise(0.055, 0.34, 4800, 'bandpass', 0, true);
     this._tone('square', 1980, 920, 0.055, 0.34, 0.03, true);
     this._tone('square', 2480, 2480, 0.045, 0.36, 0.12, true);
@@ -886,19 +1466,25 @@ class SynthAudio {
    */
   playAnomalyPulse() {
     if (!this._acquireChannel('anomalyPulse', 0.2, 1, 0.42)) return;
+    if (this._playSeAsset('se_pulse_wave', { rate: 0.68, gainScale: 1.18, impact: true })) return;
     this._tone('sawtooth', 240, 52, 0.36, 0.72, 0, true);
     this._tone('sine', 680, 1420, 0.18, 0.44, 0.01, true);
     this._noise(0.22, 0.42, 1900, 'bandpass', 0, true);
   }
 
   /**
-   * ERR-500 瞬間ワープ音
+   * 敵・ボスの瞬間ワープ音（ERR-500 / SHOOTING STAR 共通）
    */
-  playAnomalyWarp() {
+  playEnemyWarp() {
     if (!this._acquireChannel('anomalyWarp', 0.15, 1, 0.22)) return;
+    if (this._playSeAsset('se_enemy_warp')) return;
     this._tone('sine', 1960, 420, 0.14, 0.36);
     this._tone('triangle', 620, 2240, 0.12, 0.3, 0.06);
     this._noise(0.08, 0.22, 4200, 'highpass', 0.02);
+  }
+
+  playAnomalyWarp() {
+    this.playEnemyWarp();
   }
 
   /**
@@ -907,6 +1493,7 @@ class SynthAudio {
   playAnomalyPurge() {
     if (!this._acquireChannel('anomalyPurge', 0.25, 1, 0.6)) return;
     this.duckAudio(0.16, 0.12, 0.22);
+    if (this._playSeAsset('se_overdrive_on')) return;
     this._tone('triangle', 587.33, 880, 0.14, 0.54, 0, true);
     this._tone('sine', 880, 1174.66, 0.18, 0.56, 0.09, true);
     this._tone('sine', 1174.66, 1760, 0.32, 0.52, 0.18, true);
@@ -925,6 +1512,7 @@ class SynthAudio {
   playUniqueDrop() {
     if (!this._acquireChannel('uniqueDrop', 0.15, 2, 0.85)) return;
     this.duckAudio(0.22, 0.15, 0.28);
+    if (this._playSeAsset('se_unique_drop')) return;
     // 黄金ユニークドロップ専用：荘厳な上昇ベル＆重低音インパクトファンファーレ
     this._tone('sine', 110, 82, 0.65, 0.52, 0, true);
     this._tone('triangle', 523.25, 523.25, 0.38, 0.42, 0.02, true);
@@ -935,30 +1523,29 @@ class SynthAudio {
   }
 
   // ---- UI操作SE（戦術端末の乾いた電子・メカニカル操作音） ----
-  playUiHover() {
-    if (!this._acquireChannel('uiHover', 0.035, 1, 0.035)) return;
-    this._tone('sine', 1120, 1280, 0.028, 0.11, 0, true);
-  }
-
   playUiClick() {
     if (!this._acquireChannel('uiClick', 0.04, 2, 0.06)) return;
+    if (this._playSeAsset('se_ui_click')) return;
     this._tone('triangle', 780, 1080, 0.045, 0.24, 0, true);
     this._tone('sine', 1560, 1560, 0.032, 0.12, 0.012, true);
   }
 
   playUiCancel() {
     if (!this._acquireChannel('uiCancel', 0.05, 2, 0.08)) return;
+    if (this._playSeAsset('se_ui_cancel')) return;
     this._tone('triangle', 560, 340, 0.068, 0.22, 0, true);
   }
 
   playUiTab() {
     if (!this._acquireChannel('uiTab', 0.045, 2, 0.07)) return;
+    if (this._playSeAsset('se_ui_tab')) return;
     this._tone('sine', 640, 960, 0.052, 0.2, 0, true);
     this._noise(0.025, 0.08, 4200, 'highpass', 0, true);
   }
 
   playUiEquip() {
     if (!this._acquireChannel('uiEquip', 0.05, 2, 0.12)) return;
+    if (this._playSeAsset('se_ui_equip')) return;
     this._tone('square', 240, 160, 0.035, 0.22, 0, true);
     this._tone('triangle', 680, 980, 0.075, 0.28, 0.028, true);
     this._noise(0.035, 0.16, 2600, 'bandpass', 0.01, true);
@@ -966,12 +1553,14 @@ class SynthAudio {
 
   playUiModRotate() {
     if (!this._acquireChannel('uiModRotate', 0.035, 2, 0.055)) return;
+    if (this._playSeAsset('se_ui_mod_rotate')) return;
     this._tone('triangle', 920, 620, 0.038, 0.2, 0, true);
     this._noise(0.022, 0.12, 3400, 'bandpass', 0, true);
   }
 
   playUiPatch() {
     if (!this._acquireChannel('uiPatch', 0.08, 2, 0.24)) return;
+    if (this._playSeAsset('se_ui_patch')) return;
     this._tone('sine', 440, 660, 0.09, 0.26, 0, true);
     this._tone('triangle', 660, 990, 0.12, 0.3, 0.06, true);
     this._tone('sine', 1320, 1320, 0.16, 0.24, 0.12, true);
@@ -979,12 +1568,14 @@ class SynthAudio {
 
   playUiSkill() {
     if (!this._acquireChannel('uiSkill', 0.05, 2, 0.18)) return;
+    if (this._playSeAsset('se_ui_skill')) return;
     this._tone('triangle', 587.33, 880, 0.11, 0.28, 0, true);
     this._tone('sine', 1174.66, 1174.66, 0.14, 0.22, 0.045, true);
   }
 
   playUiUnlock() {
     if (!this._acquireChannel('uiUnlock', 0.12, 2, 0.42)) return;
+    if (this._playSeAsset('se_ui_unlock')) return;
     this._tone('triangle', 523.25, 523.25, 0.14, 0.26, 0, true);
     this._tone('triangle', 659.25, 659.25, 0.16, 0.28, 0.07, true);
     this._tone('sine', 1046.5, 1046.5, 0.32, 0.32, 0.14, true);
@@ -992,6 +1583,7 @@ class SynthAudio {
 
   playUiError() {
     if (!this._acquireChannel('uiError', 0.08, 1, 0.14)) return;
+    if (this._playSeAsset('se_ui_error')) return;
     this._tone('sawtooth', 210, 160, 0.065, 0.22, 0, true);
     this._tone('sawtooth', 175, 130, 0.075, 0.2, 0.065, true);
   }
@@ -1075,11 +1667,10 @@ class EffectManager {
       width: 1.8,
       drag: 0.88,
     });
-    this.audio.playAttitudeJet();
   }
 
   /**
-   * 弾丸かすり（グレイズ）の極小シアン火花＆風切り音
+   * 弾丸かすり（グレイズ）の極小シアン火花
    */
   spawnGrazeSpark(x, y, bulletAngle) {
     this.spawnSparks(x, y, 5, {
@@ -1096,7 +1687,6 @@ class EffectManager {
       drag: 0.86,
     });
     this.spawnRing(x, y, 4, 22, '#6ef7ff', 1.6, 0.12);
-    this.audio.playGraze();
   }
 
   /**
@@ -1531,24 +2121,51 @@ class EffectManager {
     this.audio.playGuardBreak();
   }
 
-  playEnemyBreak(x, y) {
-    this.addShake(EFFECT_CONFIG.shakeEnemyBreak);
-    this.addFlash('#ffe066', 0.28, 0.24);
-    this.spawnRing(x, y, 16, 155, '#ffe066', 7, 0.36);
-    this.spawnRing(x, y, 10, 110, '#ffffff', 4, 0.26);
-    this.spawnSparks(x, y, EFFECT_CONFIG.breakSparkCount, {
-      color: '#ffe066',
-      secondaryColor: '#ffffff',
-      speedMin: 180,
-      speedMax: 660,
-      spread: Math.PI * 2,
-      lifeMin: 0.22,
-      lifeMax: 0.5,
-      length: 20,
-      width: 3.5,
-    });
-    this.spawnFloatingText(x, y - 42, 'BREAK!!', '#ffe066', 1.5, 1.0);
-    this.audio.playEnemyBreak();
+  playMobBreak(x, y) {
+    this.playEnemyBreak(x, y, false);
+  }
+
+  playBossBreak(x, y) {
+    this.playEnemyBreak(x, y, true);
+  }
+
+  playEnemyBreak(x, y, isBoss = false) {
+    if (isBoss) {
+      this.addShake(EFFECT_CONFIG.shakeEnemyBreak);
+      this.addFlash('#ffe066', 0.28, 0.24);
+      this.spawnRing(x, y, 16, 155, '#ffe066', 7, 0.36);
+      this.spawnRing(x, y, 10, 110, '#ffffff', 4, 0.26);
+      this.spawnSparks(x, y, EFFECT_CONFIG.breakSparkCount, {
+        color: '#ffe066',
+        secondaryColor: '#ffffff',
+        speedMin: 180,
+        speedMax: 660,
+        spread: Math.PI * 2,
+        lifeMin: 0.22,
+        lifeMax: 0.5,
+        length: 20,
+        width: 3.5,
+      });
+      this.spawnFloatingText(x, y - 42, 'BREAK!!', '#ffe066', 1.5, 1.0);
+    } else {
+      this.addShake(Math.max(4, EFFECT_CONFIG.shakeEnemyBreak * 0.52));
+      this.addFlash('#ffe066', 0.14, 0.14);
+      this.spawnRing(x, y, 10, 96, '#ffe066', 5, 0.26);
+      this.spawnRing(x, y, 6, 68, '#ffffff', 2.8, 0.2);
+      this.spawnSparks(x, y, Math.max(8, Math.round(EFFECT_CONFIG.breakSparkCount * 0.55)), {
+        color: '#ffe066',
+        secondaryColor: '#ffffff',
+        speedMin: 140,
+        speedMax: 460,
+        spread: Math.PI * 2,
+        lifeMin: 0.16,
+        lifeMax: 0.36,
+        length: 14,
+        width: 2.6,
+      });
+      this.spawnFloatingText(x, y - 34, 'BREAK!', '#ffe066', 1.2, 0.78);
+    }
+    this.audio.playEnemyBreak(Boolean(isBoss));
   }
 
   playSaberSwing(x, y, angle, arcAngle, radius, swingDir, color = '#5cf2ff') {
@@ -1641,7 +2258,6 @@ class EffectManager {
   }
 
   // UI操作SEラッパー
-  playUiHover() { this.audio.playUiHover(); }
   playUiClick() { this.audio.playUiClick(); }
   playUiCancel() { this.audio.playUiCancel(); }
   playUiTab() { this.audio.playUiTab(); }
@@ -1954,7 +2570,6 @@ class EffectManager {
       length: 20,
       width: 3.4,
     });
-    this.audio.playBossKillImpact();
   }
 
   playBossSecondaryExplosion(x, y, radius = 38, idx = 0) {
@@ -2046,7 +2661,6 @@ class EffectManager {
       length: 18,
       width: 2.6,
     });
-    this.audio.playMissionStart();
   }
 
   // ---- 更新・描画 ----
@@ -2401,7 +3015,7 @@ class EffectManager {
       }
     }
 
-    // 斬撃アーク
+    // 角張ったファセット斬撃アーク（多角形ブレード軌跡）
     for (const s of this.slashes) {
       const p = 1 - s.life / s.maxLife;
       const alpha = Math.max(0, 1 - p * p);
@@ -2410,42 +3024,62 @@ class EffectManager {
       const endA = s.angle + half;
       const outerR = s.radius * (0.96 + p * 0.08);
       const innerR = s.radius * (s.isHeavy ? 0.35 : 0.45);
+      const segs = Math.max(5, Math.min(9, Math.round(s.arcAngle / 0.32)));
 
       ctx.save();
       ctx.globalCompositeOperation = 'lighter';
+      ctx.lineCap = 'butt';
+      ctx.lineJoin = 'miter';
 
-      // 外側の淡い扇光
+      // 外側の角張った多角形扇光
       ctx.globalAlpha = alpha * 0.42 * allyAlpha;
       ctx.fillStyle = s.color;
       ctx.beginPath();
-      ctx.arc(s.x, s.y, outerR, startA, endA);
-      ctx.arc(s.x, s.y, innerR, endA, startA, true);
+      for (let i = 0; i <= segs; i++) {
+        const a = startA + ((endA - startA) * i) / segs;
+        const px = s.x + Math.cos(a) * outerR;
+        const py = s.y + Math.sin(a) * outerR;
+        if (i === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      }
+      for (let i = segs; i >= 0; i--) {
+        const a = startA + ((endA - startA) * i) / segs;
+        ctx.lineTo(s.x + Math.cos(a) * innerR, s.y + Math.sin(a) * innerR);
+      }
       ctx.closePath();
       ctx.fill();
 
-      // 鋭い外縁ブレードライン
+      // 鋭い角型外縁ブレードライン
+      const traceSlashEdge = (rad) => {
+        ctx.beginPath();
+        for (let i = 0; i <= segs; i++) {
+          const a = startA + ((endA - startA) * i) / segs;
+          const px = s.x + Math.cos(a) * rad;
+          const py = s.y + Math.sin(a) * rad;
+          if (i === 0) ctx.moveTo(px, py);
+          else ctx.lineTo(px, py);
+        }
+        ctx.stroke();
+      };
+
       ctx.globalAlpha = alpha * 0.95 * allyAlpha;
       ctx.strokeStyle = '#ffffff';
       ctx.lineWidth = (s.isHeavy ? 7 : 5) * (1 - p * 0.5);
-      ctx.lineCap = 'round';
-      ctx.beginPath();
-      ctx.arc(s.x, s.y, outerR - 2, startA, endA);
-      ctx.stroke();
+      traceSlashEdge(outerR - 2);
 
       ctx.strokeStyle = s.color;
       ctx.lineWidth = (s.isHeavy ? 13 : 10) * (1 - p * 0.4);
       ctx.globalAlpha = alpha * 0.65 * allyAlpha;
-      ctx.beginPath();
-      ctx.arc(s.x, s.y, outerR - 4, startA, endA);
-      ctx.stroke();
+      traceSlashEdge(outerR - 4);
 
       ctx.restore();
     }
 
-    // 衝撃波リング（単一コンポジット切替で軽量バッチ描画）
+    // 衝撃波リング（鋭角八角形ショックウェーブ）
     if (this.rings.length > 0) {
       ctx.save();
       ctx.globalCompositeOperation = 'lighter';
+      ctx.lineJoin = 'miter';
       for (const r of this.rings) {
         const p = 1 - r.life / r.maxLife;
         const easeOut = 1 - Math.pow(1 - p, 3);
@@ -2454,7 +3088,14 @@ class EffectManager {
         ctx.strokeStyle = r.color;
         ctx.lineWidth = Math.max(1, r.lineWidth * (1 - p * 0.7));
         ctx.beginPath();
-        ctx.arc(r.x, r.y, rad, 0, Math.PI * 2);
+        for (let k = 0; k < 8; k++) {
+          const a = Math.PI / 8 + (k / 8) * Math.PI * 2;
+          const px = r.x + Math.cos(a) * rad;
+          const py = r.y + Math.sin(a) * rad;
+          if (k === 0) ctx.moveTo(px, py);
+          else ctx.lineTo(px, py);
+        }
+        ctx.closePath();
         ctx.stroke();
       }
       ctx.restore();
@@ -2464,7 +3105,7 @@ class EffectManager {
     if (this.dashLines.length > 0) {
       ctx.save();
       ctx.globalCompositeOperation = 'lighter';
-      ctx.lineCap = 'round';
+      ctx.lineCap = 'butt';
       for (const dl of this.dashLines) {
         const p = 1 - dl.life / dl.maxLife;
         const alpha = Math.max(0, 1 - p * p);

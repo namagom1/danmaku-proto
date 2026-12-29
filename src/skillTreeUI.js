@@ -970,7 +970,7 @@ class SkillTreeUI {
     const res = this.mgr.allocate(nodeId);
     if (res.ok) {
       const node = this.mgr.nodeMap.get(nodeId);
-      if (this.hooks.onPlayChime) this.hooks.onPlayChime(true);
+      if (this.hooks.onPlayChime) this.hooks.onPlayChime('skill');
       const costTag = res.isStargazer ? ' (-1 ★ SG Pt)' : '';
       this.showToast(`取得: ${this._getNodeToastLabel(node)}${costTag}`, 'success');
       if (wasStartUnset && this.mgr.isRoot(nodeId) && this.mgr.shouldShowStargazerSelection()) {
@@ -980,22 +980,27 @@ class SkillTreeUI {
       if (this.mgr.canRespecStartTo(nodeId)) {
         this._trySwitchStartRoot(nodeId);
       } else {
+        if (this.hooks.onPlayChime) this.hooks.onPlayChime('error');
         this.showToast(
           'スタート地点を変更するには、取得済みノードをこの開始地点まで繋ぐか、他の通常ノードをすべて解除してください',
           'info'
         );
       }
     } else if (res.reason === 'no_sg_pt') {
+      if (this.hooks.onPlayChime) this.hooks.onPlayChime('error');
       this.showToast('スターゲイザーポイントが不足しています（マイルストーン報酬またはShift+Dで付与可能）', 'error');
     } else if (res.reason === 'no_sp') {
+      if (this.hooks.onPlayChime) this.hooks.onPlayChime('error');
       this.showToast('スキルポイントが不足しています（Shift+D のテストモードで付与可能）', 'error');
     } else {
+      if (this.hooks.onPlayChime) this.hooks.onPlayChime('error');
       this.showToast('開始ノードまたは取得済みノードに隣接する場所から取得してください', 'info');
     }
   }
 
   _trySwitchStartRoot(targetRootId) {
     if (!this.mgr.canRespecStartTo(targetRootId)) {
+      if (this.hooks.onPlayChime) this.hooks.onPlayChime('error');
       this.showToast(
         '残りのノードがこの開始地点と連結していないため変更できません（先に別ルートで繋いでください）',
         'error'
@@ -1005,7 +1010,7 @@ class SkillTreeUI {
     const cost = this._getRespecNodeCost();
     const money = this._getCurrentMoney();
     if (this.hooks.spendMoney && cost > 0 && money < cost) {
-      if (this.hooks.onPlayChime) this.hooks.onPlayChime(false);
+      if (this.hooks.onPlayChime) this.hooks.onPlayChime('error');
       this.showToast(
         `ゴールドが不足しています（スタート変更費用: $${cost.toLocaleString()} / 所持: $${money.toLocaleString()}）`,
         'error'
@@ -1024,13 +1029,14 @@ class SkillTreeUI {
       if (!ok) return;
     }
     if (this.hooks.spendMoney && cost > 0 && !this.hooks.spendMoney(cost)) {
+      if (this.hooks.onPlayChime) this.hooks.onPlayChime('error');
       this.showToast(`ゴールドが不足しています（スタート変更費用: $${cost.toLocaleString()}）`, 'error');
       return;
     }
     const res = this.mgr.respecStartTo(targetRootId);
     if (res.ok) {
       this.selectedNodeId = targetRootId;
-      if (this.hooks.onPlayChime) this.hooks.onPlayChime(true);
+      if (this.hooks.onPlayChime) this.hooks.onPlayChime('skill');
       const fromLabel = this._getStartNodeLabel(res.fromRoot);
       const toLabel = this._getStartNodeLabel(res.toRoot);
       const extra = [];
@@ -1041,6 +1047,7 @@ class SkillTreeUI {
       this.showToast(`スタート地点変更: ${fromLabel} → ${toLabel}${suffix}`, 'success');
       this.refreshUI();
     } else {
+      if (this.hooks.onPlayChime) this.hooks.onPlayChime('error');
       this.showToast('スタート地点を変更できませんでした', 'error');
     }
   }
@@ -1048,30 +1055,33 @@ class SkillTreeUI {
   _tryDeallocate(nodeId) {
     if (!this.mgr.isAllocated(nodeId)) return;
     if (!this.mgr.canDeallocate(nodeId)) {
+      if (this.hooks.onPlayChime) this.hooks.onPlayChime('error');
       this.showToast('このノードを解除すると先のノードが孤立します', 'error');
       return;
     }
     const cost = this._getRespecNodeCost();
     const money = this._getCurrentMoney();
     if (this.hooks.spendMoney && money < cost) {
-      if (this.hooks.onPlayChime) this.hooks.onPlayChime(false);
+      if (this.hooks.onPlayChime) this.hooks.onPlayChime('error');
       this.showToast(`ゴールドが不足しています（解除費用: $${cost.toLocaleString()} / 所持: $${money.toLocaleString()}）`, 'error');
       return;
     }
     if (this.hooks.spendMoney && cost > 0 && !this.hooks.spendMoney(cost)) {
+      if (this.hooks.onPlayChime) this.hooks.onPlayChime('error');
       this.showToast(`ゴールドが不足しています（解除費用: $${cost.toLocaleString()}）`, 'error');
       return;
     }
     const res = this.mgr.deallocate(nodeId);
     if (res.ok) {
       const node = this.mgr.nodeMap.get(nodeId);
-      if (this.hooks.onPlayChime) this.hooks.onPlayChime(false);
+      if (this.hooks.onPlayChime) this.hooks.onPlayChime('cancel');
       const costTag = res.isStargazer ? '+1 ★ SG Pt' : '+1 SP';
       const sgTag = res.refundedSg > 0 ? ` / +${res.refundedSg} ★ SG Pt返却` : '';
       const goldTag = cost > 0 ? ` / -$${cost.toLocaleString()}` : '';
       this.showToast(`解除 (${costTag}${sgTag}${goldTag}): ${this._getNodeToastLabel(node)}`, 'info');
       this.refreshUI();
     } else if (res.reason === 'breaks_connectivity') {
+      if (this.hooks.onPlayChime) this.hooks.onPlayChime('error');
       this.showToast('このノードを解除すると先のノードが孤立します', 'error');
     }
   }
@@ -1089,13 +1099,14 @@ class SkillTreeUI {
     document.getElementById('btn-st-reset')?.addEventListener('click', () => {
       const allocCount = this.mgr.allocatedIds.size;
       if (allocCount === 0 && !this.mgr.selectedStargazerId) {
+        if (this.hooks.onPlayChime) this.hooks.onPlayChime('error');
         this.showToast('リセットするスキルがありません', 'info');
         return;
       }
       const totalCost = this._getResetAllCost();
       const money = this._getCurrentMoney();
       if (this.hooks.spendMoney && totalCost > 0 && money < totalCost) {
-        if (this.hooks.onPlayChime) this.hooks.onPlayChime(false);
+        if (this.hooks.onPlayChime) this.hooks.onPlayChime('error');
         this.showToast(
           `ゴールドが不足しています（全リセット費用: $${totalCost.toLocaleString()} / 所持: $${money.toLocaleString()}）`,
           'error'
@@ -1103,6 +1114,7 @@ class SkillTreeUI {
         return;
       }
       if (this.hooks.spendMoney && totalCost > 0 && !this.hooks.spendMoney(totalCost)) {
+        if (this.hooks.onPlayChime) this.hooks.onPlayChime('error');
         this.showToast(`ゴールドが不足しています（全リセット費用: $${totalCost.toLocaleString()}）`, 'error');
         return;
       }
@@ -1110,7 +1122,7 @@ class SkillTreeUI {
       const refundedSg = this.mgr.getAllocatedStargazerCount();
       const refunded = this.mgr.resetAllAllocations();
       if (refunded > 0 || totalCost === 0) {
-        if (this.hooks.onPlayChime) this.hooks.onPlayChime(false);
+        if (this.hooks.onPlayChime) this.hooks.onPlayChime('cancel');
         const parts = [];
         if (refundedSp > 0) parts.push(`+${refundedSp} SP返却`);
         if (refundedSg > 0) parts.push(`+${refundedSg} ★SG返却`);
@@ -1141,13 +1153,15 @@ class SkillTreeUI {
       if (!this.previewStargazerId) return;
       const res = this.mgr.selectStargazer(this.previewStargazerId);
       if (res.ok) {
-        if (this.hooks.onPlayChime) this.hooks.onPlayChime(true);
+        if (this.hooks.onPlayChime) this.hooks.onPlayChime('unlock');
         this.closeStargazerModal();
         this.focusStargazerCenter();
         this.showToast(`★ スターゲイザー「${res.stargazer.name}」を選択しました！中央ツリーから取得できます`, 'success');
       } else if (res.reason === 'start_mismatch') {
+        if (this.hooks.onPlayChime) this.hooks.onPlayChime('error');
         this.showToast('現在の開始地点から経路を持つスターゲイザーのみ選択できます', 'error');
       } else if (res.reason === 'no_sg_pt') {
+        if (this.hooks.onPlayChime) this.hooks.onPlayChime('error');
         this.showToast('未使用のスターゲイザーポイントが不足しています', 'error');
       }
     });
@@ -1269,7 +1283,6 @@ class SkillTreeUI {
       btn.addEventListener('click', () => {
         const amt = Number(btn.dataset.tmGrantSp) || 0;
         this.mgr.addSkillPoints(amt);
-        if (this.hooks.onPlayChime) this.hooks.onPlayChime(true);
         this.showToast(`テストモード: +${amt} SP 付与！`, 'success');
       });
     });
@@ -1277,7 +1290,6 @@ class SkillTreeUI {
     document.getElementById('btn-tm-grant-money')?.addEventListener('click', () => {
       if (this.hooks.onGrantMoney) {
         this.hooks.onGrantMoney(1000);
-        if (this.hooks.onPlayChime) this.hooks.onPlayChime(true);
         this.showToast('テストモード: +$1000 付与！', 'success');
       }
     });
@@ -1285,7 +1297,6 @@ class SkillTreeUI {
     document.getElementById('btn-tm-grant-level')?.addEventListener('click', () => {
       if (this.hooks.onGrantLevel) {
         this.hooks.onGrantLevel(5);
-        if (this.hooks.onPlayChime) this.hooks.onPlayChime(true);
         this.showToast('テストモード: レベル +5！', 'success');
       }
     });
@@ -1293,7 +1304,6 @@ class SkillTreeUI {
     document.getElementById('btn-tm-grant-mods')?.addEventListener('click', () => {
       if (this.hooks.onGrantMods) {
         this.hooks.onGrantMods(5);
-        if (this.hooks.onPlayChime) this.hooks.onPlayChime(true);
         this.showToast('テストモード: ランダムMOD +5個 付与！', 'success');
       }
     });
@@ -1301,7 +1311,6 @@ class SkillTreeUI {
     document.getElementById('btn-tm-unlock-all')?.addEventListener('click', () => {
       if (this.hooks.onUnlockAll) {
         this.hooks.onUnlockAll();
-        if (this.hooks.onPlayChime) this.hooks.onPlayChime(true);
         this.showToast('全ミッション(M1〜M11)・全施設を一括解放しました！', 'success');
       }
     });
@@ -1314,7 +1323,6 @@ class SkillTreeUI {
     document.getElementById('btn-tm-alloc-all-described')?.addEventListener('click', () => {
       const count = this.mgr.allocateAllDescribedNodes();
       if (count > 0) {
-        if (this.hooks.onPlayChime) this.hooks.onPlayChime(true);
         this.showToast(`説明記述済みスキルと経路（計${count}ノード）を一括取得しました`, 'success');
       } else {
         this.showToast('説明記述済みスキルはすでに全て取得済みです', 'info');

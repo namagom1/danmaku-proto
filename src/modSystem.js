@@ -1118,6 +1118,52 @@ class ModManager {
   }
 
   /**
+   * 装備中スロット以外の装備品に付いたままのMOD件数を集計
+   */
+  countModsOnUnequipped(equippedWeaponUids) {
+    const eqSet =
+      equippedWeaponUids instanceof Set
+        ? equippedWeaponUids
+        : new Set(Array.isArray(equippedWeaponUids) ? equippedWeaponUids : []);
+    let modCount = 0;
+    let weaponCount = 0;
+    for (const [wId, list] of Object.entries(this.equipped)) {
+      if (eqSet.has(wId)) continue;
+      if (Array.isArray(list) && list.length > 0) {
+        modCount += list.length;
+        weaponCount += 1;
+      }
+    }
+    return { modCount, weaponCount };
+  }
+
+  /**
+   * 装備していない装備品に付いているMODを一括で外してインベントリへ回収
+   */
+  stripModsFromUnequipped(equippedWeaponUids) {
+    const eqSet =
+      equippedWeaponUids instanceof Set
+        ? equippedWeaponUids
+        : new Set(Array.isArray(equippedWeaponUids) ? equippedWeaponUids : []);
+    let removedMods = 0;
+    let affectedWeapons = 0;
+    for (const wId of Object.keys(this.equipped)) {
+      if (eqSet.has(wId)) continue;
+      const list = this.equipped[wId];
+      if (Array.isArray(list) && list.length > 0) {
+        removedMods += list.length;
+        affectedWeapons += 1;
+        this.equipped[wId] = [];
+      }
+    }
+    if (removedMods > 0) {
+      this._save();
+      this._emit();
+    }
+    return { removedMods, affectedWeapons };
+  }
+
+  /**
    * 武器付け替え時のMOD移行：
    * ・元武器のMODを新武器へ一括移動（同じ座標に収まるものはそのまま配置、枠未開放で入らないものは別位置・回転で自動再配置を試みる）
    * ・収まりきらなかったMODはインベントリへ戻して安全に保持

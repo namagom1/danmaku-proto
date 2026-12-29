@@ -1879,7 +1879,23 @@ class Player {
       this._onHpLost(lostHp, effects);
     }
 
-    return { outcome: 'hit', contactX: this.x, contactY: this.y, attackAngle };
+    // ボスからのヒット被弾時：攻撃の強さ（最大HP比・近接・クリティカル）に応じたヒットストップを通知
+    if (!isDot && isBossAttack && lostHp > 0 && typeof NS.onPlayerBossHit === 'function') {
+      const hpRatio = lostHp / Math.max(1, this.maxHp);
+      const meleeBonus = type === 'melee' ? 0.025 : 0;
+      const critBonus = critRes.isCrit ? 0.02 : 0;
+      const hitstopSec = Math.max(0.035, Math.min(0.135, 0.032 + hpRatio * 0.24 + meleeBonus + critBonus));
+      NS.onPlayerBossHit({
+        duration: hitstopSec,
+        damageTaken: lostHp,
+        incomingDmg,
+        hpRatio,
+        type,
+        isCrit: critRes.isCrit,
+      });
+    }
+
+    return { outcome: 'hit', contactX: this.x, contactY: this.y, attackAngle, damageTaken: lostHp, isBossAttack };
   }
 
   getSaberExtraSlashAngles(baseAngle) {
@@ -1951,13 +1967,9 @@ class Player {
   }
 
   update(dt, input, arenaWidth, arenaHeight, effects) {
-    // タイマー減算（準備完了クリック音トリガー付き）
-    const prevDodgeCd = this.dodgeCooldownTimer;
+    // タイマー減算
     if (this.dodgeCooldownTimer > 0) {
       this.dodgeCooldownTimer = Math.max(0, this.dodgeCooldownTimer - dt);
-      if (prevDodgeCd > 0 && this.dodgeCooldownTimer <= 0 && effects?.audio?.playDodgeReady) {
-        effects.audio.playDodgeReady();
-      }
     }
     if (this.attitudeJetCooldown > 0) this.attitudeJetCooldown = Math.max(0, this.attitudeJetCooldown - dt);
     if (this.uTurnBarrierCooldown > 0) this.uTurnBarrierCooldown = Math.max(0, this.uTurnBarrierCooldown - dt);
@@ -1971,18 +1983,8 @@ class Player {
     if (this.meleeParryTimer > 0) this.meleeParryTimer = Math.max(0, this.meleeParryTimer - dt);
     if (this.meleeParryCooldownTimer > 0) this.meleeParryCooldownTimer = Math.max(0, this.meleeParryCooldownTimer - dt);
     if (this.lowEnergyFlashTimer > 0) this.lowEnergyFlashTimer = Math.max(0, this.lowEnergyFlashTimer - dt);
-    const prevEnDelay = this.energyRegenDelayTimer;
     if (this.energyRegenDelayTimer > 0) {
       this.energyRegenDelayTimer = Math.max(0, this.energyRegenDelayTimer - dt);
-      if (
-        prevEnDelay > 0 &&
-        this.energyRegenDelayTimer <= 0 &&
-        !this.bloodMagic &&
-        this.energy < this.maxEnergy * 0.65 &&
-        effects?.audio?.playEnChargeClick
-      ) {
-        effects.audio.playEnChargeClick();
-      }
     }
     if (this.healCooldownTimer > 0) this.healCooldownTimer = Math.max(0, this.healCooldownTimer - dt);
     if (this.healFlashTimer > 0) this.healFlashTimer = Math.max(0, this.healFlashTimer - dt);
@@ -2989,69 +2991,84 @@ class Player {
       const innerR = Math.max(this.radius + 5, r - extraThick * 0.72);
       const parrying = this.isParrying();
 
+      // ファセット多角形シールド用パスヘルパー（丸弧ではなく角張った直線パネル）
+      const traceFacetArc = (rad, a0, a1, segs = 6, closeToCenter = false) => {
+        ctx.beginPath();
+        if (closeToCenter) ctx.moveTo(0, 0);
+        for (let i = 0; i <= segs; i++) {
+          const a = a0 + ((a1 - a0) * i) / segs;
+          const px = Math.cos(a) * rad;
+          const py = Math.sin(a) * rad;
+          if (i === 0 && !closeToCenter) ctx.moveTo(px, py);
+          else ctx.lineTo(px, py);
+        }
+        if (closeToCenter || fullCircle) ctx.closePath();
+      };
+      const shieldSegs = fullCircle ? 8 : Math.max(4, Math.min(8, Math.round((endA - startA) / 0.42)));
+
       ctx.save();
       ctx.globalCompositeOperation = 'lighter';
+      ctx.lineCap = 'butt';
+      ctx.lineJoin = 'miter';
 
       if (parrying) {
         const pulse = 0.75 + 0.25 * Math.sin(this.parryTimer * 65);
         ctx.strokeStyle = `rgba(110, 247, 255, ${0.42 * pulse})`;
         ctx.lineWidth = 14 + extraThick * 0.72;
-        ctx.lineCap = 'round';
-        ctx.beginPath();
-        ctx.arc(0, 0, bandCenterR, startA, endA);
+        traceFacetArc(bandCenterR, startA, endA, shieldSegs, false);
         ctx.stroke();
 
         ctx.strokeStyle = '#ffffff';
         ctx.lineWidth = 5.5 + Math.min(6, extraThick * 0.12);
-        ctx.beginPath();
-        ctx.arc(0, 0, r, startA, endA);
+        traceFacetArc(r, startA, endA, shieldSegs, false);
         ctx.stroke();
 
         if (extraThick > 2) {
           ctx.strokeStyle = `rgba(140, 250, 255, ${0.55 * pulse})`;
           ctx.lineWidth = 2.4;
-          ctx.beginPath();
-          ctx.arc(0, 0, innerR, startA, endA);
+          traceFacetArc(innerR, startA, endA, shieldSegs, false);
           ctx.stroke();
         }
 
         ctx.fillStyle = 'rgba(92, 242, 255, 0.14)';
-        ctx.beginPath();
-        if (!fullCircle) ctx.moveTo(0, 0);
-        ctx.arc(0, 0, r, startA, endA);
-        ctx.closePath();
+        traceFacetArc(r, startA, endA, shieldSegs, !fullCircle);
         ctx.fill();
       } else {
         ctx.strokeStyle = 'rgba(66, 153, 255, 0.35)';
         ctx.lineWidth = 10 + extraThick * 0.72;
-        ctx.lineCap = 'round';
-        ctx.beginPath();
-        ctx.arc(0, 0, bandCenterR, startA, endA);
+        traceFacetArc(bandCenterR, startA, endA, shieldSegs, false);
         ctx.stroke();
 
         ctx.strokeStyle = '#66b2ff';
         ctx.lineWidth = 3.5 + Math.min(5, extraThick * 0.12);
-        ctx.beginPath();
-        ctx.arc(0, 0, r, startA, endA);
+        traceFacetArc(r, startA, endA, shieldSegs, false);
         ctx.stroke();
 
         if (extraThick > 2) {
           ctx.strokeStyle = 'rgba(102, 178, 255, 0.52)';
           ctx.lineWidth = 2.2;
-          ctx.beginPath();
-          ctx.arc(0, 0, innerR, startA, endA);
+          traceFacetArc(innerR, startA, endA, shieldSegs, false);
           ctx.stroke();
         }
 
         ctx.fillStyle = 'rgba(66, 153, 255, 0.09)';
-        ctx.beginPath();
-        if (!fullCircle) ctx.moveTo(0, 0);
-        ctx.arc(0, 0, r, startA, endA);
-        ctx.closePath();
+        traceFacetArc(r, startA, endA, shieldSegs, !fullCircle);
         ctx.fill();
       }
       ctx.restore();
     }
+
+    const traceOctFrame = (rad, rot = Math.PI / 8) => {
+      ctx.beginPath();
+      for (let i = 0; i < 8; i++) {
+        const a = rot + (i / 8) * Math.PI * 2;
+        const px = Math.cos(a) * rad;
+        const py = Math.sin(a) * rad;
+        if (i === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      }
+      ctx.closePath();
+    };
 
     if (this.parryFlashTimer > 0) {
       ctx.save();
@@ -3059,8 +3076,7 @@ class Player {
       ctx.globalAlpha = this.parryFlashTimer / 0.18;
       ctx.strokeStyle = '#ffffff';
       ctx.lineWidth = 4;
-      ctx.beginPath();
-      ctx.arc(0, 0, this.radius + 14, 0, Math.PI * 2);
+      traceOctFrame(this.radius + 15);
       ctx.stroke();
       ctx.restore();
     }
@@ -3071,8 +3087,7 @@ class Player {
       ctx.globalAlpha = this.healFlashTimer / 0.28;
       ctx.strokeStyle = '#2ed573';
       ctx.lineWidth = 5;
-      ctx.beginPath();
-      ctx.arc(0, 0, this.radius + 12, 0, Math.PI * 2);
+      traceOctFrame(this.radius + 13);
       ctx.stroke();
       ctx.restore();
     }
@@ -3090,13 +3105,11 @@ class Player {
       for (const db of debuffBadges) {
         const txt = db.permanent ? db.label : `${db.label} ${db.t.toFixed(1)}`;
         const w = Math.max(54, ctx.measureText(txt).width + 10);
-        ctx.fillStyle = 'rgba(7, 11, 20, 0.86)';
+        ctx.fillStyle = 'rgba(7, 11, 20, 0.88)';
         ctx.strokeStyle = db.color;
         ctx.lineWidth = 1.2;
-        ctx.beginPath();
-        ctx.roundRect(bx - w / 2, by - 8, w, 16, 4);
-        ctx.fill();
-        ctx.stroke();
+        ctx.fillRect(bx - w / 2, by - 8, w, 16);
+        ctx.strokeRect(bx - w / 2, by - 8, w, 16);
         ctx.fillStyle = db.color;
         ctx.fillText(txt, bx, by + 0.5);
         bx += w + 4;
@@ -3123,7 +3136,7 @@ class Player {
       }
     }
 
-    // ---- 鉄人チャージオーブ表示（エメラルド系シールドオーブ） ----
+    // ---- 鉄人チャージオーブ表示（エメラルド系六角シールド結晶） ----
     if (this.ironCharges > 0) {
       const t = performance.now() * 0.0032;
       for (let i = 0; i < this.ironCharges; i++) {
@@ -3131,19 +3144,28 @@ class Player {
         const ox = Math.cos(a) * (this.radius + 25);
         const oy = Math.sin(a) * (this.radius + 25);
         ctx.save();
+        ctx.translate(ox, oy);
+        ctx.rotate(a);
         ctx.globalCompositeOperation = 'lighter';
         ctx.fillStyle = '#34d399';
-        ctx.beginPath();
-        ctx.arc(ox, oy, 4.6, 0, Math.PI * 2);
-        ctx.fill();
         ctx.strokeStyle = '#ffffff';
         ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        for (let k = 0; k < 6; k++) {
+          const ka = (k / 6) * Math.PI * 2;
+          const px = Math.cos(ka) * 5.2;
+          const py = Math.sin(ka) * 5.2;
+          if (k === 0) ctx.moveTo(px, py);
+          else ctx.lineTo(px, py);
+        }
+        ctx.closePath();
+        ctx.fill();
         ctx.stroke();
         ctx.restore();
       }
     }
 
-    // ---- 熱武器ビーム（熱エリア・マルチショット複数本対応・ユニーク装備時は黄金レーザー）描画 ----
+    // ---- 熱武器ビーム（角張った高出力レールレーザー・マルチショット複数本対応）描画 ----
     if (this.beamActive && this.isHeatWeaponEquipped()) {
       const beams = this.getActiveBeamAreas();
       const pulse = 0.88 + 0.12 * Math.sin(this.beamPulse);
@@ -3154,13 +3176,13 @@ class Player {
         ctx.save();
         ctx.rotate(beam.angle);
         ctx.globalCompositeOperation = 'lighter';
+        ctx.lineCap = 'butt';
 
-        // 1. 熱エリア外郭（赤橙 or 黄金の広がり：ダメージ判定ゾーン）
+        // 1. 熱エリア外郭（角型レーザー帯）
         ctx.strokeStyle = isGoldBeam
           ? `rgba(251, 191, 36, ${0.42 * pulse})`
           : `rgba(255, 72, 32, ${0.34 * pulse})`;
         ctx.lineWidth = beam.width;
-        ctx.lineCap = 'round';
         ctx.beginPath();
         ctx.moveTo(startX, 0);
         ctx.lineTo(endX, 0);
@@ -3178,12 +3200,11 @@ class Player {
         ctx.stroke();
         ctx.setLineDash([]);
 
-        // 3. 中間プラズマ層（オレンジ〜黄金 / 白金）
+        // 3. 中間プラズマ層
         ctx.strokeStyle = isGoldBeam
           ? `rgba(253, 224, 71, ${0.82 * pulse})`
           : `rgba(255, 168, 48, ${0.72 * pulse})`;
         ctx.lineWidth = beam.width * 0.52;
-        ctx.lineCap = 'round';
         ctx.beginPath();
         ctx.moveTo(startX, 0);
         ctx.lineTo(endX, 0);
@@ -3197,14 +3218,25 @@ class Player {
         ctx.lineTo(endX, 0);
         ctx.stroke();
 
-        // 5. 砲口＆先端熱フレア
-        ctx.fillStyle = isGoldBeam ? 'rgba(254, 240, 138, 0.88)' : 'rgba(255, 196, 86, 0.78)';
+        // 5. 砲口＆先端：鋭角ダイヤ閃光フレア
+        const rStart = beam.halfWidth * 0.85 * pulse;
+        ctx.fillStyle = isGoldBeam ? 'rgba(254, 240, 138, 0.9)' : 'rgba(255, 196, 86, 0.82)';
         ctx.beginPath();
-        ctx.arc(startX, 0, beam.halfWidth * 0.7 * pulse, 0, Math.PI * 2);
+        ctx.moveTo(startX + rStart * 1.2, 0);
+        ctx.lineTo(startX, -rStart);
+        ctx.lineTo(startX - rStart * 0.65, 0);
+        ctx.lineTo(startX, rStart);
+        ctx.closePath();
         ctx.fill();
-        ctx.fillStyle = isGoldBeam ? 'rgba(251, 191, 36, 0.68)' : 'rgba(255, 110, 48, 0.55)';
+
+        const rEnd = beam.halfWidth * 1.05 * pulse;
+        ctx.fillStyle = isGoldBeam ? 'rgba(251, 191, 36, 0.72)' : 'rgba(255, 110, 48, 0.62)';
         ctx.beginPath();
-        ctx.arc(endX, 0, beam.halfWidth * 0.9 * pulse, 0, Math.PI * 2);
+        ctx.moveTo(endX + rEnd * 1.3, 0);
+        ctx.lineTo(endX, -rEnd);
+        ctx.lineTo(endX - rEnd * 0.55, 0);
+        ctx.lineTo(endX, rEnd);
+        ctx.closePath();
         ctx.fill();
 
         ctx.restore();
@@ -3216,14 +3248,22 @@ class Player {
     const dodging = this.dodgeTimer > 0;
     const hurtBlink = this.hurtInvulnTimer > 0 && Math.floor(this.hurtInvulnTimer * 26) % 2 === 0;
 
-    // 回避無敵時間中：フェーズアウトを示す薄い灰色リング
+    // 回避無敵時間中：フェーズアウトを示す薄い灰色六角フレーム
     if (dodgeInvuln) {
       ctx.save();
-      ctx.strokeStyle = 'rgba(180, 188, 200, 0.55)';
+      ctx.strokeStyle = 'rgba(180, 188, 200, 0.58)';
       ctx.lineWidth = 2;
-      ctx.setLineDash([5, 4]);
+      ctx.setLineDash([6, 4]);
       ctx.beginPath();
-      ctx.arc(0, 0, this.radius + 7, 0, Math.PI * 2);
+      const hr = this.radius + 8;
+      for (let i = 0; i < 6; i++) {
+        const a = (i / 6) * Math.PI * 2;
+        const px = Math.cos(a) * hr;
+        const py = Math.sin(a) * hr;
+        if (i === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      }
+      ctx.closePath();
       ctx.stroke();
       ctx.setLineDash([]);
       ctx.restore();
@@ -3278,38 +3318,49 @@ class Player {
         ctx.save();
         ctx.rotate(wAngle);
 
+        const baseX = this.radius + 6;
+        const tipX = Math.max(baseX + 12, rodLength);
+        const shoulderX = tipX - Math.min(14, (tipX - baseX) * 0.28);
+        const halfW = 3.8 + rodSwingGlow * 2.2;
+
         if (this.saberState === 'active') {
           for (let i = 1; i <= 3; i++) {
-            const offset = -sDir * i * 0.17;
+            const offset = -sDir * i * 0.16;
+            const tw = Math.max(1.5, halfW * (1 - i * 0.22));
             ctx.save();
             ctx.rotate(offset);
             ctx.globalCompositeOperation = 'lighter';
-            ctx.strokeStyle = dodgeInvuln
+            ctx.fillStyle = dodgeInvuln
               ? `rgba(160, 168, 180, ${(0.3 / i) * rodSwingGlow})`
               : isGold
                 ? `rgba(251, 191, 36, ${(0.5 / i) * rodSwingGlow})`
                 : `rgba(92, 242, 255, ${(0.38 / i) * rodSwingGlow})`;
-            ctx.lineWidth = 8 - i;
-            ctx.lineCap = 'round';
             ctx.beginPath();
-            ctx.moveTo(this.radius * 0.65, 0);
-            ctx.lineTo(rodLength, 0);
-            ctx.stroke();
+            ctx.moveTo(baseX - 2, -tw);
+            ctx.lineTo(shoulderX, -tw * 0.85);
+            ctx.lineTo(tipX, 0);
+            ctx.lineTo(shoulderX, tw * 0.85);
+            ctx.lineTo(baseX - 2, tw);
+            ctx.closePath();
+            ctx.fill();
             ctx.restore();
           }
         }
 
-        ctx.strokeStyle = dodgeInvuln ? '#6b7280' : isGold ? '#d97706' : '#94a3b8';
-        ctx.lineWidth = 5;
-        ctx.lineCap = 'round';
-        ctx.beginPath();
-        ctx.moveTo(this.radius * 0.4, 0);
-        ctx.lineTo(this.radius + 7, 0);
-        ctx.stroke();
+        // 角張ったヒルト＆クロスガード（鍔）
+        ctx.fillStyle = dodgeInvuln ? '#6b7280' : isGold ? '#b45309' : '#334155';
+        ctx.strokeStyle = dodgeInvuln ? '#9ca3af' : isGold ? '#fde047' : '#94a3b8';
+        ctx.lineWidth = 1.4;
+        ctx.fillRect(this.radius * 0.36, -2.6, this.radius * 0.64 + 6, 5.2);
+        ctx.strokeRect(this.radius * 0.36, -2.6, this.radius * 0.64 + 6, 5.2);
+        // 鍔ガード
+        ctx.fillStyle = dodgeInvuln ? '#9ca3af' : isGold ? '#fde047' : '#cbd5e1';
+        ctx.fillRect(baseX - 3, -6.2, 3.6, 12.4);
 
+        // 鋭角先端を持つ多角形エネルギーブレード刀身
         ctx.save();
         if (!dodgeInvuln) ctx.globalCompositeOperation = 'lighter';
-        ctx.strokeStyle = dodgeInvuln
+        ctx.fillStyle = dodgeInvuln
           ? '#8b93a0'
           : isGold
             ? rodSwingGlow > 0.7
@@ -3317,20 +3368,27 @@ class Player {
               : 'rgba(251, 191, 36, 0.92)'
             : rodSwingGlow > 0.7
               ? '#6ef7ff'
-              : 'rgba(76, 232, 255, 0.85)';
-        ctx.lineWidth = 7 + rodSwingGlow * 4;
-        ctx.lineCap = 'round';
+              : 'rgba(76, 232, 255, 0.88)';
         ctx.beginPath();
-        ctx.moveTo(this.radius + 6, 0);
-        ctx.lineTo(rodLength, 0);
-        ctx.stroke();
+        ctx.moveTo(baseX, -halfW);
+        ctx.lineTo(shoulderX, -halfW * 0.82);
+        ctx.lineTo(tipX + 4, 0);
+        ctx.lineTo(shoulderX, halfW * 0.82);
+        ctx.lineTo(baseX, halfW);
+        ctx.closePath();
+        ctx.fill();
 
-        ctx.strokeStyle = dodgeInvuln ? '#cbd5e1' : isGold ? '#fffbeb' : '#ffffff';
-        ctx.lineWidth = 2.6 + rodSwingGlow * 1.4;
+        // 刀身白芯エッジ（角張り）
+        const cw = halfW * 0.42;
+        ctx.fillStyle = dodgeInvuln ? '#cbd5e1' : isGold ? '#fffbeb' : '#ffffff';
         ctx.beginPath();
-        ctx.moveTo(this.radius + 7, 0);
-        ctx.lineTo(rodLength - 2, 0);
-        ctx.stroke();
+        ctx.moveTo(baseX + 1, -cw);
+        ctx.lineTo(shoulderX + 2, -cw * 0.72);
+        ctx.lineTo(tipX + 1, 0);
+        ctx.lineTo(shoulderX + 2, cw * 0.72);
+        ctx.lineTo(baseX + 1, cw);
+        ctx.closePath();
+        ctx.fill();
         ctx.restore();
         ctx.restore();
       };
@@ -3399,78 +3457,75 @@ class Player {
 
     ctx.save();
     ctx.translate(this.x, this.y);
-    ctx.lineCap = 'round';
+    ctx.lineCap = 'butt';
+    ctx.lineJoin = 'miter';
 
-    // 1. 左アーク：EN残量（血の代償時は深紅）
-    const enStart = Math.PI * 0.72; // 左下
-    const enSpan = Math.PI * 0.56; // 左上方向へ伸びる
-    ctx.strokeStyle = 'rgba(8, 16, 30, 0.42)';
-    ctx.lineWidth = 2.6;
-    ctx.beginPath();
-    ctx.arc(0, 0, r, enStart, enStart + enSpan);
-    ctx.stroke();
+    const drawHudFacet = (rad, a0, a1, segs = 4) => {
+      ctx.beginPath();
+      for (let i = 0; i <= segs; i++) {
+        const a = a0 + ((a1 - a0) * i) / segs;
+        const px = Math.cos(a) * rad;
+        const py = Math.sin(a) * rad;
+        if (i === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      }
+      ctx.stroke();
+    };
+
+    // 1. 左ファセット計器：EN残量（血の代償時は深紅）
+    const enStart = Math.PI * 0.72;
+    const enSpan = Math.PI * 0.56;
+    ctx.strokeStyle = 'rgba(8, 16, 30, 0.46)';
+    ctx.lineWidth = 2.8;
+    drawHudFacet(r, enStart, enStart + enSpan, 4);
 
     if (this.bloodMagic) {
       ctx.strokeStyle = `rgba(255, 71, 87, ${0.42 + 0.22 * pulse})`;
-      ctx.lineWidth = 2.2;
-      ctx.beginPath();
-      ctx.arc(0, 0, r, enStart, enStart + enSpan * hpRatio);
-      ctx.stroke();
+      ctx.lineWidth = 2.4;
+      drawHudFacet(r, enStart, enStart + enSpan * hpRatio, 4);
     } else if (enRatio > 0.01) {
       ctx.strokeStyle = lowEn
         ? `rgba(255, 112, 72, ${0.58 + 0.4 * pulse})`
-        : 'rgba(92, 242, 255, 0.62)';
-      ctx.lineWidth = lowEn ? 2.8 : 2.2;
-      ctx.beginPath();
-      ctx.arc(0, 0, r, enStart, enStart + enSpan * enRatio);
-      ctx.stroke();
+        : 'rgba(92, 242, 255, 0.68)';
+      ctx.lineWidth = lowEn ? 2.8 : 2.3;
+      drawHudFacet(r, enStart, enStart + enSpan * enRatio, 4);
     } else if (lowEn) {
       ctx.strokeStyle = `rgba(255, 59, 92, ${0.45 + 0.5 * pulse})`;
-      ctx.lineWidth = 2.6;
-      ctx.beginPath();
-      ctx.arc(0, 0, r, enStart, enStart + enSpan);
-      ctx.stroke();
+      ctx.lineWidth = 2.8;
+      drawHudFacet(r, enStart, enStart + enSpan, 4);
     }
 
-    // 2. 右アーク：AP（HP）残量（満タン付近は邪魔にならない極薄、30%以下で鮮烈な警告色）
-    const hpStart = Math.PI * 0.28; // 右下
-    const hpSpan = Math.PI * 0.56; // 右上方向へ（反時計回り）
-    ctx.strokeStyle = lowHp ? `rgba(60, 12, 20, ${0.5 + 0.25 * pulse})` : 'rgba(8, 16, 30, 0.3)';
-    ctx.lineWidth = lowHp ? 3.0 : 2.2;
-    ctx.beginPath();
-    ctx.arc(0, 0, r, hpStart, hpStart - hpSpan, true);
-    ctx.stroke();
+    // 2. 右ファセット計器：AP（HP）残量
+    const hpStart = Math.PI * 0.28;
+    const hpSpan = Math.PI * 0.56;
+    ctx.strokeStyle = lowHp ? `rgba(60, 12, 20, ${0.5 + 0.25 * pulse})` : 'rgba(8, 16, 30, 0.34)';
+    ctx.lineWidth = lowHp ? 3.0 : 2.3;
+    drawHudFacet(r, hpStart, hpStart - hpSpan, 4);
 
     if (hpRatio > 0.005) {
       ctx.strokeStyle = lowHp
         ? `rgba(255, 59, 92, ${0.72 + 0.28 * pulse})`
         : midHp
-        ? 'rgba(251, 191, 36, 0.58)'
-        : 'rgba(52, 211, 153, 0.34)';
-      ctx.lineWidth = lowHp ? 3.2 : 2.1;
-      ctx.beginPath();
-      ctx.arc(0, 0, r, hpStart, hpStart - hpSpan * hpRatio, true);
-      ctx.stroke();
+        ? 'rgba(251, 191, 36, 0.62)'
+        : 'rgba(52, 211, 153, 0.38)';
+      ctx.lineWidth = lowHp ? 3.2 : 2.2;
+      drawHudFacet(r, hpStart, hpStart - hpSpan * hpRatio, 4);
     }
 
-    // 3. 上部マイクロアーク：機銃リロード中のみ進捗を表示
+    // 3. 上部角型リロード計器
     if (this.subReloadTimer > 0 && this.subReloadDuration > 0) {
       const reloadP = Math.max(0, Math.min(1, 1 - this.subReloadTimer / this.subReloadDuration));
       const relStart = -Math.PI * 0.68;
       const relSpan = Math.PI * 0.36;
-      ctx.strokeStyle = 'rgba(15, 23, 42, 0.55)';
-      ctx.lineWidth = 2.6;
-      ctx.beginPath();
-      ctx.arc(0, 0, r + 4, relStart, relStart + relSpan);
-      ctx.stroke();
+      ctx.strokeStyle = 'rgba(15, 23, 42, 0.58)';
+      ctx.lineWidth = 2.8;
+      drawHudFacet(r + 4, relStart, relStart + relSpan, 3);
       ctx.strokeStyle = '#fde047';
-      ctx.lineWidth = 2.6;
-      ctx.beginPath();
-      ctx.arc(0, 0, r + 4, relStart, relStart + relSpan * reloadP);
-      ctx.stroke();
+      ctx.lineWidth = 2.8;
+      drawHudFacet(r + 4, relStart, relStart + relSpan * reloadP, 3);
     }
 
-    // 4. 外周・危険方向インジケータ（強攻撃／近接ミサイル方向へ赤い極細シェブロン）
+    // 4. 外周・危険方向インジケータ（角張ったブラケット＋矢じりシェブロン）
     if (dangerInfo && Number.isFinite(dangerInfo.angle)) {
       const dr = r + 13;
       const a = dangerInfo.angle;
@@ -3480,11 +3535,7 @@ class Player {
       ctx.rotate(a);
       ctx.strokeStyle = col;
       ctx.lineWidth = urgency >= 2 ? 2.6 : 2.0;
-      // 外周アーク片
-      ctx.beginPath();
-      ctx.arc(0, 0, dr, -0.26, 0.26);
-      ctx.stroke();
-      // 矢じりシェブロン
+      drawHudFacet(dr, -0.26, 0.26, 2);
       ctx.fillStyle = col;
       ctx.beginPath();
       ctx.moveTo(dr + 7, 0);
@@ -3660,25 +3711,25 @@ class Player {
         ctx.fillRect(12, side * 17.5 - 1.8, 2.8, 1.5);
         ctx.fillRect(14, side * 20.8 - 1.5, 2.8, 1.4);
 
-        // 給弾ベルト曲線
+        // 角張った給弾ベルト（折れ線）
         ctx.strokeStyle = dodgeInvuln ? '#9ca3af' : '#fbbf24';
         ctx.lineWidth = 1.6;
         ctx.setLineDash([2, 2]);
         ctx.beginPath();
         ctx.moveTo(-11, side * 8);
-        ctx.quadraticCurveTo(-15, side * 13, -10, side * 17);
+        ctx.lineTo(-15, side * 12);
+        ctx.lineTo(-10, side * 17);
         ctx.stroke();
         ctx.setLineDash([]);
       }
     } else if (sg === 'CL-54') {
-      // 異常の星：3属性アンプルタンク＋生体インジェクター棘
+      // 異常の星：3属性角型キャニスター＋生体インジェクター棘
       const vials = [
         { y: -9, col: dodgeInvuln ? '#9ca3af' : '#ff4d6d' }, // 外傷
         { y: 0, col: dodgeInvuln ? '#cbd5e1' : '#38d9ff' },  // 帯磁
         { y: 9, col: dodgeInvuln ? '#9ca3af' : '#fb923c' },  // 余波
       ];
       for (const side of [-1, 1]) {
-        // 棘状インジェクター
         ctx.strokeStyle = trimColor;
         ctx.lineWidth = 1.6;
         ctx.beginPath();
@@ -3692,14 +3743,10 @@ class Player {
         ctx.fillStyle = '#140b1c';
         ctx.strokeStyle = trimColor;
         ctx.lineWidth = 1.2;
-        ctx.beginPath();
-        ctx.roundRect ? ctx.roundRect(-16, v.y - 3, 9, 6, 2.5) : ctx.rect(-16, v.y - 3, 9, 6);
-        ctx.fill();
-        ctx.stroke();
+        ctx.fillRect(-16, v.y - 3, 9, 6);
+        ctx.strokeRect(-16, v.y - 3, 9, 6);
         ctx.fillStyle = v.col;
-        ctx.beginPath();
-        ctx.arc(-11.5, v.y, 2.1, 0, Math.PI * 2);
-        ctx.fill();
+        ctx.fillRect(-13.5, v.y - 2, 4.2, 4);
       }
     } else if (sg === 'CL-57') {
       // 疾風の星：細長い後退ブレードウイング＆光尾スタビライザー
@@ -3760,15 +3807,17 @@ class Player {
       // 斬影の星：左腰〜背面へ斜めに差した長い刀の鞘（さや）！
       ctx.save();
       ctx.rotate(-0.26);
-      // 鞘本体（漆黒＋紫金の拵え）
+      // 鞘本体（直線折れの角張りタクティカル鞘）
       ctx.fillStyle = dodgeInvuln ? '#374151' : '#120a21';
       ctx.strokeStyle = dodgeInvuln ? '#cbd5e1' : '#e2e8f0';
       ctx.lineWidth = 1.5;
       ctx.beginPath();
       ctx.moveTo(-26, -15.5);
-      ctx.quadraticCurveTo(-5, -18.5, 11, -13.5);
+      ctx.lineTo(-5, -17.5);
+      ctx.lineTo(11, -13.5);
       ctx.lineTo(10, -10.0);
-      ctx.quadraticCurveTo(-5, -14.8, -25.5, -12.8);
+      ctx.lineTo(-5, -14.0);
+      ctx.lineTo(-25.5, -12.6);
       ctx.closePath();
       ctx.fill();
       ctx.stroke();
@@ -3778,12 +3827,13 @@ class Player {
       ctx.fillRect(6, -13.6, 3.2, 3.6);
       ctx.fillRect(-16, -15.6, 2.5, 3.1);
 
-      // 下緒（紫の組紐エネルギー帯）
+      // 下緒（直線折れのエネルギー帯）
       ctx.strokeStyle = pal.glow;
       ctx.lineWidth = 1.5;
       ctx.beginPath();
       ctx.moveTo(-10, -16.2);
-      ctx.quadraticCurveTo(-18, -21, -26 - speedRatio * 4, -19 + Math.sin(t * 8) * 1.8);
+      ctx.lineTo(-18, -20.5);
+      ctx.lineTo(-26 - speedRatio * 4, -19 + Math.sin(t * 8) * 1.8);
       ctx.stroke();
 
       // 抜刀していないときは柄（つか）と鍔（つば）が鞘口から覗く
@@ -3834,22 +3884,33 @@ class Player {
           ctx.lineWidth = 1.3;
           ctx.beginPath();
           ctx.moveTo(6, 0);
-          ctx.quadraticCurveTo(len * 0.55, side * 5.2, len, 0);
-          ctx.quadraticCurveTo(len * 0.55, -side * 3.0, 6, 0);
+          ctx.lineTo(len * 0.52, side * 4.8);
+          ctx.lineTo(len, 0);
+          ctx.lineTo(len * 0.52, -side * 2.8);
+          ctx.closePath();
           ctx.fill();
           ctx.stroke();
           ctx.restore();
         }
       }
-      // 背面の回転ナノ光輪
+      // 背面の回転ナノ六角光輪
+      ctx.save();
+      ctx.translate(-8, 0);
+      ctx.rotate(t * 2.2);
       ctx.strokeStyle = pal.glow;
       ctx.globalAlpha = 0.55 + pulse * 0.35;
       ctx.lineWidth = 1.8;
-      ctx.setLineDash([6, 4]);
       ctx.beginPath();
-      ctx.arc(-8, 0, 12.5, t * 2.2, t * 2.2 + Math.PI * 2);
+      for (let k = 0; k < 6; k++) {
+        const ka = (k / 6) * Math.PI * 2;
+        const px = Math.cos(ka) * 13;
+        const py = Math.sin(ka) * 13;
+        if (k === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      }
+      ctx.closePath();
       ctx.stroke();
-      ctx.setLineDash([]);
+      ctx.restore();
       ctx.restore();
     }
 
@@ -3947,15 +4008,28 @@ class Player {
     }
     if (goldCore) {
       ctx.save();
+      ctx.translate(-2.5 * bodyLen, 0);
+      ctx.rotate(t * 2.4);
       ctx.globalCompositeOperation = 'lighter';
       ctx.fillStyle = `rgba(251, 191, 36, ${0.42 + pulse * 0.25})`;
       ctx.beginPath();
-      ctx.arc(-2.5 * bodyLen, 0, 5.8, 0, Math.PI * 2);
+      ctx.moveTo(6.2, 0);
+      ctx.lineTo(0, -6.2);
+      ctx.lineTo(-6.2, 0);
+      ctx.lineTo(0, 6.2);
+      ctx.closePath();
       ctx.fill();
       ctx.strokeStyle = '#fef08a';
       ctx.lineWidth = 1.4;
       ctx.beginPath();
-      ctx.arc(-2.5 * bodyLen, 0, 8.2, t * 2.4, t * 2.4 + Math.PI * 1.4);
+      for (let k = 0; k < 6; k++) {
+        const ka = (k / 6) * Math.PI * 2;
+        const px = Math.cos(ka) * 8.6;
+        const py = Math.sin(ka) * 8.6;
+        if (k === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      }
+      ctx.closePath();
       ctx.stroke();
       ctx.restore();
     }

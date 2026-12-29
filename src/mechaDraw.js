@@ -39,12 +39,23 @@ function drawSeam(ctx, x1, y1, x2, y2, color = 'rgba(0,0,0,0.55)', lw = 1.6) {
   ctx.stroke();
 }
 
+function drawPolygon(ctx, cx, cy, r, sides, rot = 0) {
+  ctx.beginPath();
+  for (let i = 0; i < sides; i++) {
+    const a = rot + (i / sides) * Math.PI * 2;
+    const px = cx + Math.cos(a) * r;
+    const py = cy + Math.sin(a) * r;
+    if (i === 0) ctx.moveTo(px, py);
+    else ctx.lineTo(px, py);
+  }
+  ctx.closePath();
+}
+
 function drawRivets(ctx, pts, r = 1.7, color = 'rgba(220,238,255,0.45)') {
   ctx.fillStyle = color;
+  const s = r * 1.85;
   for (let i = 0; i < pts.length; i++) {
-    ctx.beginPath();
-    ctx.arc(pts[i][0], pts[i][1], r, 0, Math.PI * 2);
-    ctx.fill();
+    ctx.fillRect(pts[i][0] - s * 0.5, pts[i][1] - s * 0.5, s, s);
   }
 }
 
@@ -163,11 +174,11 @@ function drawHydraulicStrut(ctx, x1, y1, x2, y2, width = 5, sleeveCol = '#2a374d
   ctx.lineWidth = 1;
   ctx.fillRect(len * 0.14, -width * 0.52, len * 0.52, width * 1.04);
   ctx.strokeRect(len * 0.14, -width * 0.52, len * 0.52, width * 1.04);
-  // 関節ピン
+  // 角張った六角関節ボルト
   ctx.fillStyle = '#475569';
-  ctx.beginPath();
-  ctx.arc(0, 0, width * 0.55, 0, Math.PI * 2);
-  ctx.arc(len, 0, width * 0.55, 0, Math.PI * 2);
+  drawPolygon(ctx, 0, 0, width * 0.58, 6, Math.PI / 6);
+  ctx.fill();
+  drawPolygon(ctx, len, 0, width * 0.58, 6, Math.PI / 6);
   ctx.fill();
   ctx.restore();
 }
@@ -205,82 +216,82 @@ function drawSensorVisor(ctx, x, y, len, halfH, color, flash = false) {
     null,
     0
   );
-  // 光沢ハイライト
-  ctx.fillStyle = 'rgba(255,255,255,0.85)';
-  ctx.beginPath();
-  ctx.arc(len * 0.08, -halfH * 0.16, Math.max(1.6, halfH * 0.16), 0, Math.PI * 2);
-  ctx.fill();
+  // 鋭角ハイライトスリット
+  ctx.fillStyle = 'rgba(255,255,255,0.88)';
+  const hs = Math.max(2.2, halfH * 0.24);
+  drawPlate(
+    ctx,
+    [
+      [len * 0.16, -halfH * 0.16],
+      [len * 0.04, -halfH * 0.16 - hs * 0.6],
+      [-len * 0.04, -halfH * 0.16],
+      [len * 0.04, -halfH * 0.16 + hs * 0.6],
+    ],
+    'rgba(255,255,255,0.88)',
+    null,
+    0
+  );
   ctx.restore();
 }
 
 function drawReactorCore(ctx, x, y, r, outerCol, innerCol, time, heat = 0.6) {
   ctx.save();
   ctx.translate(x, y);
-  // 外装リングハウジング
+  // 外装八角ハウジング
   ctx.fillStyle = '#090e18';
   ctx.strokeStyle = '#475e80';
   ctx.lineWidth = 2;
-  ctx.beginPath();
-  ctx.arc(0, 0, r + 3.5, 0, Math.PI * 2);
+  drawPolygon(ctx, 0, 0, r + 4, 8, Math.PI / 8);
   ctx.fill();
   ctx.stroke();
 
-  // 回転ジンバルリング
+  // 回転六角ジンバルフレーム
   ctx.save();
   ctx.rotate(time * 2.2);
   ctx.strokeStyle = outerCol;
   ctx.lineWidth = 2;
-  ctx.setLineDash([r * 0.75, r * 0.45]);
-  ctx.beginPath();
-  ctx.arc(0, 0, r + 0.5, 0, Math.PI * 2);
+  drawPolygon(ctx, 0, 0, r + 0.8, 6, 0);
   ctx.stroke();
-  ctx.setLineDash([]);
   ctx.restore();
 
-  // 発光炉心
+  // 発光角型炉心（八角外核＋菱形白熱コア）
   const pulse = 0.82 + 0.18 * Math.sin(time * 10);
   ctx.save();
   ctx.globalCompositeOperation = 'lighter';
   ctx.fillStyle = outerCol;
   ctx.globalAlpha = Math.min(0.95, (0.45 + 0.45 * heat) * pulse);
-  ctx.beginPath();
-  ctx.arc(0, 0, r * 0.92, 0, Math.PI * 2);
+  drawPolygon(ctx, 0, 0, r * 0.92, 8, Math.PI / 8);
   ctx.fill();
   ctx.fillStyle = innerCol;
   ctx.globalAlpha = 0.96;
-  ctx.beginPath();
-  ctx.arc(0, 0, r * (0.46 + 0.1 * pulse), 0, Math.PI * 2);
+  drawPolygon(ctx, 0, 0, r * (0.5 + 0.1 * pulse), 4, 0);
   ctx.fill();
   ctx.restore();
 
   // 拘束クロスストラット（メカ感の決め手）
-  ctx.strokeStyle = 'rgba(18, 28, 46, 0.82)';
+  ctx.strokeStyle = 'rgba(18, 28, 46, 0.85)';
   ctx.lineWidth = 2.2;
   for (let i = 0; i < 4; i++) {
     const a = (i * Math.PI) / 2 + Math.PI / 4;
     ctx.beginPath();
-    ctx.moveTo(Math.cos(a) * (r * 0.55), Math.sin(a) * (r * 0.55));
-    ctx.lineTo(Math.cos(a) * (r + 3.5), Math.sin(a) * (r + 3.5));
+    ctx.moveTo(Math.cos(a) * (r * 0.52), Math.sin(a) * (r * 0.52));
+    ctx.lineTo(Math.cos(a) * (r + 4), Math.sin(a) * (r + 4));
     ctx.stroke();
   }
   ctx.restore();
 }
 
 function drawParryGlint(ctx, t, scale = 1) {
-  const size = (36 + t * 32) * scale;
+  const size = (38 + t * 34) * scale;
   ctx.save();
   ctx.globalCompositeOperation = 'lighter';
   ctx.globalAlpha = 0.95;
-  ctx.strokeStyle = '#fff3b0';
-  ctx.lineWidth = 5 * scale;
-  ctx.beginPath();
-  ctx.moveTo(-size, 0);
-  ctx.lineTo(size, 0);
-  ctx.moveTo(0, -size);
-  ctx.lineTo(0, size);
-  ctx.stroke();
+  // 鋭利な4芒クロスブレード閃光
+  const w = 5.5 * scale;
+  ctx.fillStyle = '#fff3b0';
+  drawPlate(ctx, [[size, 0], [w, -w], [0, -size], [-w, -w], [-size, 0], [-w, w], [0, size], [w, w]], '#fff3b0', null, 0);
 
-  const dSize = size * 0.52;
+  const dSize = size * 0.58;
   ctx.strokeStyle = '#ffe066';
   ctx.lineWidth = 2.6 * scale;
   ctx.beginPath();
@@ -290,9 +301,10 @@ function drawParryGlint(ctx, t, scale = 1) {
   ctx.lineTo(-dSize, dSize);
   ctx.stroke();
 
+  // 中央ダイヤ閃光核
+  const cr = (13 + t * 7) * scale;
+  drawPolygon(ctx, 0, 0, cr, 4, 0);
   ctx.fillStyle = '#ffffff';
-  ctx.beginPath();
-  ctx.arc(0, 0, (12 + t * 7) * scale, 0, Math.PI * 2);
   ctx.fill();
   ctx.restore();
 }
@@ -322,20 +334,44 @@ function drawDamagedSparks(ctx, r, hpRatio, isBroken, time) {
 }
 
 function drawUnifiedBreakAura(ctx, r, breakTimer, effDur, multVal) {
-  const ratio = Math.max(0, breakTimer / Math.max(0.1, effDur));
+  const ratio = Math.max(0, Math.min(1, breakTimer / Math.max(0.1, effDur)));
   const pulse = 0.65 + 0.35 * Math.sin(breakTimer * 18);
+  const rad = r + 16;
+  const sides = 8;
   ctx.save();
+  // 背景八角ブレイクフレーム
   ctx.strokeStyle = 'rgba(255, 224, 102, 0.22)';
-  ctx.lineWidth = 6;
-  ctx.beginPath();
-  ctx.arc(0, 0, r + 14, 0, Math.PI * 2);
+  ctx.lineWidth = 5.5;
+  drawPolygon(ctx, 0, 0, rad, sides, -Math.PI / 2);
   ctx.stroke();
 
-  ctx.strokeStyle = `rgba(255, 224, 102, ${0.72 + 0.28 * pulse})`;
-  ctx.lineWidth = 5.5;
-  ctx.beginPath();
-  ctx.arc(0, 0, r + 14, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * ratio);
-  ctx.stroke();
+  // 残り時間に応じた八角折れ線プログレス
+  const totalSegs = sides * ratio;
+  if (totalSegs > 0.01) {
+    ctx.strokeStyle = `rgba(255, 224, 102, ${0.75 + 0.25 * pulse})`;
+    ctx.lineWidth = 5.5;
+    ctx.lineJoin = 'miter';
+    ctx.beginPath();
+    const full = Math.floor(totalSegs);
+    const frac = totalSegs - full;
+    for (let i = 0; i <= full; i++) {
+      const a = -Math.PI / 2 + (i / sides) * Math.PI * 2;
+      const px = Math.cos(a) * rad;
+      const py = Math.sin(a) * rad;
+      if (i === 0) ctx.moveTo(px, py);
+      else ctx.lineTo(px, py);
+    }
+    if (frac > 0.001 && full < sides) {
+      const a0 = -Math.PI / 2 + (full / sides) * Math.PI * 2;
+      const a1 = -Math.PI / 2 + ((full + 1) / sides) * Math.PI * 2;
+      const x0 = Math.cos(a0) * rad;
+      const y0 = Math.sin(a0) * rad;
+      const x1 = Math.cos(a1) * rad;
+      const y1 = Math.sin(a1) * rad;
+      ctx.lineTo(x0 + (x1 - x0) * frac, y0 + (y1 - y0) * frac);
+    }
+    ctx.stroke();
+  }
 
   ctx.font = '900 14px "Segoe UI", system-ui, sans-serif';
   ctx.textAlign = 'center';
@@ -514,21 +550,17 @@ function drawMissileManChassis(ctx, opts) {
     );
     // コーション帯
     drawCautionStrip(ctx, -23, -10, 6, 20, '#f59e0b', '#17100a');
-    // 6連ミサイルサイロ（2行×3列）
+    // 6連角型ミサイルサイロ（2行×3列）
     for (let row = 0; row < 2; row++) {
       for (let col = 0; col < 3; col++) {
         const cx = -10 + col * 11;
         const cy = (row === 0 ? -5 : 5);
         ctx.fillStyle = '#090604';
-        ctx.beginPath();
-        ctx.arc(cx, cy, 4.2, 0, Math.PI * 2);
-        ctx.fill();
-        // 弾頭チップ（発射中は順次明滅）
+        ctx.fillRect(cx - 4.2, cy - 3.8, 8.4, 7.6);
         const lit = isMissileActive && ((Math.floor(time * 18) + col + row) % 3 === 0);
         ctx.fillStyle = lit ? '#ffffff' : isMissileActive ? '#ffe066' : '#ff6b1a';
-        ctx.beginPath();
-        ctx.arc(cx, cy, lit ? 3.2 : 2.4, 0, Math.PI * 2);
-        ctx.fill();
+        const hs = lit ? 5.6 : 4.2;
+        ctx.fillRect(cx - hs * 0.5, cy - hs * 0.5, hs, hs);
       }
     }
     drawRivets(ctx, [[22, -9], [22, 9], [-20, -11], [-20, 11]], 1.5);
@@ -644,9 +676,7 @@ function drawHeaterChassis(ctx, opts) {
     );
     for (const ox of [-8, 0, 8]) {
       ctx.fillStyle = isMissiles ? '#fff3b0' : '#ff7b3b';
-      ctx.beginPath();
-      ctx.arc(ox, s * (r * 0.88), 2.6, 0, Math.PI * 2);
-      ctx.fill();
+      ctx.fillRect(ox - 2.5, s * (r * 0.88) - 2.5, 5, 5);
     }
   }
 
@@ -981,9 +1011,7 @@ function drawCompressorChassis(ctx, opts) {
   drawPlate(ctx, [[-18, r * 0.72], [r * 0.48, r * 0.72], [r * 0.48, r * 1.02], [-18, r * 1.02]], plateMid, '#f59e0b', 1.8);
   for (const ox of [-10, -2, 6, 14]) {
     ctx.fillStyle = '#fbbf24';
-    ctx.beginPath();
-    ctx.arc(ox, r * 0.87, 2.4, 0, Math.PI * 2);
-    ctx.fill();
+    ctx.fillRect(ox - 2.4, r * 0.87 - 2.4, 4.8, 4.8);
   }
 
   // 六角主フレーム＋前方指向プロウ装甲
@@ -995,26 +1023,24 @@ function drawCompressorChassis(ctx, opts) {
   }
   drawPlate(ctx, hexPts, darkFrame, edgeCol, 2.8);
 
-  // 露出テスラ・キャパシタコイル（回転＋放電アーク）
+  // 露出テスラ・キャパシタコイル（回転八角フレーム＋角型パイロン）
   ctx.save();
   ctx.rotate(time * 3.6);
   ctx.strokeStyle = coilCol;
   ctx.lineWidth = 2.6;
   ctx.setLineDash([9, 7]);
-  ctx.beginPath();
-  ctx.arc(0, 0, r * 0.66, 0, Math.PI * 2);
+  drawPolygon(ctx, 0, 0, r * 0.68, 8, Math.PI / 8);
   ctx.stroke();
   ctx.setLineDash([]);
-  // 4基の銅製テスラパイロン
+  // 4基の角型テスラパイロン
   for (let i = 0; i < 4; i++) {
     const a = (i * Math.PI) / 2;
-    const px = Math.cos(a) * (r * 0.66);
-    const py = Math.sin(a) * (r * 0.66);
+    const px = Math.cos(a) * (r * 0.68);
+    const py = Math.sin(a) * (r * 0.68);
     ctx.fillStyle = '#d97706';
     ctx.strokeStyle = '#fde047';
     ctx.lineWidth = 1.4;
-    ctx.beginPath();
-    ctx.arc(px, py, 5.2, 0, Math.PI * 2);
+    drawPolygon(ctx, px, py, 5.8, 4, a);
     ctx.fill();
     ctx.stroke();
   }
@@ -1059,8 +1085,7 @@ function drawCompressorMine(ctx, triggered, imminent, rem, time) {
   }
   drawPlate(ctx, hex, '#0f172a', rimCol, 2.2);
   ctx.fillStyle = triggered ? '#ff4d5a' : '#a855f7';
-  ctx.beginPath();
-  ctx.arc(0, 0, 5.2, 0, Math.PI * 2);
+  drawPolygon(ctx, 0, 0, 5.8, 4, 0);
   ctx.fill();
   ctx.restore();
 
@@ -1257,14 +1282,13 @@ function drawShootingStarChassis(ctx, opts) {
   );
   drawSensorVisor(ctx, r * 0.42, 0, 18, 11, isCooling ? '#5cf2ff' : '#ffe066', isHit);
 
-  // 二重逆回転ジンバルリング
+  // 二重逆回転八角ジンバルフレーム
   ctx.save();
   ctx.rotate(-time * 1.5);
   ctx.strokeStyle = 'rgba(255, 224, 102, 0.78)';
   ctx.lineWidth = 3;
   ctx.setLineDash([14, 8]);
-  ctx.beginPath();
-  ctx.arc(0, 0, r * 0.42, 0, Math.PI * 2);
+  drawPolygon(ctx, 0, 0, r * 0.44, 8, Math.PI / 8);
   ctx.stroke();
   ctx.setLineDash([]);
   ctx.restore();

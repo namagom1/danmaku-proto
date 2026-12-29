@@ -173,6 +173,7 @@ const ui = {
   btnModClose: document.getElementById('btn-mod-close'),
   btnModToggleSell: document.getElementById('btn-mod-toggle-sell'),
   btnModClearNew: document.getElementById('btn-mod-clear-new'),
+  btnModStripUnequipped: document.getElementById('btn-mod-strip-unequipped'),
   modBulkSellBar: document.getElementById('mod-bulk-sell-bar'),
   modSellCountText: document.getElementById('mod-sell-count-text'),
   btnModSellSelectFiltered: document.getElementById('btn-mod-sell-select-filtered'),
@@ -231,17 +232,17 @@ const ui = {
   btnPauseOpenTest: document.getElementById('btn-pause-open-test'),
 
   btnOpenRecords: document.getElementById('btn-open-records'),
-  btnOpenCollection: document.getElementById('btn-open-collection'),
   facilitySubRecords: document.getElementById('facility-sub-records'),
-  facilitySubCollection: document.getElementById('facility-sub-collection'),
   recordsModal: document.getElementById('records-modal'),
+  recordsModalKicker: document.getElementById('records-modal-kicker'),
+  recordsModalTitle: document.getElementById('records-modal-title'),
   recordsModalBody: document.getElementById('records-modal-body'),
   btnRecordsClose: document.getElementById('btn-records-close'),
   btnRecordsReplayCredits: document.getElementById('btn-records-replay-credits'),
-  collectionModal: document.getElementById('collection-modal'),
-  collectionModalBody: document.getElementById('collection-modal-body'),
+  btnRcMenuRecords: document.getElementById('btn-rc-menu-records'),
+  btnRcMenuCollection: document.getElementById('btn-rc-menu-collection'),
+  collectionSubbar: document.getElementById('collection-subbar'),
   collectionProgressText: document.getElementById('collection-progress-text'),
-  btnCollectionClose: document.getElementById('btn-collection-close'),
   btnColTabUniques: document.getElementById('btn-col-tab-uniques'),
   btnColTabBosses: document.getElementById('btn-col-tab-bosses'),
   keybindModal: document.getElementById('keybind-modal'),
@@ -342,10 +343,10 @@ let isTrainingMode = false;
 let isPauseMenuOpen = false;
 let isControlsModalOpen = false;
 let isRecordsModalOpen = false;
-let isCollectionModalOpen = false;
 let isKeybindModalOpen = false;
 let isCinematicLogOpen = false;
 let isCreditsOpen = false;
+let recordsActiveMenu = 'records'; // 'records' | 'collection'
 let collectionActiveTab = 'uniques';
 let keybindActiveTab = 'keyboard';
 let keybindListeningAction = null;
@@ -642,10 +643,10 @@ function createThrottledWaveEffects(maxBreakFx = 0, maxDefeatFx = 2) {
         effects.spawnRing(x, y, r0, r1, color, lw, dur);
       }
     },
-    playEnemyBreak(x, y) {
+    playEnemyBreak(x, y, isBoss = false) {
       if (breakFxLeft > 0) {
         breakFxLeft -= 1;
-        effects.playEnemyBreak(x, y);
+        effects.playEnemyBreak(x, y, isBoss);
       }
     },
     playMobDefeat(x, y, color) {
@@ -663,7 +664,8 @@ NS.onEnemyBroken = (brokenEntity = null) => {
   player.triggerBreakEnergyRegen(effects);
   // ボスブレイク瞬間：0.18秒スロー＋極小ズームパンチ＋指向性キック＋HT-09コール＆試験官リアルタイム字幕
   if (brokenEntity && isBossEntity(brokenEntity) && !isTrainingMode) {
-    tacticalState.breakSlowTimer = 0.18;
+    tacticalState.breakSlowTimer = 0.26;
+    tacticalState.breakSlowMax = 0.26;
     tacticalState.breakSlowMax = 0.18;
     triggerZoomPunch(0.048, 0.44, brokenEntity.x, brokenEntity.y);
     const kickAngle = Math.atan2(player.y - brokenEntity.y, player.x - brokenEntity.x);
@@ -993,9 +995,6 @@ class EndlessBossController {
         });
         pushCockpitCall('WAVE 20 // DUAL BOSSES INCOMING!', '#fde047', 'warn');
       } else {
-        if (effects.audio && typeof effects.audio.playLockOnConfirm === 'function') {
-          effects.audio.playLockOnConfirm();
-        }
         pushCockpitCall(
           `${cfg.isUber ? '★ UBER ' : ''}WAVE ${this.wave} // ${spawnedNames.join(' & ')}`,
           cfg.isUber ? '#c084fc' : '#5cf2ff',
@@ -1148,7 +1147,7 @@ class EndlessBossController {
         const bx = Number.isFinite(e.boss.x) ? e.boss.x : arenaW * 0.5;
         const by = Number.isFinite(e.boss.y) ? e.boss.y : arenaH * 0.5;
         if (fx) {
-          fx.playEnemyBreak(bx, by);
+          fx.playEnemyBreak(bx, by, true);
           fx.spawnRing(bx, by, 18, (e.boss.radius || 46) * 2.2, e.isUber ? '#e879f9' : '#ffe066', 6, 0.35);
           fx.spawnFloatingText(
             bx,
@@ -1422,9 +1421,19 @@ const skillTreeUI = new NS.SkillTreeUI(skillManager, {
     refreshBaseProgressionUI();
     skillTreeUI.refreshUI();
   },
-  onPlayChime: (positive) => {
+  onPlayChime: (kind) => {
     effects.unlockAudio();
-    effects.playFocusToggle(positive);
+    if (kind === 'skill' || kind === true) {
+      effects.playUiSkill();
+    } else if (kind === 'unlock') {
+      effects.playUiUnlock();
+    } else if (kind === 'error') {
+      effects.playUiError();
+    } else if (kind === 'click') {
+      effects.playUiClick();
+    } else {
+      effects.playUiCancel();
+    }
   },
 });
 
@@ -1515,6 +1524,7 @@ let stagePhase = 'mobs'; // 'mobs' | 'boss_warning' | 'boss_entering' | 'boss_fi
 let stageProgress = 0; // 0 ~ 100
 let mobSpawnTimer = 0;
 let bossWarningTimer = 0;
+let bossWarningAlertDelay = 0;
 let bossDeathSeq = null;
 let missionStartIntro = null;
 
@@ -1543,7 +1553,10 @@ const tacticalState = {
   zoomFocusX: GAME_CONFIG.arenaWidth * 0.5,
   zoomFocusY: GAME_CONFIG.arenaHeight * 0.5,
   breakSlowTimer: 0,
-  breakSlowMax: 0.18,
+  breakSlowMax: 0.26,
+  parrySlowTimer: 0,
+  parrySlowMax: 0.24,
+  parrySlowMinScale: 0.12,
   arenaAlertLevel: 0,
   bossPhase2Triggered: false,
   phase2ShiftTimer: 0,
@@ -1581,6 +1594,7 @@ function resetTacticalTensionState() {
   tacticalState.zoomPunchTimer = 0;
   tacticalState.zoomPunchAmt = 0;
   tacticalState.breakSlowTimer = 0;
+  tacticalState.parrySlowTimer = 0;
   tacticalState.arenaAlertLevel = 0;
   tacticalState.bossPhase2Triggered = false;
   tacticalState.phase2ShiftTimer = 0;
@@ -1614,9 +1628,6 @@ function pushCombatSubtitle(speaker, text, color = '#6ef7ff', duration = 5.2, pr
     maxTimer: duration,
     priority,
   };
-  if (effects && effects.audio && typeof effects.audio.playRadioChirp === 'function') {
-    effects.audio.playRadioChirp(isBoss);
-  }
   return true;
 }
 
@@ -1772,20 +1783,51 @@ function computeNearestDangerInfo() {
   return best;
 }
 
-function updateTacticalTension(realDt, isCombatRunning) {
-  // 1. 動的BGMモード更新（ボス登場着地時は一瞬の静寂を作り、戦闘開始ロックオンで一気に立ち上げる）
-  let desiredBgm = 'silent';
-  if (isCombatRunning && !isTrainingMode) {
-    if (stagePhase === 'boss_dying' || stagePhase === 'boss_entering') {
-      desiredBgm = 'silent';
-    } else if (stagePhase === 'boss_fight') {
-      const hpRatio = getBossCombinedHpRatio();
-      const anyBroken = getBossUnits().some((u) => u && u.isBroken);
-      desiredBgm = (hpRatio <= 0.5 && tacticalState.phase2ShiftDone) || anyBroken ? 'boss_phase2' : 'boss';
-    } else {
-      desiredBgm = 'mobs';
-    }
+const BOSS_BGM_KEYS = {
+  2: 'boss_m02_sentinel',
+  3: 'boss_m03_missile_man',
+  5: 'boss_m05_heater',
+  6: 'boss_m06_steel',
+  8: 'boss_m08_twin',
+  10: 'boss_m10_compressor',
+  11: 'boss_m11_shooting_star',
+};
+
+function getBossBgmTrackKey() {
+  const baseKey = BOSS_BGM_KEYS[currentMission];
+  if (baseKey) {
+    return isCurrentFightUber() ? `${baseKey}_uber` : baseKey;
   }
+  return 'boss';
+}
+
+function resolveDesiredBgmTrack() {
+  if (isCreditsOpen) return 'credits';
+  if (isCinematicLogOpen) return 'story_log';
+  if (gameState === 'title') return 'title';
+  if (gameState === 'base') return 'base';
+  if (gameState === 'victory') return 'result_clear';
+  if (gameState === 'defeat') return 'result_fail';
+  if (gameState === 'playing') {
+    if (isTrainingMode) return 'silent';
+    if (stagePhase === 'boss_dying' || stagePhase === 'boss_warning') return 'silent';
+    if (isEndlessMission(currentMission)) return 'endless';
+    // ボス着地（戦闘開始の約0.5秒前）と同時にボスBGMを先行立ち上げ
+    if (stagePhase === 'boss_entering') {
+      const landed = getBossUnits().some((u) => u && u.entranceLanded);
+      return landed ? getBossBgmTrackKey() : 'silent';
+    }
+    if (stagePhase === 'boss_fight') {
+      return getBossBgmTrackKey();
+    }
+    return 'mobs';
+  }
+  return 'silent';
+}
+
+function updateTacticalTension(realDt, isCombatRunning) {
+  // 1. 動的BGM更新（全シーン対応・各ボス専用通常/UBER・フェーズ2切替なし・未配置曲は自動フォールバック）
+  const desiredBgm = resolveDesiredBgmTrack();
   effects.audio.setBgmMode(desiredBgm);
   effects.audio.updateBgm(realDt);
 
@@ -1822,6 +1864,9 @@ function updateTacticalTension(realDt, isCombatRunning) {
   }
   if (tacticalState.breakSlowTimer > 0) {
     tacticalState.breakSlowTimer = Math.max(0, tacticalState.breakSlowTimer - realDt);
+  }
+  if (tacticalState.parrySlowTimer > 0) {
+    tacticalState.parrySlowTimer = Math.max(0, tacticalState.parrySlowTimer - realDt);
   }
 
   // 2. カメラ追従（fixed: 床完全固定で酔い防止 / subtle: ±3.5px / full: ±14pxのG追従）
@@ -2552,7 +2597,7 @@ function updateRandomEvents(dt, enemyDt) {
           if (res.outcome === 'parry') {
             effects.playParryBullet(res.contactX, res.contactY, res.attackAngle);
             stats.bulletDeflects += 1;
-            triggerHitstop(GAME_CONFIG.hitstopParryBullet);
+            triggerParrySlow(0.16, 0.20);
             elite.applyPostureDamage(24, effects);
           } else if (res.outcome === 'guard') {
             effects.playGuardBlock(res.contactX, res.contactY, res.attackAngle, true);
@@ -3487,7 +3532,8 @@ function updateBaseUnlocksAndGuide() {
           ev.stopPropagation();
           effects.unlockAudio();
           const res = endgame.toggleUberKeyForMission(i);
-          effects.playFocusToggle(Boolean(res && res.active));
+          if (res && res.active) effects.playUiEquip();
+          else effects.playUiCancel();
           refreshBaseProgressionUI();
         });
         const chip = holder.querySelector('[data-open-mission-key]');
@@ -3656,12 +3702,10 @@ function refreshBaseProgressionUI() {
   if (ui.facilitySubRecords) {
     const rec = endgame.combatRecords || {};
     const uberCnt = endgame.getClearedUberMissionIds ? endgame.getClearedUberMissionIds().length : 0;
-    ui.facilitySubRecords.textContent = uberCnt > 0 ? `CLEAR ${rec.totalClears || 0} / UBER ${uberCnt}/7` : `CLEAR ${rec.totalClears || 0}`;
-  }
-  if (ui.facilitySubCollection) {
     const totalUniq = Array.isArray(NS.UNIQUE_EQUIPMENT_LIST) ? NS.UNIQUE_EQUIPMENT_LIST.length : 0;
     const gotUniq = endgame.discoveredUniqueIds ? endgame.discoveredUniqueIds.size : 0;
-    ui.facilitySubCollection.textContent = `UNIQ ${gotUniq}/${totalUniq}`;
+    const leftTxt = uberCnt > 0 ? `UBER ${uberCnt}/7` : `CLEAR ${rec.totalClears || 0}`;
+    ui.facilitySubRecords.textContent = `${leftTxt} / UNIQ ${gotUniq}/${totalUniq}`;
   }
   updateBaseUnlocksAndGuide();
   renderDifficultySelector();
@@ -3674,7 +3718,6 @@ function closeBaseModals() {
   isPauseMenuOpen = false;
   isControlsModalOpen = false;
   isRecordsModalOpen = false;
-  isCollectionModalOpen = false;
   isKeybindModalOpen = false;
   keybindListeningAction = null;
   selectedModUid = null;
@@ -3688,7 +3731,6 @@ function closeBaseModals() {
   ui.pauseMenuModal?.classList.add('hidden');
   ui.controlsModal?.classList.add('hidden');
   ui.recordsModal?.classList.add('hidden');
-  ui.collectionModal?.classList.add('hidden');
   ui.keybindModal?.classList.add('hidden');
   endgameUI?.closeModals();
 }
@@ -3892,7 +3934,7 @@ function rotateSelectedMod() {
   if (!selectedModUid || !selectedModShape) return;
   selectedModShape = rotateShape90(selectedModShape);
   effects.unlockAudio();
-  effects.playFocusToggle(true);
+  effects.playUiModRotate();
   renderModModal();
 }
 
@@ -4013,19 +4055,19 @@ function renderModModal() {
             selectedModUid = null;
             selectedModShape = null;
             hoverBoardCell = null;
-            effects.playFocusToggle(true);
+            effects.playUiEquip();
             renderModModal();
             return;
           }
           if (res.reason === 'duplicate_type') {
             skillTreeUI.showToast('同じ種類のMODは重複装備できません（サイズ違いも同種扱い）', 'error');
           }
-          effects.playLowEnergy();
+          effects.playUiError();
           return;
         }
         if (occUid) {
           modManager.unequipMod(modTargetWeaponId, occUid);
-          effects.playFocusToggle(false);
+          effects.playUiCancel();
           renderModModal();
         }
       });
@@ -4036,7 +4078,7 @@ function renderModModal() {
           rotateSelectedMod();
         } else if (occUid) {
           modManager.unequipMod(modTargetWeaponId, occUid);
-          effects.playFocusToggle(false);
+          effects.playUiCancel();
           renderModModal();
         }
       });
@@ -4156,6 +4198,13 @@ function renderModModal() {
     const shards = modManager.dataShards || 0;
     ui.modInvCaption.textContent = `所持MOD一覧（表示：${filtered.length} / 未装着：${unequippedAll.length}個 ／ 全所持：${modManager.inventory.length}個 ／ ❖シャード：${shards.toLocaleString()}）`;
   }
+  if (ui.btnModStripUnequipped && typeof modManager.countModsOnUnequipped === 'function') {
+    const eqUids = new Set(Object.values(endgame.equippedSlots || {}).filter(Boolean));
+    const { modCount } = modManager.countModsOnUnequipped(eqUids);
+    ui.btnModStripUnequipped.textContent = modCount > 0 ? `未装備MOD回収 (${modCount})` : '未装備MOD回収 (0)';
+    ui.btnModStripUnequipped.classList.toggle('primary', modCount > 0);
+    ui.btnModStripUnequipped.disabled = modCount === 0;
+  }
   if (ui.btnModToggleSell) {
     ui.btnModToggleSell.textContent = `売却モード: ${modSellMode ? 'ON' : 'OFF'}`;
     ui.btnModToggleSell.classList.toggle('danger', modSellMode);
@@ -4231,7 +4280,7 @@ function renderModModal() {
             if (modSelectedSellUids.has(uid)) modSelectedSellUids.delete(uid);
             else modSelectedSellUids.add(uid);
             effects.unlockAudio();
-            effects.playFocusToggle(modSelectedSellUids.has(uid));
+            effects.playUiClick();
             renderModModal();
             return;
           }
@@ -4245,7 +4294,8 @@ function renderModModal() {
             selectedModShape = mod ? mod.shape.map((pt) => [pt[0], pt[1]]) : null;
           }
           effects.unlockAudio();
-          effects.playFocusToggle(Boolean(selectedModUid));
+          if (selectedModUid) effects.playUiClick();
+          else effects.playUiCancel();
           renderModModal();
         });
       });
@@ -4657,7 +4707,7 @@ function goToTitle() {
 function triggerTitleAction(idx) {
   effects.unlockAudio();
   if (idx === 0) {
-    effects.playFocusToggle(true);
+    effects.playUiClick();
     goToBase();
   } else if (idx === 1 && hasExistingSaveProgress()) {
     const ok = window.confirm('現在のセーブデータをすべて初期化し、最初から開始しますか？');
@@ -4666,7 +4716,7 @@ function triggerTitleAction(idx) {
     modManager.resetAllData();
     skillManager.resetAllData();
     endgame.resetAllData();
-    effects.playFocusToggle(true);
+    effects.playUiClick();
     goToBase();
   }
 }
@@ -4806,7 +4856,6 @@ document.getElementById('btn-title-start')?.addEventListener('click', () => trig
 document.getElementById('btn-title-new')?.addEventListener('click', () => triggerTitleAction(1));
 document.getElementById('btn-back-to-title')?.addEventListener('click', () => {
   effects.unlockAudio();
-  effects.playFocusToggle(false);
   goToTitle();
 });
 const storyCommBarEl = document.getElementById('story-comm-bar');
@@ -4890,7 +4939,7 @@ function startMission(missionId = currentMission) {
   effects.unlockAudio();
   const targetId = missionId >= 1 && missionId <= TOTAL_MISSIONS ? missionId : 1;
   if (!isMissionSelectable(targetId)) {
-    effects.playLowEnergy();
+    effects.playUiError();
     if (isEndlessMission(targetId)) {
       skillTreeUI.showToast('M12 無限試験は「ランク XVI マイルストーン全制覇」で解放されます', 'info');
     } else {
@@ -5008,6 +5057,7 @@ function startMission(missionId = currentMission) {
   stageProgress = 0;
   mobSpawnTimer = (isAnnihilationMission(currentMission) ? 1.35 : 1.25) * activeDiffScaling.spawnIntervalScale;
   bossWarningTimer = 0;
+  bossWarningAlertDelay = 0;
 
   focusMode = false;
   lockedTarget = null;
@@ -5155,12 +5205,17 @@ function startMission(missionId = currentMission) {
   player.angle = 0;
   player.hurtInvulnTimer = 0.55;
   effects.unlockAudio();
-  effects.audio.playMissionStart();
 
   ui.baseScreen.classList.add('hidden');
   ui.overlay.classList.add('hidden');
   canvas.classList.add('hide-cursor');
   resizeCanvas();
+
+  // 初回M1開始時のみ操作ガイド画面を自動表示（表示中は戦闘を一時停止）
+  if (currentMission === 1 && !isTrainingMode && !endgame.hasSeenCinematic('m1_controls_guide')) {
+    endgame.markCinematicSeen('m1_controls_guide');
+    toggleControlsModal(true);
+  }
 }
 
 function startMission1() {
@@ -5170,7 +5225,9 @@ function startMission1() {
 function triggerBossSequence() {
   stagePhase = 'boss_warning';
   stageProgress = 100;
-  bossWarningTimer = GAME_CONFIG.bossWarningDuration;
+  // 雑魚戦BGMを急速フェードアウトさせ、消えきった直後にボス出現警告音＆アラートを発火
+  bossWarningAlertDelay = 0.22;
+  bossWarningTimer = GAME_CONFIG.bossWarningDuration + bossWarningAlertDelay;
   lockedTarget = null;
 
   for (const m of mobs) {
@@ -5180,7 +5237,9 @@ function triggerBossSequence() {
   }
   mobs = [];
   bullets = [];
-  effects.playBossWarning();
+  effects.audio.fastFadeOutBgm(0.16);
+  // ボス着地と同時に遅延0で鳴らせるよう警告中にボスBGMを先行ロード＆デコード
+  effects.audio.preloadBgm(getBossBgmTrackKey());
 }
 
 function renderMissionResultScreen(result) {
@@ -5661,7 +5720,7 @@ function finishGame(result) {
 
   try {
     if (result === 'victory') {
-      effects.playEnemyBreak(boss ? boss.x : player.x, boss ? boss.y : player.y);
+      effects.playEnemyBreak(boss ? boss.x : player.x, boss ? boss.y : player.y, isBossMission(currentMission));
     } else {
       effects.playGuardBreak(player.x, player.y);
     }
@@ -5822,6 +5881,22 @@ function pollGamepad() {
     effects.unlockAudio();
   }
 
+  // 操作ガイド表示中はパッドのA(決定)またはStartで閉じる
+  if (isControlsModalOpen && (confirmPressed || startPressed)) {
+    toggleControlsModal(false);
+    return {
+      moveX: 0,
+      moveY: 0,
+      dodgePressed: false,
+      saberPressed: false,
+      shieldPressed: false,
+      shieldHeld: false,
+      healPressed: false,
+      subWeaponPressed: false,
+      subWeaponHeld: false,
+    };
+  }
+
   // 戦闘中のStartボタンでポーズ開閉
   if (gameState === 'playing' && startPressed && !isControlsModalOpen && !skillTreeUI.isOpen && !skillTreeUI.isTestModalOpen) {
     togglePauseMenu();
@@ -5845,7 +5920,6 @@ function pollGamepad() {
     isPauseMenuOpen ||
     isControlsModalOpen ||
     isRecordsModalOpen ||
-    isCollectionModalOpen ||
     isKeybindModalOpen ||
     isCinematicLogOpen ||
     isCreditsOpen ||
@@ -5982,10 +6056,11 @@ if (ui.btnOpenSkillTree) {
     if (gameState === 'base') {
       effects.unlockAudio();
       if (!progression.isSkillTreeUnlocked()) {
-        effects.playLowEnergy();
+        effects.playUiError();
         skillTreeUI.showToast('SKILL TREE は M1（殲滅）をクリアすると解放されます（Shift+Dで一括解放可）', 'info');
         return;
       }
+      effects.playUiClick();
       closeBaseModals();
       skillTreeUI.openSkillTree();
     }
@@ -5996,10 +6071,11 @@ ui.btnOpenShop?.addEventListener('click', () => {
   if (gameState === 'base') {
     effects.unlockAudio();
     if (!progression.isShopUnlocked()) {
-      effects.playLowEnergy();
+      effects.playUiError();
       skillTreeUI.showToast('SHOP は M3（ミサイルマン破壊）をクリアすると解放されます（Shift+Dで一括解放可）', 'info');
       return;
     }
+    effects.playUiClick();
     openShopModal();
   }
 });
@@ -6020,10 +6096,11 @@ ui.btnOpenGarage?.addEventListener('click', () => {
   if (gameState === 'base') {
     effects.unlockAudio();
     if (!progression.isGarageUnlocked(modManager.inventory.length)) {
-      effects.playLowEnergy();
+      effects.playUiError();
       skillTreeUI.showToast('GARAGE ＆ MOD は M2（センチネル）をクリアすると解放されます（Shift+Dで一括解放可）', 'info');
       return;
     }
+    effects.playUiClick();
     openGarageModal();
   }
 });
@@ -6043,10 +6120,12 @@ ui.modModal?.addEventListener('click', (e) => {
 ui.btnModRotate?.addEventListener('click', rotateSelectedMod);
 ui.btnModClearAll?.addEventListener('click', () => {
   const removed = modManager.unequipAllForWeapon(modTargetWeaponId);
+  effects.unlockAudio();
   if (removed > 0) {
-    effects.unlockAudio();
-    effects.playFocusToggle(false);
+    effects.playUiCancel();
     renderModModal();
+  } else {
+    effects.playUiClick();
   }
 });
 ui.modBoardGrid?.addEventListener('mouseleave', () => {
@@ -6078,6 +6157,21 @@ ui.modSizeFilterPills?.querySelectorAll('[data-mod-size]').forEach((btn) => {
   });
 });
 
+ui.btnModStripUnequipped?.addEventListener('click', () => {
+  if (typeof modManager.stripModsFromUnequipped !== 'function') return;
+  const eqUids = new Set(Object.values(endgame.equippedSlots || {}).filter(Boolean));
+  const res = modManager.stripModsFromUnequipped(eqUids);
+  effects.unlockAudio();
+  if (res.removedMods > 0) {
+    effects.playUiCancel();
+    endgameUI?.showToast(`未装備の装備品 ${res.affectedWeapons}個から MOD ${res.removedMods}個を回収しました`, 'success');
+    renderModModal();
+    scheduleSyncStatsAndUI();
+  } else {
+    effects.playUiClick();
+    endgameUI?.showToast('未装備の装備品に装着中のMODはありません', 'info');
+  }
+});
 ui.btnModToggleSell?.addEventListener('click', () => {
   modSellMode = !modSellMode;
   modSelectedSellUids.clear();
@@ -6107,7 +6201,6 @@ ui.btnModSellExec?.addEventListener('click', () => {
   if (res.soldCount > 0) {
     progression.addMoney(res.totalGold);
     modSelectedSellUids.clear();
-    effects.playFocusToggle(true);
     const shardTxt = res.totalShards > 0 ? ` / +❖${res.totalShards.toLocaleString()} データシャード` : '';
     skillTreeUI.showToast(`MOD ${res.soldCount}個を売却（+$${res.totalGold.toLocaleString()}${shardTxt}）`, 'success');
     renderModModal();
@@ -6121,12 +6214,10 @@ ui.btnDummyToggleAttack?.addEventListener('click', () => {
   boss.attackEnabled = !boss.attackEnabled;
   ui.btnDummyToggleAttack.textContent = `カカシ攻撃: ${boss.attackEnabled ? 'ON' : 'OFF'}`;
   ui.btnDummyToggleAttack.classList.toggle('danger', boss.attackEnabled);
-  effects.playFocusToggle(boss.attackEnabled);
 });
 ui.btnDummyReset?.addEventListener('click', () => {
   if (!isTrainingMode || !(boss instanceof TrainingDummy)) return;
   boss.resetMetrics();
-  effects.playFocusToggle(true);
 });
 ui.btnDummyExit?.addEventListener('click', () => {
   if (isTrainingMode) goToBase(true);
@@ -6158,7 +6249,6 @@ ui.btnPauseRetry?.addEventListener('click', () => {
   togglePauseMenu(false);
   if (isTrainingMode && boss instanceof TrainingDummy) {
     boss.resetMetrics();
-    effects.playFocusToggle(true);
   } else if (gameState === 'playing') {
     startMission(currentMission);
   }
@@ -6199,7 +6289,6 @@ ui.btnPauseToggleBgm?.addEventListener('click', () => {
   userSettings.bgmEnabled = !userSettings.bgmEnabled;
   effects.unlockAudio();
   saveUserSettings();
-  effects.playUiClick();
   renderPauseMenuState();
 });
 ui.rangePauseBgmVol?.addEventListener('input', () => {
@@ -6218,7 +6307,6 @@ ui.rangePauseAllyAlpha?.addEventListener('input', () => {
 ui.btnPauseToggleHcBullets?.addEventListener('click', () => {
   userSettings.highContrastBullets = !userSettings.highContrastBullets;
   effects.unlockAudio();
-  effects.playUiClick();
   saveUserSettings();
   renderPauseMenuState();
 });
@@ -6227,20 +6315,17 @@ ui.btnPauseToggleDmgMode?.addEventListener('click', () => {
   const idx = order.indexOf(userSettings.damageNumberMode || 'all');
   userSettings.damageNumberMode = order[(idx + 1) % order.length];
   effects.unlockAudio();
-  effects.playUiClick();
   saveUserSettings();
   renderPauseMenuState();
 });
 ui.btnPauseToggleReduceFlash?.addEventListener('click', () => {
   userSettings.reduceFlash = !userSettings.reduceFlash;
   effects.unlockAudio();
-  effects.playUiClick();
   saveUserSettings();
   renderPauseMenuState();
 });
 ui.btnPauseOpenKeybind?.addEventListener('click', () => {
   effects.unlockAudio();
-  effects.playUiClick();
   openKeybindModal();
 });
 ui.btnPauseToggleShake?.addEventListener('click', () => {
@@ -6248,7 +6333,6 @@ ui.btnPauseToggleShake?.addEventListener('click', () => {
     NS.EFFECT_CONFIG.shakeEnabled = !NS.EFFECT_CONFIG.shakeEnabled;
   }
   effects.unlockAudio();
-  effects.playFocusToggle(Boolean(NS.EFFECT_CONFIG && NS.EFFECT_CONFIG.shakeEnabled));
   saveUserSettings();
   renderPauseMenuState();
 });
@@ -6262,14 +6346,12 @@ ui.btnPauseToggleCamera?.addEventListener('click', () => {
     tacticalState.camY = 0;
   }
   effects.unlockAudio();
-  effects.playFocusToggle(userSettings.cameraMode !== 'fixed');
   saveUserSettings();
   renderPauseMenuState();
 });
 ui.btnPauseToggleAutoSellMod?.addEventListener('click', () => {
   userSettings.autoSellDupModEnabled = !userSettings.autoSellDupModEnabled;
   effects.unlockAudio();
-  effects.playFocusToggle(userSettings.autoSellDupModEnabled);
   saveUserSettings();
   renderPauseMenuState();
 });
@@ -6287,7 +6369,6 @@ ui.btnPauseRunAutoSellMod?.addEventListener('click', () => {
   const res = modManager.pruneDuplicateMods(limit);
   if (res.soldCount > 0) {
     progression.addMoney(res.totalGold);
-    effects.playFocusToggle(true);
     const shardTxt = res.totalShards > 0 ? ` / +❖${res.totalShards.toLocaleString()} シャード` : '';
     skillTreeUI.showToast(`同種・同形状MOD ${res.soldCount}個を自動売却（+$${res.totalGold.toLocaleString()}${shardTxt}）`, 'success');
     syncStatsAndUI();
@@ -6367,6 +6448,10 @@ window.addEventListener('mousemove', (e) => {
   inputState.mouseX = pos.x;
   inputState.mouseY = pos.y;
 });
+
+window.addEventListener('pointerdown', () => {
+  effects.unlockAudio();
+}, { capture: true, passive: true });
 
 window.addEventListener('mousedown', (e) => {
   effects.unlockAudio();
@@ -6481,7 +6566,7 @@ window.addEventListener('keydown', (e) => {
   }
 
   // 戦績レコード・コレクションモーダルが開いている時
-  if (isRecordsModalOpen || isCollectionModalOpen) {
+  if (isRecordsModalOpen) {
     if (e.code === 'Escape') {
       e.preventDefault();
       closeBaseModals();
@@ -6492,7 +6577,7 @@ window.addEventListener('keydown', (e) => {
 
   // 図解操作ガイドが開いている時
   if (isControlsModalOpen) {
-    if (e.code === 'Escape') {
+    if (e.code === 'Escape' || e.code === 'Enter' || e.code === 'Space') {
       e.preventDefault();
       toggleControlsModal(false);
     }
@@ -6654,6 +6739,25 @@ function triggerHitstop(duration) {
   hitstopTimer = Math.max(hitstopTimer, duration);
 }
 
+function triggerParrySlow(duration = 0.24, minScale = 0.12) {
+  const dur = Math.max(0.06, Number(duration) || 0.24);
+  const scale = Math.max(0.08, Math.min(0.75, Number(minScale) || 0.12));
+  if (dur > tacticalState.parrySlowTimer) {
+    tacticalState.parrySlowTimer = dur;
+    tacticalState.parrySlowMax = dur;
+    tacticalState.parrySlowMinScale = scale;
+  } else {
+    tacticalState.parrySlowMinScale = Math.min(tacticalState.parrySlowMinScale, scale);
+  }
+}
+
+// ボス攻撃被弾時：攻撃の強さに応じたヒットストップを自動適用
+NS.onPlayerBossHit = (info) => {
+  if (info && info.duration > 0) {
+    triggerHitstop(info.duration);
+  }
+};
+
 function tickEntityBodyBump(entity, dt, isBoss) {
   if (!entity) return;
   if (entity._bodyBumpCooldown > 0) {
@@ -6813,7 +6917,7 @@ function handleEnemyMeleeAgainstPlayer(attacker, melee) {
         effects.playParryMelee(cx, cy, attackAngle);
         effects.spawnFloatingText(cx, cy - 22, 'BARRIER PARRY!', '#fde047', 1.0, 0.55);
         stats.meleeParries += 1;
-        triggerHitstop(0.042);
+        triggerParrySlow(0.24, 0.12);
         if (parryRes && parryRes.executed && stagePhase === 'mobs') {
           const idx = mobs.indexOf(attacker);
           if (idx >= 0) mobs.splice(idx, 1);
@@ -6860,8 +6964,8 @@ function handleEnemyMeleeAgainstPlayer(attacker, melee) {
     const parryRes = attacker.onMeleeParried(player.x, player.y, effects);
     effects.playParryMelee(res.contactX, res.contactY, res.attackAngle);
     stats.meleeParries += 1;
-    // パリィ瞬間の一拍のキレ（極短ヒットストップ＋微ズームパンチ＋連続弾きコール）
-    triggerHitstop(0.042);
+    // パリィ瞬間の一拍のキレ（濃いめの短時間スロー＋微ズームパンチ＋連続弾きコール）
+    triggerParrySlow(0.24, 0.12);
     triggerZoomPunch(0.022, 0.22, res.contactX, res.contactY);
     tacticalState.parryStreak += 1;
     tacticalState.parryStreakTimer = 4.2;
@@ -6883,8 +6987,6 @@ function handleEnemyMeleeAgainstPlayer(attacker, melee) {
     } else if (parryRes && parryRes.broke) {
       stats.breaks += 1;
       triggerHitstop(GAME_CONFIG.hitstopBreak);
-    } else {
-      triggerHitstop(GAME_CONFIG.hitstopParryMelee);
     }
   } else if (res.outcome === 'guard') {
     attacker.markMeleeResolved();
@@ -6901,7 +7003,9 @@ function handleEnemyMeleeAgainstPlayer(attacker, melee) {
       player.addPlayerAilmentBuildup(melee.onHitAilment.kind, melee.onHitAilment.amount || 45, effects);
     }
     effects.playHitPlayer(player.x, player.y, Math.atan2(player.y - attacker.y, player.x - attacker.x));
-    triggerHitstop(GAME_CONFIG.hitstopPlayerHit);
+    if (!isBossEntity(attacker)) {
+      triggerHitstop(GAME_CONFIG.hitstopPlayerHit);
+    }
   }
 }
 
@@ -9372,6 +9476,13 @@ function updateCombat(dt, padInput) {
       resolveBodySeparationWith(destructibleTarget, true);
     }
   } else if (stagePhase === 'boss_warning') {
+    if (bossWarningAlertDelay > 0) {
+      bossWarningAlertDelay -= dt;
+      if (bossWarningAlertDelay <= 0) {
+        bossWarningAlertDelay = 0;
+        effects.playBossWarning();
+      }
+    }
     bossWarningTimer -= dt;
     if (bossWarningTimer <= 0) {
       stagePhase = 'boss_entering';
@@ -9393,8 +9504,6 @@ function updateCombat(dt, padInput) {
     if (boss.state !== 'entering') {
       stagePhase = 'boss_fight';
       if (!isTrainingMode) {
-        // 着地の静寂からロックオン完了「ピピッ！」→戦闘BGM起動＆下部字幕無線
-        effects.audio.playLockOnConfirm();
         if (!showBossBattleLine(currentMission, 'enter', 6.2)) {
           triggerHt09Subtitle('bossEngage', null, 1, 4.8);
         }
@@ -10053,7 +10162,7 @@ function updateCombat(dt, padInput) {
             width: 2.5,
           });
           stats.bulletDeflects += 1;
-          triggerHitstop(GAME_CONFIG.hitstopParryBullet);
+          triggerParrySlow(0.16, 0.20);
           b.chainDepth = 0;
           detonateMissile(b);
         } else if (res.outcome === 'guard') {
@@ -10071,7 +10180,9 @@ function updateCombat(dt, padInput) {
             player.addPlayerAilmentBuildup(b.onHitAilment.kind, b.onHitAilment.amount || 40, effects);
           }
           effects.playHitPlayer(player.x, player.y, b.angle);
-          triggerHitstop(GAME_CONFIG.hitstopPlayerHit);
+          if (!(b.sourceEnemy && isBossEntity(b.sourceEnemy))) {
+            triggerHitstop(GAME_CONFIG.hitstopPlayerHit);
+          }
         }
       } else if (!b._grazed && player.hp > 0 && b.hitsCircle(player.x, player.y, player.radius + 26)) {
         // 敵ミサイルかすり（グレイズ）：極小火花＋風切り音＋微量EN回復
@@ -10168,7 +10279,7 @@ function updateCombat(dt, padInput) {
           b.prevY = b.y;
           effects.playParryBullet(res.contactX, res.contactY, b.angle);
           stats.bulletDeflects += 1;
-          triggerHitstop(GAME_CONFIG.hitstopParryBullet);
+          triggerParrySlow(0.16, 0.20);
         } else if (res.outcome === 'guard') {
           b.alive = false;
           effects.playGuardBlock(res.contactX, res.contactY, res.attackAngle, false);
@@ -10184,7 +10295,9 @@ function updateCombat(dt, padInput) {
             player.addPlayerAilmentBuildup(b.onHitAilment.kind, b.onHitAilment.amount || 40, effects);
           }
           effects.playHitPlayer(player.x, player.y, b.angle);
-          triggerHitstop(GAME_CONFIG.hitstopPlayerHit);
+          if (!(b.sourceEnemy && isBossEntity(b.sourceEnemy))) {
+            triggerHitstop(GAME_CONFIG.hitstopPlayerHit);
+          }
         }
       } else if (!b._grazed && player.hp > 0 && b.hitsCircle(player.x, player.y, player.radius + 26)) {
         // 敵弾かすり（グレイズ）：極小火花＋風切り音＋微量EN回復
@@ -10349,6 +10462,25 @@ function startBossDeathSequence() {
     fissures.push(pts);
   }
 
+  // 撃破直前に自機が動いていた速度ベクトルを保持（スロー演出中もその方向へ滑空継続）
+  let driftVx = 0;
+  let driftVy = 0;
+  if (player) {
+    let rawVx = Number.isFinite(player.vx) ? player.vx : 0;
+    let rawVy = Number.isFinite(player.vy) ? player.vy : 0;
+    if (player.dodgeTimer > 0 && (player.dodgeDirX || player.dodgeDirY)) {
+      const dSpd = Math.min(460, Math.max(240, player.dodgeSpeed || 420));
+      rawVx = player.dodgeDirX * dSpd;
+      rawVy = player.dodgeDirY * dSpd;
+    }
+    const rawSpd = Math.hypot(rawVx, rawVy);
+    if (rawSpd > 8) {
+      const capped = Math.min(480, rawSpd);
+      driftVx = (rawVx / rawSpd) * capped;
+      driftVy = (rawVy / rawSpd) * capped;
+    }
+  }
+
   bossDeathSeq = {
     elapsed: 0,
     detonateAt: 0.96,
@@ -10361,6 +10493,8 @@ function startBossDeathSequence() {
     nextBlastIdx: 0,
     blastTimes: [0.15, 0.31, 0.48, 0.65, 0.81],
     fissures,
+    playerDriftVx: driftVx,
+    playerDriftVy: driftVy,
   };
 
   stagePhase = 'boss_dying';
@@ -10371,10 +10505,10 @@ function startBossDeathSequence() {
     randomEventState.anomalyElite.alive = false;
     randomEventState.anomalyElite = null;
   }
-  // 戦闘終了時の自機最終位置を維持するため移動・回避・ノックバックを停止
+  // 攻撃・ノックバック・回避のみ停止し、最後に動いていた方向への慣性速度はスロー移動用に保持
   if (player) {
-    player.vx = 0;
-    player.vy = 0;
+    player.vx = driftVx;
+    player.vy = driftVy;
     player.knockbackVx = 0;
     player.knockbackVy = 0;
     player.dodgeTimer = 0;
@@ -10394,12 +10528,10 @@ function updateBossDeathSequence(dt, padInput) {
   const slowScale = seq.shattered ? 0.5 : 0.16 + p * 0.12;
   const slowDt = dt * slowScale;
 
-  // 自機は最終位置を維持したまま被弾不可で余韻待機（引数ミスによる左上ワープ防止）
-  const keepX = player.x;
-  const keepY = player.y;
+  // 自機は最後に動いていた方向へスローモーションのまま慣性滑空を続ける
+  const prevX = player.x;
+  const prevY = player.y;
   player.hurtInvulnTimer = 0.5;
-  player.vx = 0;
-  player.vy = 0;
   player.knockbackVx = 0;
   player.knockbackVy = 0;
   player.dodgeTimer = 0;
@@ -10426,10 +10558,11 @@ function updateBossDeathSequence(dt, padInput) {
     GAME_CONFIG.arenaHeight,
     effects
   );
-  player.x = keepX;
-  player.y = keepY;
-  player.vx = 0;
-  player.vy = 0;
+  const margin = (player.radius || 18) + 8;
+  player.x = Math.max(margin, Math.min(GAME_CONFIG.arenaWidth - margin, prevX + seq.playerDriftVx * slowDt));
+  player.y = Math.max(margin, Math.min(GAME_CONFIG.arenaHeight - margin, prevY + seq.playerDriftVy * slowDt));
+  player.vx = seq.playerDriftVx;
+  player.vy = seq.playerDriftVy;
 
   for (let i = playerProjectiles.length - 1; i >= 0; i--) {
     const pr = playerProjectiles[i];
@@ -10562,7 +10695,8 @@ function updateHUD(dt) {
   if (!showBossHud) {
     const pct = Math.min(100, Math.round(stageProgress));
     ui.stageProgressFill.style.width = `${pct}%`;
-    ui.stageProgressFill.classList.toggle('full', stagePhase === 'boss_warning');
+    const isBossAlertActive = stagePhase === 'boss_warning' && bossWarningAlertDelay <= 0;
+    ui.stageProgressFill.classList.toggle('full', isBossAlertActive);
     if (stagePhase === 'boss_warning') {
       ui.stageProgressText.textContent = '100%';
     } else if (isSurvivalMission(currentMission)) {
@@ -10575,7 +10709,7 @@ function updateHUD(dt) {
     } else {
       ui.stageProgressText.textContent = `${pct}%`;
     }
-    ui.bossWarningBadge.classList.toggle('hidden', stagePhase !== 'boss_warning');
+    ui.bossWarningBadge.classList.toggle('hidden', !isBossAlertActive);
   } else {
     if (isEndlessMission(currentMission) && boss && ui.bossHudTitle) {
       const wNum = boss.wave || 1;
@@ -11461,7 +11595,7 @@ function drawEventBanners() {
 }
 
 function drawBossWarningBanner() {
-  if (stagePhase !== 'boss_warning') return;
+  if (stagePhase !== 'boss_warning' || bossWarningAlertDelay > 0) return;
   const w = GAME_CONFIG.arenaWidth;
   const h = GAME_CONFIG.arenaHeight;
   const flash = 0.65 + 0.35 * Math.sin(elapsedTime * 22);
@@ -12048,6 +12182,7 @@ function loop(now) {
       !skillTreeUI.isTestModalOpen &&
       !skillTreeUI.isOpen &&
       !isPauseMenuOpen &&
+      !isControlsModalOpen &&
       !isShopOpen &&
       !isGarageOpen &&
       !isModModalOpen &&
@@ -12109,12 +12244,18 @@ function loop(now) {
             missionStartIntro = null;
           }
         }
-        // ボスブレイク瞬間の一拍スローモーション（0.18秒：0.24倍速→1.0倍速へ滑らか復帰）
-        let combatDt = dt;
+        // ブレイク・パリィ瞬間の濃密スローモーション（前半グッと溜めて後半スッと通常速度へ復帰）
+        let slowMult = 1;
         if (tacticalState.breakSlowTimer > 0) {
-          const sp = tacticalState.breakSlowTimer / Math.max(0.01, tacticalState.breakSlowMax);
-          combatDt = dt * (1 - 0.76 * sp);
+          const sp = Math.pow(Math.max(0, Math.min(1, tacticalState.breakSlowTimer / Math.max(0.01, tacticalState.breakSlowMax))), 0.72);
+          slowMult = Math.min(slowMult, 1 - 0.86 * sp);
         }
+        if (tacticalState.parrySlowTimer > 0) {
+          const pp = Math.pow(Math.max(0, Math.min(1, tacticalState.parrySlowTimer / Math.max(0.01, tacticalState.parrySlowMax))), 0.72);
+          const pMin = tacticalState.parrySlowMinScale || 0.12;
+          slowMult = Math.min(slowMult, 1 - (1 - pMin) * pp);
+        }
+        const combatDt = dt * slowMult;
         updateCombat(combatDt, padInput);
         effects.update(combatDt, false);
       }
@@ -12175,8 +12316,9 @@ function formatDurationClock(sec) {
   return `${m}m ${String(rem).padStart(2, '0')}s`;
 }
 
-function openRecordsModal() {
+function openRecordsModal(initialMenu = 'records') {
   closeBaseModals();
+  recordsActiveMenu = initialMenu === 'collection' ? 'collection' : 'records';
   isRecordsModalOpen = true;
   renderRecordsModal();
   ui.recordsModal?.classList.remove('hidden');
@@ -12185,12 +12327,34 @@ function openRecordsModal() {
 function renderRecordsModal() {
   if (!ui.recordsModalBody) return;
   const escHtml = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  const isCollectionView = recordsActiveMenu === 'collection';
+  const allUberCleared = endgame.isAllUberCleared ? endgame.isAllUberCleared() : false;
+
+  ui.btnRcMenuRecords?.classList.toggle('active', !isCollectionView);
+  ui.btnRcMenuCollection?.classList.toggle('active', isCollectionView);
+  ui.collectionSubbar?.classList.toggle('hidden', !isCollectionView);
+  if (ui.recordsModalKicker) {
+    ui.recordsModalKicker.textContent = isCollectionView
+      ? 'ARSENAL-2232 // COMPENDIUM'
+      : 'ARSENAL-2232 // COMBAT TELEMETRY';
+    ui.recordsModalKicker.style.color = isCollectionView ? '#fbbf24' : '#38d9ff';
+  }
+  if (ui.recordsModalTitle) {
+    ui.recordsModalTitle.textContent = isCollectionView
+      ? 'COLLECTION // コレクション'
+      : 'RECORDS // 戦績レコード';
+  }
+  if (ui.btnRecordsReplayCredits) {
+    ui.btnRecordsReplayCredits.classList.toggle('hidden', isCollectionView || !allUberCleared);
+  }
+
+  if (isCollectionView) {
+    renderCollectionContent();
+    return;
+  }
+
   const rec = endgame.combatRecords || {};
   const uberClearedIds = endgame.getClearedUberMissionIds ? endgame.getClearedUberMissionIds() : [];
-  const allUberCleared = endgame.isAllUberCleared ? endgame.isAllUberCleared() : false;
-  if (ui.btnRecordsReplayCredits) {
-    ui.btnRecordsReplayCredits.classList.toggle('hidden', !allUberCleared);
-  }
 
   const totalUniq = Array.isArray(NS.UNIQUE_EQUIPMENT_LIST) ? NS.UNIQUE_EQUIPMENT_LIST.length : 0;
   const gotUniq = endgame.discoveredUniqueIds ? endgame.discoveredUniqueIds.size : 0;
@@ -12279,15 +12443,8 @@ function renderRecordsModal() {
   `;
 }
 
-function openCollectionModal() {
-  closeBaseModals();
-  isCollectionModalOpen = true;
-  renderCollectionModal();
-  ui.collectionModal?.classList.remove('hidden');
-}
-
-function renderCollectionModal() {
-  if (!ui.collectionModalBody) return;
+function renderCollectionContent() {
+  if (!ui.recordsModalBody) return;
   const escHtml = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
   ui.btnColTabUniques?.classList.toggle('active', collectionActiveTab === 'uniques');
   ui.btnColTabBosses?.classList.toggle('active', collectionActiveTab === 'bosses');
@@ -12333,7 +12490,7 @@ function renderCollectionModal() {
       const pct = list.length > 0 ? Math.round((gotCount / list.length) * 100) : 0;
       ui.collectionProgressText.textContent = `黄金ユニーク収集: ${gotCount} / ${list.length} (${pct}%)`;
     }
-    ui.collectionModalBody.innerHTML = `<div class="collection-grid">${cards.join('')}</div>`;
+    ui.recordsModalBody.innerHTML = `<div class="collection-grid">${cards.join('')}</div>`;
   } else {
     const bossIds = [2, 3, 5, 6, 8, 10, 11];
     const uberClearedIds = endgame.getClearedUberMissionIds ? endgame.getClearedUberMissionIds() : [];
@@ -12372,7 +12529,7 @@ function renderCollectionModal() {
     if (ui.collectionProgressText) {
       ui.collectionProgressText.textContent = `試験官撃破: 通常 ${normalClearedCount}/7 ｜ UBER ${uberClearedIds.length}/7`;
     }
-    ui.collectionModalBody.innerHTML = `<div class="collection-grid">${cards.join('')}</div>`;
+    ui.recordsModalBody.innerHTML = `<div class="collection-grid">${cards.join('')}</div>`;
   }
 }
 
@@ -12475,7 +12632,6 @@ function openCinematicLog(cinematicId) {
     if (el) {
       el.classList.add('visible');
       if (ui.cinematicLogBody) ui.cinematicLogBody.scrollTop = ui.cinematicLogBody.scrollHeight;
-      effects.playRadioChirp(true);
     }
     cinematicState.shown += 1;
     if (cinematicState.shown >= cinematicState.total) {
@@ -12596,11 +12752,10 @@ function closeCreditsModal() {
 // ---- 新規モーダルイベント配線 ----
 ui.btnOpenRecords?.addEventListener('click', () => {
   effects.unlockAudio();
-  openRecordsModal();
+  openRecordsModal('records');
 });
 ui.btnRecordsClose?.addEventListener('click', () => {
   closeBaseModals();
-  effects.playUiCancel();
 });
 ui.recordsModal?.addEventListener('click', (e) => {
   if (e.target === ui.recordsModal) {
@@ -12611,35 +12766,25 @@ ui.recordsModal?.addEventListener('click', (e) => {
 ui.btnRecordsReplayCredits?.addEventListener('click', () => {
   openCreditsModal(false);
 });
-
-ui.btnOpenCollection?.addEventListener('click', () => {
-  effects.unlockAudio();
-  openCollectionModal();
+ui.btnRcMenuRecords?.addEventListener('click', () => {
+  recordsActiveMenu = 'records';
+  renderRecordsModal();
 });
-ui.btnCollectionClose?.addEventListener('click', () => {
-  closeBaseModals();
-  effects.playUiCancel();
-});
-ui.collectionModal?.addEventListener('click', (e) => {
-  if (e.target === ui.collectionModal) {
-    closeBaseModals();
-    effects.playUiCancel();
-  }
+ui.btnRcMenuCollection?.addEventListener('click', () => {
+  recordsActiveMenu = 'collection';
+  renderRecordsModal();
 });
 ui.btnColTabUniques?.addEventListener('click', () => {
   collectionActiveTab = 'uniques';
-  effects.playUiTab();
-  renderCollectionModal();
+  renderRecordsModal();
 });
 ui.btnColTabBosses?.addEventListener('click', () => {
   collectionActiveTab = 'bosses';
-  effects.playUiTab();
-  renderCollectionModal();
+  renderRecordsModal();
 });
 
 ui.btnKeybindClose?.addEventListener('click', () => {
   closeKeybindModal();
-  effects.playUiCancel();
 });
 ui.keybindModal?.addEventListener('click', (e) => {
   if (e.target === ui.keybindModal) {
@@ -12650,13 +12795,11 @@ ui.keybindModal?.addEventListener('click', (e) => {
 ui.btnKbTabKeyboard?.addEventListener('click', () => {
   keybindActiveTab = 'keyboard';
   keybindListeningAction = null;
-  effects.playUiTab();
   renderKeybindModal();
 });
 ui.btnKbTabGamepad?.addEventListener('click', () => {
   keybindActiveTab = 'gamepad';
   keybindListeningAction = null;
-  effects.playUiTab();
   renderKeybindModal();
 });
 ui.keybindList?.addEventListener('click', (e) => {
@@ -12665,7 +12808,6 @@ ui.keybindList?.addEventListener('click', (e) => {
   const act = btn.getAttribute('data-kb-action');
   keybindListeningAction = keybindListeningAction === act ? null : act;
   effects.unlockAudio();
-  effects.playUiClick();
   renderKeybindModal();
 });
 ui.btnKeybindReset?.addEventListener('click', () => {
@@ -12683,33 +12825,64 @@ ui.btnCreditsSpeed?.addEventListener('click', () => toggleCreditsSpeed());
 ui.btnCreditsClose?.addEventListener('click', () => closeCreditsModal());
 
 // ---- UI操作SEのグローバル自動配線（ボタン・タブ・装備・パッチ・MOD回転） ----
+const SELF_MANAGED_UI_SE_IDS = new Set([
+  'btn-patch-apply',
+  'btn-mod-rotate',
+  'btn-exec-irregularize',
+  'btn-garage-strip-mods',
+  'btn-mod-clear-all',
+  'btn-mod-strip-unequipped',
+  'btn-open-skill-tree',
+  'btn-open-shop',
+  'btn-open-garage',
+  'btn-st-reset',
+  'btn-sg-confirm',
+  'btn-keybind-reset',
+  'btn-records-replay-credits',
+  'btn-cinematic-skip',
+  'btn-cinematic-continue',
+  'btn-credits-speed',
+  'btn-credits-close',
+  'btn-title-start',
+  'btn-title-new',
+  'btn-pause-toggle-se',
+]);
 document.addEventListener('click', (e) => {
+  if (e.target && e.target.closest && e.target.closest('[data-toggle-uber-key]')) {
+    return;
+  }
   const btn = e.target && e.target.closest ? e.target.closest('button, a.facility-btn, a.st-btn, a.title-menu-btn') : null;
   if (!btn || btn.disabled) return;
   effects.unlockAudio();
   const id = (btn.id || '').toLowerCase();
   const cls = String(btn.className || '').toLowerCase();
-  if (id.includes('rotate') || cls.includes('rotate')) {
+  if (
+    SELF_MANAGED_UI_SE_IDS.has(id) ||
+    btn.classList.contains('locked') ||
+    btn.hasAttribute('data-equip-uid') ||
+    btn.hasAttribute('data-enhance-uid') ||
+    btn.hasAttribute('data-insert-key') ||
+    btn.hasAttribute('data-save-loadout') ||
+    btn.hasAttribute('data-load-loadout') ||
+    btn.hasAttribute('data-rename-commit') ||
+    btn.hasAttribute('data-archive-cat') ||
+    btn.hasAttribute('data-transfer-mod-from')
+  ) {
+    // 成否や専用処理側で適切な se_ui_* を直接鳴らすため重複抑止
+    return;
+  } else if (id.includes('rotate') || cls.includes('rotate')) {
     effects.playUiModRotate();
   } else if (id.includes('patch') && !id.includes('open') && !id.includes('close') && !id.includes('tutorial')) {
     effects.playUiPatch();
   } else if (id.includes('equip') || id.includes('loadout') || cls.includes('equip-btn')) {
     effects.playUiEquip();
-  } else if (cls.includes('tab') || id.includes('tab')) {
+  } else if (cls.includes('tab') || id.includes('tab') || id.includes('rc-menu') || btn.hasAttribute('data-garage-left-tab')) {
     effects.playUiTab();
   } else if (id.includes('close') || id.includes('cancel') || id.includes('back') || id.includes('eject')) {
     effects.playUiCancel();
   } else {
     effects.playUiClick();
   }
-}, true);
-
-document.addEventListener('pointerenter', (e) => {
-  const el = e.target && e.target.closest ? e.target.closest('.facility-btn, .mission-card, .title-menu-btn') : null;
-  if (!el) return;
-  if (el.dataset.lastHoverSound && Date.now() - Number(el.dataset.lastHoverSound) < 120) return;
-  el.dataset.lastHoverSound = String(Date.now());
-  effects.playUiHover();
 }, true);
 
 // テスト・外部参照用に公開して基地画面から開始
@@ -12748,7 +12921,7 @@ NS._debug = {
   openCinematicLog,
   openCreditsModal,
   openRecordsModal,
-  openCollectionModal,
+  openCollectionModal: () => openRecordsModal('collection'),
   openKeybindModal,
 };
 skillManager.load('./src/data/skillTree.json');
