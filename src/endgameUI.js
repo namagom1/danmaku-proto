@@ -25,6 +25,7 @@ const MISSION_NAMES = {
   9: 'M9 占領',
   10: 'M10 コンプレッサー',
   11: 'M11 シューティングスター',
+  12: 'M12 無限試験',
 };
 
 // ============================================================
@@ -55,14 +56,24 @@ function initGlobalHoverTooltip() {
   };
 
   document.addEventListener('mouseover', (e) => {
-    const target = e.target && e.target.closest ? e.target.closest('[data-tip-html], [data-tip]') : null;
+    const target =
+      e.target && e.target.closest
+        ? e.target.closest('[data-tip-item-uid], [data-tip-html], [data-tip]')
+        : null;
     if (!target) {
       if (activeTarget) hide();
       return;
     }
     if (target === activeTarget) return;
     activeTarget = target;
-    const html = target.getAttribute('data-tip-html');
+    const itemUid = target.getAttribute('data-tip-item-uid');
+    const cmpUid = target.getAttribute('data-tip-compare-uid') || null;
+    let html = null;
+    if (itemUid && typeof NS._resolveItemTooltipHtml === 'function') {
+      html = NS._resolveItemTooltipHtml(itemUid, cmpUid);
+    } else {
+      html = target.getAttribute('data-tip-html');
+    }
     const txt = target.getAttribute('data-tip');
     if (html) tipEl.innerHTML = html;
     else if (txt) tipEl.textContent = txt;
@@ -110,6 +121,12 @@ class EndgameUIController {
     this.startMission = deps.startMission;
     this.onDataChanged = deps.onDataChanged;
     this.closeAllModals = deps.closeAllModals;
+    NS._resolveItemTooltipHtml = (uid, cmpUid = null) => {
+      const it = this.endgame.getEquipmentByUid(uid);
+      if (!it) return '';
+      const cmp = cmpUid ? this.endgame.getEquipmentByUid(cmpUid) : null;
+      return this.buildItemTooltipHtml(it, cmp);
+    };
 
     this.isKeyModalOpen = false;
     this.isKeyTutorialOpen = false;
@@ -117,6 +134,10 @@ class EndgameUIController {
     this.isMilestoneModalOpen = false;
     this.isPatchModalOpen = false;
     this.isFilterModalOpen = false;
+    this.isArchiveModalOpen = false;
+    this.archiveCategory = 'all';
+    this.archiveSelectedId = 'LOG-00';
+    this.archiveUnreadSnapshotIds = null;
     this.filterEditingRuleId = null;
     this.filterDraft = null;
     this.selectedPatchId = 'modify';
@@ -164,6 +185,19 @@ class EndgameUIController {
       ifPreviewText: document.getElementById('if-preview-text'),
       ifRuleList: document.getElementById('if-rule-list'),
       ifRuleEditor: document.getElementById('if-rule-editor'),
+      btnOpenArchive: document.getElementById('btn-open-archive'),
+      facilitySubKeys: document.getElementById('facility-sub-keys'),
+      baseArchiveDot: document.getElementById('base-archive-dot'),
+      baseArchiveDotText: document.getElementById('base-archive-dot-text'),
+      facilitySubArchive: document.getElementById('facility-sub-archive'),
+      archiveModal: document.getElementById('archive-modal'),
+      btnArchiveSort: document.getElementById('btn-archive-sort'),
+      btnArchiveClose: document.getElementById('btn-archive-close'),
+      archiveTabs: document.getElementById('archive-tabs'),
+      archiveProgressText: document.getElementById('archive-progress-text'),
+      archiveBarFill: document.getElementById('archive-bar-fill'),
+      archiveList: document.getElementById('archive-list'),
+      archiveReader: document.getElementById('archive-reader'),
       patchModal: document.getElementById('patch-terminal-modal'),
       btnPatchClose: document.getElementById('btn-patch-close'),
       btnOpenPatchTutorial: document.getElementById('btn-open-patch-tutorial'),
@@ -202,6 +236,7 @@ class EndgameUIController {
       shopTabContent: document.getElementById('shop-tab-content'),
       btnShopTabEnhance: document.getElementById('btn-shop-tab-enhance'),
       btnShopTabMods: document.getElementById('btn-shop-tab-mods'),
+      btnShopTabIrregular: document.getElementById('btn-shop-tab-irregular'),
 
       garageLiveStrip: document.getElementById('garage-live-strip'),
       garageEquipPane: document.getElementById('garage-equip-pane'),
@@ -228,12 +263,19 @@ class EndgameUIController {
       tmKeyModCount: document.getElementById('tm-key-modcount'),
       btnTmGenKey: document.getElementById('btn-tm-gen-key'),
       btnTmGenKeySet: document.getElementById('btn-tm-gen-key-set'),
+      btnTmGenUberKey: document.getElementById('btn-tm-gen-uber-key'),
+      btnTmGenUberAll: document.getElementById('btn-tm-gen-uber-all'),
       tmMsRank: document.getElementById('tm-ms-rank'),
       btnTmCompleteMs: document.getElementById('btn-tm-complete-ms'),
       btnTmCompleteAll16: document.getElementById('btn-tm-complete-all-16'),
       btnTmGrantSg: document.getElementById('btn-tm-grant-sg'),
       btnTmGrantPatches: document.getElementById('btn-tm-grant-patches'),
+      btnTmGrantShards: document.getElementById('btn-tm-grant-shards'),
       tmSgPresetGrid: document.getElementById('tm-sg-preset-grid'),
+      btnTmGenUniqueAll: document.getElementById('btn-tm-gen-unique-all'),
+      tmUniqueSelect: document.getElementById('tm-unique-select'),
+      btnTmGenUniqueOne: document.getElementById('btn-tm-gen-unique-one'),
+      btnTmGenUniqueRand: document.getElementById('btn-tm-gen-unique-rand'),
       tmEqBase: document.getElementById('tm-eq-base'),
       tmEqRank: document.getElementById('tm-eq-rank'),
       tmEqAffixCount: document.getElementById('tm-eq-affix-count'),
@@ -264,7 +306,8 @@ class EndgameUIController {
       this.isPatchTutorialOpen ||
       this.isMilestoneModalOpen ||
       this.isPatchModalOpen ||
-      this.isFilterModalOpen
+      this.isFilterModalOpen ||
+      this.isArchiveModalOpen
     );
   }
 
@@ -275,13 +318,34 @@ class EndgameUIController {
     this.isMilestoneModalOpen = false;
     this.isPatchModalOpen = false;
     this.isFilterModalOpen = false;
+    this.isArchiveModalOpen = false;
     this.el.keyModal?.classList.add('hidden');
     this.el.keyTutorialModal?.classList.add('hidden');
     this.el.patchTutorialModal?.classList.add('hidden');
     this.el.milestoneModal?.classList.add('hidden');
     this.el.patchModal?.classList.add('hidden');
     this.el.itemFilterModal?.classList.add('hidden');
+    this.el.archiveModal?.classList.add('hidden');
     document.getElementById('ui-hover-tooltip')?.classList.add('hidden');
+  }
+
+  openArchiveModal() {
+    if (this.closeAllModals) this.closeAllModals();
+    this.isArchiveModalOpen = true;
+    const unlocked = this.endgame.getUnlockedArchiveLogs(this.progression);
+    // 新着タブ用スナップショットを最新未読状態で初期化
+    this.archiveUnreadSnapshotIds = new Set(
+      unlocked.filter((l) => !this.endgame.readArchiveIds.has(l.id)).map((l) => l.id)
+    );
+    // 未読ログがあればそれを自動選択、なければ最後に解放されたログを選択
+    const firstUnread = unlocked.find((l) => !this.endgame.readArchiveIds.has(l.id));
+    if (firstUnread) {
+      this.archiveSelectedId = firstUnread.id;
+    } else if (!unlocked.some((l) => l.id === this.archiveSelectedId) && unlocked.length > 0) {
+      this.archiveSelectedId = unlocked[unlocked.length - 1].id;
+    }
+    this.renderArchiveModal();
+    this.el.archiveModal?.classList.remove('hidden');
   }
 
   openItemFilterModal() {
@@ -377,6 +441,11 @@ class EndgameUIController {
         (u) => `<option value="${u.id}">有利: ${u.label}</option>`
       ).join('');
     }
+    if (this.el.tmUniqueSelect && Array.isArray(NS.UNIQUE_EQUIPMENT_LIST)) {
+      this.el.tmUniqueSelect.innerHTML = NS.UNIQUE_EQUIPMENT_LIST.map(
+        (u) => `<option value="${escAttr(u.id)}">[${esc(u.categoryLabel)}] ★ ${esc(u.name)}</option>`
+      ).join('');
+    }
   }
 
   _bindEvents() {
@@ -420,8 +489,12 @@ class EndgameUIController {
       this.renderKeyModal();
     });
     e.btnKeyModalEject?.addEventListener('click', () => {
-      if (this.keyFilterMission > 0) this.endgame.ejectKeyForMission(this.keyFilterMission);
-      else this.endgame.ejectAllKeys();
+      if (this.keyFilterMission > 0) {
+        this.endgame.ejectKeyForMission(this.keyFilterMission);
+        this.endgame.ejectUberKeyForMission(this.keyFilterMission);
+      } else {
+        this.endgame.ejectAllKeys();
+      }
       this.renderKeyModal();
       this.onDataChanged();
     });
@@ -440,6 +513,15 @@ class EndgameUIController {
       this.effects.playFocusToggle(true);
       this.openItemFilterModal();
     });
+    e.btnOpenArchive?.addEventListener('click', () => {
+      this.effects.unlockAudio();
+      this.effects.playFocusToggle(true);
+      this.openArchiveModal();
+    });
+    e.btnArchiveClose?.addEventListener('click', () => this.closeModals());
+    e.archiveModal?.addEventListener('click', (ev) => {
+      if (ev.target === e.archiveModal) this.closeModals();
+    });
     e.btnIfClose?.addEventListener('click', () => this.closeModals());
     e.itemFilterModal?.addEventListener('click', (ev) => {
       if (ev.target === e.itemFilterModal) this.closeModals();
@@ -454,8 +536,9 @@ class EndgameUIController {
       const res = this.endgame.applyItemFilterToInventory(this.progression, this.modManager);
       if (res.totalSold > 0) {
         this.effects.playFocusToggle(true);
+        const shardTxt = res.totalShards > 0 ? ` / +❖${res.totalShards.toLocaleString()}` : '';
         this.showToast(
-          `フィルター一括売却: 装備${res.equipSold} / キー${res.keySold} / MOD${res.modSold} (+$${res.totalGold.toLocaleString()})`,
+          `フィルター一括売却: 装備${res.equipSold} / キー${res.keySold} / MOD${res.modSold} (+$${res.totalGold.toLocaleString()}${shardTxt})`,
           'success'
         );
         this.renderItemFilterModal();
@@ -543,6 +626,7 @@ class EndgameUIController {
         const tab = btn.dataset.shopTab;
         if (tab === 'enhance' && !this.endgame.isEnhanceUnlocked()) return;
         if (tab === 'mods' && !this.endgame.isModShopUnlocked(this.progression)) return;
+        if (tab === 'irregular' && !this.endgame.isIrregularModUnlocked()) return;
         this.shopActiveTab = tab;
         this.renderShopModal();
       });
@@ -643,6 +727,33 @@ class EndgameUIController {
       this.onDataChanged();
     });
 
+    e.btnTmGenUberKey?.addEventListener('click', () => {
+      const mId = Number(e.tmKeyMission?.value) || 2;
+      if (!NS.UBER_BOSS_MISSIONS || !NS.UBER_BOSS_MISSIONS.has(mId)) {
+        this.showToast('UBERキーはボスミッション (M2/M3/M5/M6/M8/M10/M11) のみ生成できます', 'error');
+        return;
+      }
+      const key = this.endgame.createUberKey(mId);
+      if (key) {
+        this.endgame.insertKey(key.uid);
+        this.effects.playFocusToggle(true);
+        this.showToast(`生成＆挿入: ${this.endgame.getKeyDisplayName(key)}`, 'success');
+        this.renderTestEditors();
+        this.onDataChanged();
+      }
+    });
+
+    e.btnTmGenUberAll?.addEventListener('click', () => {
+      const list = Array.from(NS.UBER_BOSS_MISSIONS || [2, 3, 5, 6, 8, 10, 11]);
+      for (const mId of list) {
+        this.endgame.createUberKey(mId);
+      }
+      this.effects.playFocusToggle(true);
+      this.showToast(`全${list.length}種のUBERキーを生成しました！`, 'success');
+      this.renderTestEditors();
+      this.onDataChanged();
+    });
+
     e.btnTmCompleteMs?.addEventListener('click', () => {
       const rank = Number(e.tmMsRank?.value) || 0;
       const achieved = this.endgame.forceCompleteRankMilestone(rank, this.progression, this.skillManager);
@@ -686,6 +797,15 @@ class EndgameUIController {
       this.onDataChanged();
     });
 
+    e.btnTmGrantShards?.addEventListener('click', () => {
+      if (this.modManager && typeof this.modManager.addDataShards === 'function') {
+        const total = this.modManager.addDataShards(500);
+        this.effects.playFocusToggle(true);
+        this.showToast(`❖ データシャード +500 付与！（現在 ${total.toLocaleString()}）`, 'success');
+        this.onDataChanged();
+      }
+    });
+
     if (e.tmSgPresetGrid && typeof this.endgame.getStargazerTestPresets === 'function') {
       const presets = this.endgame.getStargazerTestPresets();
       e.tmSgPresetGrid.innerHTML = presets
@@ -716,6 +836,44 @@ class EndgameUIController {
         });
       });
     }
+
+    e.btnTmGenUniqueAll?.addEventListener('click', () => {
+      const created = this.endgame.generateAllUniqueTestSet();
+      this.effects.playFocusToggle(true);
+      this.showToast(
+        `★ 全${created.length}種のユニーク装備一式（コンセプト理想T1・武器+10・MOD全12枠）を生成しました！`,
+        'success'
+      );
+      this.renderTestEditors();
+      this.renderGarageModal();
+      this.onDataChanged();
+    });
+
+    e.btnTmGenUniqueOne?.addEventListener('click', () => {
+      const uid = e.tmUniqueSelect?.value;
+      if (!uid) return;
+      const item = this.endgame.generateConceptUniqueTestItem(uid);
+      if (item) {
+        this.effects.playFocusToggle(true);
+        this.showToast(`★ ユニーク理想生成: ${this.endgame.getEquipmentDisplayName(item)}`, 'success');
+        this.renderTestEditors();
+        this.renderGarageModal();
+        this.onDataChanged();
+      }
+    });
+
+    e.btnTmGenUniqueRand?.addEventListener('click', () => {
+      const uid = e.tmUniqueSelect?.value;
+      if (!uid) return;
+      const item = this.endgame.generateUniqueEquipment(uid, NS.MAX_KEY_RANK);
+      if (item) {
+        this.effects.playFocusToggle(true);
+        this.showToast(`★ ユニーク生成: ${this.endgame.getEquipmentDisplayName(item)}`, 'success');
+        this.renderTestEditors();
+        this.renderGarageModal();
+        this.onDataChanged();
+      }
+    });
 
     e.btnTmGenEquip?.addEventListener('click', () => {
       const baseId = e.tmEqBase?.value || 'saber';
@@ -785,7 +943,22 @@ class EndgameUIController {
   // ==========================================================
   buildKeyTooltipHtml(keyObj) {
     if (!keyObj) return '';
-    const sc = NS.getKeyRankScaling(keyObj.rank, keyObj.mods, keyObj.missionId);
+    const sc = NS.getKeyRankScaling(keyObj.rank, keyObj.mods, keyObj.missionId, Boolean(keyObj.isUber));
+    if (keyObj.isUber) {
+      return (
+        `<div class="tip-title" style="color:#e9d5ff;">★ UBER KEY // ${esc(MISSION_NAMES[keyObj.missionId] || `M${keyObj.missionId}`)}</div>` +
+        `<div class="tip-sub" style="color:#d8b4fe;">通常キー別枠（消費型・同種キー残存時は自動で再挿入） / キー補正無効 / イベントなし</div>` +
+        `<div style="font-size:11px;color:#f3e8ff;line-height:1.55;">` +
+        `・序盤の雑魚戦を省略し、<b>極限強化UBERボス</b>と直接交戦<br>` +
+        `・全UBERボスの基礎耐久を<b>最終試験官級</b>へ統一（基準比 x${sc.hpMult.toFixed(1)}）<br>` +
+        `・敵の永続バフ：<b>ダメージ軽減貫通 +15%</b> ／ <b>すべての行動速度 +20%</b><br>` +
+        `・連続攻撃化・射出数増強・超強化デバフ＆状態異常を使用<br>` +
+        `・撃破で<b style="color:#fde047;">★黄金ユニーク装備</b>をランダム確定ドロップ（1個以上）` +
+        `</div>` +
+        `<div class="tip-sep"></div>` +
+        `<div style="font-size:11px;color:#6ee7b7;">報酬倍率 x${sc.rewardMult.toFixed(1)} / 装備・パッチドロップ大幅強化</div>`
+      );
+    }
     const upPct = Math.round(this.endgame.getUpperRankKeyChance(keyObj.rank, 'boss') * 100);
     const clearedAtRank = this.endgame.getRankClearedSet(keyObj.rank).size;
     const modsHtml =
@@ -798,12 +971,19 @@ class EndgameUIController {
             )
             .join('<div class="tip-sep"></div>')
         : '<div style="color:#8aa5c9;">追加補正なし</div>';
+    const keyFlavor = typeof NS.getMissionKeyFlavor === 'function' ? NS.getMissionKeyFlavor(keyObj) : null;
+    const flavorHtml = keyFlavor
+      ? `<div class="tip-sep"></div>` +
+        `<div style="font-size:10px;color:#7dd3fc;font-weight:700;">${esc(keyFlavor.header)}</div>` +
+        `<div style="font-size:10.5px;color:#93b4d8;font-style:italic;margin-top:2px;">${esc(keyFlavor.note)}</div>`
+      : '';
     return (
       `<div class="tip-title">🔑 ${esc(MISSION_NAMES[keyObj.missionId] || `M${keyObj.missionId}`)} — Rank ${NS.toRoman(keyObj.rank)}</div>` +
       `<div class="tip-sub">敵ライフ x${sc.hpMult.toFixed(2)} / 攻撃 x${sc.damageMult.toFixed(2)} / 湧き上限+${sc.extraConcurrentMobs} / 報酬 x${sc.rewardMult.toFixed(2)}</div>` +
       modsHtml +
       `<div class="tip-sep"></div>` +
-      `<div style="font-size:10.5px;color:#a5b4fc;">Rank ${NS.toRoman(keyObj.rank)} 制覇: ${clearedAtRank}/11（上位キー率 約${upPct}%）</div>`
+      `<div style="font-size:10.5px;color:#a5b4fc;">Rank ${NS.toRoman(keyObj.rank)} 制覇: ${clearedAtRank}/11（上位キー率 約${upPct}%）</div>` +
+      flavorHtml
     );
   }
 
@@ -925,13 +1105,96 @@ class EndgameUIController {
     const lockLine = item.locked
       ? `<div style="font-size:10.5px;color:#fde047;margin-bottom:2px;">🔒 ロック中（売却保護）</div>`
       : '';
+    const itemFlavor = item.isUnique
+      ? (NS.getUniqueDef && NS.getUniqueDef(item)?.flavor) || ''
+      : NS.ITEM_BASE_FLAVORS && NS.ITEM_BASE_FLAVORS[item.baseId]
+        ? NS.ITEM_BASE_FLAVORS[item.baseId]
+        : '';
+    const itemFlavorHtml = itemFlavor
+      ? `<div style="font-size:10.5px;color:${item.isUnique ? '#fde68a' : '#8aa8cc'};font-style:italic;line-height:1.48;margin-top:5px;${item.isUnique ? 'border-left:2px solid rgba(251,191,36,0.55);padding-left:7px;' : ''}">${esc(itemFlavor)}</div>`
+      : '';
+
+    const uniqueModsHtml =
+      item.isUnique && Array.isArray(item.uniqueMods) && item.uniqueMods.length > 0
+        ? `<div style="margin-top:5px;padding:6px 8px;border-radius:7px;background:linear-gradient(145deg,rgba(78,50,10,0.9),rgba(28,18,5,0.95));border:1px solid rgba(251,191,36,0.75);">` +
+          `<div style="font-size:10px;font-weight:900;color:#fde047;margin-bottom:3px;letter-spacing:0.06em;">🔒 固有ユニーク補正（固定・変更／数値リロール不可）</div>` +
+          item.uniqueMods
+            .map((um) => {
+              const uDef = NS.getUniqueDef ? NS.getUniqueDef(item) : null;
+              const mDef = uDef ? (uDef.uniqueModDefs || []).find((d) => d.id === um.id) : null;
+              const rng = mDef && mDef.min !== mDef.max ? ` <span style="font-size:10px;color:#d6b26a;">[${mDef.min}〜${mDef.max}]</span>` : '';
+              return `<div class="affix-line unique-locked"><span class="tier-badge unique-lock">🔒固有</span><span>${esc(NS.formatUniqueMod(um, item.uniqueId))}${rng}</span></div>`;
+            })
+            .join('') +
+          `<div style="font-size:10px;color:#fcd34d;margin-top:3px;">※ 残り ${NS.getMaxNormalAffixCount(item)} 枠はパッチターミナルで自由にクラフト可能</div>` +
+          `</div>`
+        : '';
+
+    // 未装備アイテムホバー時：該当スロットへ装備した場合の「総合実効DPS差分（+%）」を算出
+    let swapDpsHtml = '';
+    if (
+      cmpItem &&
+      cmpItem.uid !== item.uid &&
+      typeof NS.computeBuildEffectiveDps === 'function' &&
+      this.skillManager
+    ) {
+      try {
+        const targetSlot = item.slot;
+        const evalWithSlot = (overrideItem) => {
+          const prevUid = eg.equippedSlots[targetSlot];
+          if (overrideItem) eg.equippedSlots[targetSlot] = overrideItem.uid;
+          const rawS = this.skillManager.computeStats();
+          const combS = eg.applyEquipmentAndKeyBonusesToStats(rawS, null);
+          const w1It = eg.getEquippedItem('weapon1');
+          const w2It = eg.getEquippedItem('weapon2');
+          const isDual = Boolean(combS?.dualGunOnly);
+          const noGun = Boolean(combS?.noGunAllowed);
+          const w1Sp = isDual
+            ? w1It && w1It.slot === 'weapon2'
+              ? eg.getEffectiveWeaponSpec(w1It)
+              : null
+            : w1It
+              ? eg.getEffectiveWeaponSpec(w1It)
+              : NS.SABER_SPEC || null;
+          const w2Sp = noGun ? null : w2It ? eg.getEffectiveWeaponSpec(w2It) : null;
+          const w1M = w1It && this.modManager ? this.modManager.computeWeaponModStats(w1It.uid) : null;
+          const w2M = w2It && this.modManager ? this.modManager.computeWeaponModStats(w2It.uid) : null;
+          if (overrideItem) eg.equippedSlots[targetSlot] = prevUid;
+          return NS.computeBuildEffectiveDps({
+            skillStats: combS,
+            weapon1Spec: w1Sp,
+            weapon2Spec: w2Sp,
+            weapon1ModStats: w1M,
+            weapon2ModStats: w2M,
+            levelHpBonus: this.progression ? this.progression.getLevelHpBonus() : 0,
+          }).totalDps;
+        };
+        const curTotal = evalWithSlot(null);
+        const nextTotal = evalWithSlot(item);
+        const diff = nextTotal - curTotal;
+        const pct = curTotal > 0.01 ? (diff / curTotal) * 100 : 0;
+        if (Math.abs(pct) >= 0.05) {
+          const sign = pct > 0 ? '+' : '';
+          const col = pct > 0 ? '#4ade80' : '#fda4af';
+          const bg = pct > 0 ? 'rgba(20,83,45,0.42)' : 'rgba(136,19,55,0.38)';
+          const bd = pct > 0 ? 'rgba(74,222,128,0.42)' : 'rgba(251,113,133,0.42)';
+          swapDpsHtml = `<div style="margin:4px 0;padding:3px 7px;border-radius:5px;font-size:11px;font-weight:900;color:${col};background:${bg};border:1px solid ${bd};">装備時 総合実効DPS ${sign}${pct.toFixed(1)}% (${diff >= 0 ? '+' : ''}${Math.round(diff).toLocaleString()}/秒)</div>`;
+        }
+      } catch {
+        // ignore
+      }
+    }
+
     return (
-      `<div class="tip-title">${item.locked ? '🔒 ' : ''}${esc(eg.getEquipmentDisplayName(item))}</div>` +
+      `<div class="tip-title" style="${item.isUnique ? 'color:#fef08a;' : ''}">${item.locked ? '🔒 ' : ''}${esc(eg.getEquipmentDisplayName(item))}${item.isUnique ? ' <span class="unique-pill">UNIQUE</span>' : ''}</div>` +
+      swapDpsHtml +
       statLine +
       implicitHtml +
+      uniqueModsHtml +
       `<div class="tip-sep"></div>` +
       this._buildAffixesHtml(item.affixes, true) +
       localNote +
+      itemFlavorHtml +
       `<div class="tip-sep"></div>` +
       lockLine +
       `<div style="font-size:10.5px;color:#8aa5c9;">売却価格: $${sellPrice.toLocaleString()}</div>`
@@ -971,6 +1234,20 @@ class EndgameUIController {
         e.facilitySubFilter.textContent = f?.enabled ? `ON (${activeCnt}件)` : `OFF (${activeCnt}件)`;
       }
     }
+    if (e.btnOpenArchive) {
+      const allLogs = eg.getAllArchiveEntriesList();
+      const unlockedLogs = eg.getUnlockedArchiveLogs(this.progression);
+      const unreadCnt = eg.getUnreadArchiveCount(this.progression);
+      if (e.facilitySubArchive) {
+        e.facilitySubArchive.textContent = `LOG ${unlockedLogs.length}/${allLogs.length}`;
+      }
+      if (e.baseArchiveDot) {
+        e.baseArchiveDot.classList.toggle('hidden', unreadCnt <= 0);
+        if (e.baseArchiveDotText && unreadCnt > 0) {
+          e.baseArchiveDotText.textContent = `NEW ${unreadCnt}`;
+        }
+      }
+    }
     if (e.btnOpenPatchTerminal) {
       const patchTotal = eg.getTotalPatchCount();
       const showPatch = eg.isPatchSystemUnlocked() || patchTotal > 0;
@@ -984,13 +1261,20 @@ class EndgameUIController {
       e.facilitySubMilestone.textContent = `達成 ${doneCount}/17`;
     }
 
+    if (e.btnOpenKeyModal) {
+      e.btnOpenKeyModal.classList.toggle('hidden', !endgameUnlocked);
+    }
     if (e.keySlotSection) {
       e.keySlotSection.classList.toggle('hidden', !endgameUnlocked);
     }
     if (!endgameUnlocked) return;
 
     const insertedList = eg.getInsertedKeysList();
-    if (e.btnOpenKeyModal) e.btnOpenKeyModal.textContent = `キー管理 (${eg.keys.length})`;
+    if (e.facilitySubKeys) {
+      e.facilitySubKeys.textContent = `所持 ${eg.keys.length} / 挿入 ${insertedList.length}`;
+    } else if (e.btnOpenKeyModal) {
+      e.btnOpenKeyModal.textContent = `キー管理 (${eg.keys.length})`;
+    }
     if (e.btnEjectKey) e.btnEjectKey.classList.toggle('hidden', insertedList.length === 0);
     if (e.keySlotBar) e.keySlotBar.classList.toggle('has-key', insertedList.length > 0);
 
@@ -1002,8 +1286,8 @@ class EndgameUIController {
         e.keySlotMods.innerHTML = insertedList
           .map(
             (k) =>
-              `<span class="key-mod-chip" data-tip-html="${escAttr(this.buildKeyTooltipHtml(k))}" style="cursor:help;border-color:#c084fc;">` +
-              `<b style="color:#f3e8ff;">M${k.missionId}</b> <span class="key-rank-pill">Rank ${NS.toRoman(k.rank)}</span>` +
+              `<span class="key-mod-chip" data-tip-html="${escAttr(this.buildKeyTooltipHtml(k))}" style="cursor:help;border-color:${k.isUber ? '#a855f7' : '#c084fc'};">` +
+              `<b style="color:#f3e8ff;">M${k.missionId}</b> <span class="key-rank-pill ${k.isUber ? 'uber' : ''}">${k.isUber ? '★ UBER' : `Rank ${NS.toRoman(k.rank)}`}</span>` +
               `</span>`
           )
           .join('');
@@ -1025,6 +1309,7 @@ class EndgameUIController {
       list = list.filter((k) => k.missionId === this.keyFilterMission);
     }
     list.sort((a, b) => {
+      if (Boolean(a.isUber) !== Boolean(b.isUber)) return a.isUber ? -1 : 1;
       if (this.keySort === 'rank_asc') return a.rank - b.rank || a.missionId - b.missionId;
       if (this.keySort === 'mission') return a.missionId - b.missionId || b.rank - a.rank;
       if (this.keySort === 'newest') return (b.order || 0) - (a.order || 0);
@@ -1044,11 +1329,13 @@ class EndgameUIController {
     listEl.innerHTML = list
       .map((k) => {
         const isIns = this.endgame.isKeyInserted(k.uid);
+        const isUber = Boolean(k.isUber);
         const modCnt = k.mods?.length || 0;
-        const sc = NS.getKeyRankScaling(k.rank, k.mods, k.missionId);
+        const sc = NS.getKeyRankScaling(k.rank, k.mods, k.missionId, isUber);
         const tipHtml = this.buildKeyTooltipHtml(k);
-        const modsPreview =
-          modCnt > 0
+        const modsPreview = isUber
+          ? '<div style="font-size:10px;color:#e9d5ff;line-height:1.4;">★ 通常キー別枠・UBERボス直行（消費後、同種キー自動再挿入）<br>最終ボス級HP統一・超強化デバフ・ユニーク確定ドロップ</div>'
+          : modCnt > 0
             ? k.mods
                 .map(
                   (p) =>
@@ -1057,12 +1344,12 @@ class EndgameUIController {
                 .join('')
             : '<div style="font-size:10px;color:#8aa5c9;">追加補正なし</div>';
         return `
-          <div class="equip-inv-card ${isIns ? 'equipped' : ''}" data-tip-html="${escAttr(tipHtml)}">
+          <div class="equip-inv-card ${isIns ? 'equipped' : ''} ${isUber ? 'uber-key-card' : ''}" data-tip-html="${escAttr(tipHtml)}">
             <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;">
-              <strong style="color:#f3e8ff;font-size:12.5px;">🔑 ${esc(MISSION_NAMES[k.missionId] || `M${k.missionId}`)}</strong>
-              <span class="key-rank-pill">Rank ${NS.toRoman(k.rank)}</span>
+              <strong style="color:${isUber ? '#fef08a' : '#f3e8ff'};font-size:12.5px;">${isUber ? '★ ' : '🔑 '}${esc(MISSION_NAMES[k.missionId] || `M${k.missionId}`)}</strong>
+              <span class="key-rank-pill ${isUber ? 'uber' : ''}">${isUber ? '★ UBER' : `Rank ${NS.toRoman(k.rank)}`}</span>
             </div>
-            <div style="font-size:10px;color:#93c5fd;">敵ライフ x${sc.hpMult.toFixed(1)} ・ 攻撃 x${sc.damageMult.toFixed(1)} ・ 報酬 x${sc.rewardMult.toFixed(1)}</div>
+            <div style="font-size:10px;color:${isUber ? '#fca5a5' : '#93c5fd'};">敵ライフ x${sc.hpMult.toFixed(1)} ・ 攻撃 x${sc.damageMult.toFixed(1)} ・ 報酬 x${sc.rewardMult.toFixed(1)}</div>
             <div class="equip-card-affixes">${modsPreview}</div>
             <div style="display:flex;gap:6px;margin-top:auto;">
               <button type="button" class="st-btn ${isIns ? '' : 'primary'}" data-insert-key="${k.uid}" style="flex:1;">
@@ -1082,7 +1369,8 @@ class EndgameUIController {
         const k = this.endgame.getKeyByUid(uid);
         if (!k) return;
         if (this.endgame.isKeyInserted(uid)) {
-          this.endgame.ejectKeyForMission(k.missionId);
+          if (k.isUber) this.endgame.ejectUberKeyForMission(k.missionId);
+          else this.endgame.ejectKeyForMission(k.missionId);
           this.effects.playFocusToggle(false);
         } else {
           this.endgame.insertKey(uid);
@@ -1164,7 +1452,10 @@ class EndgameUIController {
     const e = this.el;
     const eg = this.endgame;
     const prog = this.progression;
-    if (e.shopMoneyText) e.shopMoneyText.textContent = `所持金: $${prog.money.toLocaleString()}`;
+    const shards = this.modManager ? this.modManager.dataShards || 0 : 0;
+    if (e.shopMoneyText) {
+      e.shopMoneyText.innerHTML = `所持金: <b style="color:#ffe066;">$${prog.money.toLocaleString()}</b> &nbsp;／&nbsp; <span style="color:#e879f9;">❖ データシャード: <b>${shards.toLocaleString()}</b></span>`;
+    }
 
     if (e.shopNotifyBanner) {
       if (eg.shopNotifications.length > 0) {
@@ -1177,6 +1468,7 @@ class EndgameUIController {
 
     const enhUnlocked = eg.isEnhanceUnlocked();
     const modUnlocked = eg.isModShopUnlocked(prog);
+    const irregularUnlocked = eg.isIrregularModUnlocked();
 
     // 未アンロックタブはグレーアウトせず非表示
     if (e.btnShopTabEnhance) {
@@ -1189,8 +1481,15 @@ class EndgameUIController {
     if (e.btnShopTabMods) {
       e.btnShopTabMods.classList.toggle('hidden', !modUnlocked);
     }
+    if (e.btnShopTabIrregular) {
+      e.btnShopTabIrregular.classList.toggle('hidden', !irregularUnlocked);
+    }
 
-    if ((this.shopActiveTab === 'enhance' && !enhUnlocked) || (this.shopActiveTab === 'mods' && !modUnlocked)) {
+    if (
+      (this.shopActiveTab === 'enhance' && !enhUnlocked) ||
+      (this.shopActiveTab === 'mods' && !modUnlocked) ||
+      (this.shopActiveTab === 'irregular' && !irregularUnlocked)
+    ) {
       this.shopActiveTab = 'buy';
     }
 
@@ -1201,6 +1500,7 @@ class EndgameUIController {
     if (!e.shopTabContent) return;
     if (this.shopActiveTab === 'buy') this._renderShopBuyTab(e.shopTabContent);
     else if (this.shopActiveTab === 'enhance') this._renderShopEnhanceTab(e.shopTabContent);
+    else if (this.shopActiveTab === 'irregular') this._renderShopIrregularTab(e.shopTabContent);
     else this._renderShopModsTab(e.shopTabContent);
   }
 
@@ -1280,7 +1580,7 @@ class EndgameUIController {
           <span style="color:#6ee7b7;font-weight:800;">※ 強化失敗しても武器の消滅・強化値低下はありません</span>
         </div>
         <div style="color:#9eb8da;font-size:10.5px;">
-          強化+1ごとにベース攻撃力が15%複利上昇（成功率: +1:100% / +2:80% / +3:60% / +4:40% / +5:20% / +6以降:漸減）。
+          強化+1ごとにベース攻撃力が15%複利上昇（成功率: +1:100% / +2:90% / +3:80% / +4:70% / +5:60% / +6以降:段階ごとに約0.78倍へ緩やかに低下）。
         </div>
       </div>
     `;
@@ -1300,7 +1600,7 @@ class EndgameUIController {
         const eqSlotLabel = eqSlot === 'weapon1' ? '武器1装備中' : eqSlot === 'weapon2' ? '武器2装備中' : '装備中';
 
         return `
-          <div class="equip-card ${eqSlot ? 'equipped' : ''}" data-tip-html="${escAttr(this.buildItemTooltipHtml(item))}">
+          <div class="equip-card ${eqSlot ? 'equipped' : ''}" data-tip-item-uid="${escAttr(item.uid)}">
             <div class="equip-info" style="flex:1;min-width:0;">
               <div class="equip-title-row" style="margin:0 0 3px 0;">
                 <strong>${esc(eg.getEquipmentDisplayName(item))}</strong>
@@ -1366,16 +1666,17 @@ class EndgameUIController {
         const dispName = NS.getModDisplayName ? NS.getModDisplayName(fakeInst) : def.name;
         const effText = NS.getModEffectSummary(fakeInst);
         const canBuy = !offer.sold && prog.money >= offer.price;
+        const modFlavor = NS.MOD_FLAVORS && NS.MOD_FLAVORS[offer.typeId] ? NS.MOD_FLAVORS[offer.typeId] : '';
         const tipHtml =
-          `<div class="tip-title" style="color:${def.color};">${esc(dispName)} (${offer.cellCount}マス)</div>` +
-          `<div>${esc(effText)}</div>`;
+          `<div class="tip-title" style="color:${def.color};">${esc(dispName)}</div>` +
+          `<div>${esc(effText)}</div>` +
+          (modFlavor ? `<div style="font-size:10px;color:#8aa8cc;font-style:italic;margin-top:5px;">${esc(modFlavor)}</div>` : '');
         return `
           <div class="equip-inv-card" style="${offer.sold ? 'opacity:0.45;' : ''}" data-tip-html="${escAttr(tipHtml)}">
             <div class="mod-inv-top">
               ${this.buildModShapePreviewHtml(offer.shape, def.color)}
               <div class="mod-inv-info">
                 <span class="mod-inv-name" style="color:${def.color};">${esc(dispName)}</span>
-                <div><span class="mod-size-pill">${offer.cellCount}マス</span></div>
               </div>
             </div>
             <div class="mod-inv-desc">${esc(effText)}</div>
@@ -1414,8 +1715,187 @@ class EndgameUIController {
     });
   }
 
+  _renderShopIrregularTab(container) {
+    const mm = this.modManager;
+    if (!mm) return;
+    const shards = mm.dataShards || 0;
+    const filterMode = this.shopIrregularFilter || 'normal';
+    const searchQuery = this.shopIrregularQuery || '';
+    const allMods = mm.inventory.slice().sort((a, b) => {
+      const aIr = a.irregular ? 1 : 0;
+      const bIr = b.irregular ? 1 : 0;
+      if (aIr !== bIr) return aIr - bIr;
+      const da = NS.MOD_CATALOG[a.typeId];
+      const db = NS.MOD_CATALOG[b.typeId];
+      return (db?.rarityRank || 0) - (da?.rarityRank || 0) || (b.order || 0) - (a.order || 0);
+    });
+    const normalCnt = allMods.filter((m) => !m.irregular).length;
+    const irrCnt = allMods.filter((m) => Boolean(m.irregular)).length;
+    const eqCnt = allMods.filter((m) => Boolean(mm.findEquippedWeaponOf(m.uid))).length;
+
+    const getFilteredList = (qStr) => {
+      const terms = String(qStr || '')
+        .trim()
+        .toLowerCase()
+        .split(/[\s　]+/)
+        .filter(Boolean);
+      return allMods.filter((m) => {
+        if (filterMode === 'normal' && m.irregular) return false;
+        if (filterMode === 'irregular' && !m.irregular) return false;
+        if (filterMode === 'equipped' && !mm.findEquippedWeaponOf(m.uid)) return false;
+        if (terms.length > 0) {
+          const def = NS.MOD_CATALOG[m.typeId];
+          const eqWId = mm.findEquippedWeaponOf(m.uid);
+          const eqItem = eqWId ? this.endgame.getEquipmentByUid(eqWId) : null;
+          const eqName = eqItem ? this.endgame.getEquipmentDisplayName(eqItem) : '';
+          const hay = `${NS.getModDisplayName(m)} ${def ? def.en : ''} ${NS.getModEffectSummary(m)} ${m.cellCount}マス ${eqName}`.toLowerCase();
+          if (!terms.every((t) => hay.includes(t))) return false;
+        }
+        return true;
+      });
+    };
+
+    const selectedMod = this.shopIrregularSelectedUid ? mm.getModByUid(this.shopIrregularSelectedUid) : null;
+    const selDef = selectedMod ? NS.MOD_CATALOG[selectedMod.typeId] : null;
+    const selCost = selectedMod ? mm.getIrregularizeCost(selectedMod) : 0;
+    const canExec = Boolean(selectedMod && shards >= selCost);
+
+    const headerHtml = `
+      <div style="display:flex;flex-direction:column;gap:6px;padding:9px 12px;border-radius:8px;background:linear-gradient(135deg,rgba(42,14,58,0.92),rgba(18,12,34,0.95));border:1px solid #9333ea;font-size:11.5px;">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+          <strong style="color:#f0abfc;">⚡ イレギュラーMOD生成（データシャード消費）</strong>
+          <span style="color:#e879f9;font-weight:900;">所持 ❖ データシャード: ${shards.toLocaleString()}</span>
+        </div>
+        <div style="color:#d8b4fe;font-size:10.5px;line-height:1.45;">
+          MODをイレギュラー化すると、<b>既存効果が 1.1倍〜1.3倍 に強化</b>され、同時に全MODの強化項目からランダムに選ばれた1項目が <b>0.5倍〜0.8倍 で効果逆転（上昇↔低下）</b>した状態で追加されます。<br>
+          イレギュラーMODは名前に「イレギュラー・」が付き、<b>自動売却の対象外</b>になります（MOD売却時にゴールドと同時にデータシャードを獲得できます）。
+        </div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
+          <input type="text" id="shop-irr-search" class="mod-search-input" value="${escAttr(searchQuery)}" placeholder="MOD名・効果・装備武器名で検索..." style="flex:1;min-width:170px;max-width:280px;padding:4px 9px;font-size:11.5px;" />
+          <button type="button" class="st-btn ${filterMode === 'normal' ? 'primary' : ''}" data-irr-filter="normal" style="padding:3px 9px;font-size:11px;">通常MOD (${normalCnt})</button>
+          <button type="button" class="st-btn ${filterMode === 'irregular' ? 'primary' : ''}" data-irr-filter="irregular" style="padding:3px 9px;font-size:11px;">イレギュラーMOD (${irrCnt})</button>
+          <button type="button" class="st-btn ${filterMode === 'equipped' ? 'primary' : ''}" data-irr-filter="equipped" style="padding:3px 9px;font-size:11px;">装備中のMOD (${eqCnt})</button>
+          <button type="button" class="st-btn ${filterMode === 'all' ? 'primary' : ''}" data-irr-filter="all" style="padding:3px 9px;font-size:11px;">すべてのMOD (${allMods.length})</button>
+        </div>
+      </div>
+    `;
+
+    let previewHtml = '';
+    if (selectedMod && selDef) {
+      const dispName = NS.getModDisplayName(selectedMod);
+      const effText = NS.getModEffectSummary(selectedMod);
+      const eqWId = mm.findEquippedWeaponOf(selectedMod.uid);
+      const eqItem = eqWId ? this.endgame.getEquipmentByUid(eqWId) : null;
+      const eqLabel = eqItem ? `装着中: ${this.endgame.getEquipmentDisplayName(eqItem)}` : '未装着';
+      previewHtml = `
+        <div style="padding:10px 12px;border-radius:8px;background:rgba(16,10,32,0.95);border:1px solid ${selectedMod.irregular ? '#d946ef' : '#6366f1'};display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;">
+          <div style="display:flex;align-items:center;gap:10px;flex:1;min-width:220px;">
+            ${this.buildModShapePreviewHtml(selectedMod.shape, selectedMod.irregular ? '#e879f9' : selDef.color)}
+            <div style="display:flex;flex-direction:column;gap:3px;">
+              <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+                <strong style="color:${selectedMod.irregular ? '#f0abfc' : selDef.color};font-size:13px;">${esc(dispName)}</strong>
+                ${selectedMod.irregular ? '<span class="irregular-badge">⚡ イレギュラー</span>' : ''}
+                <span style="font-size:10px;color:#93b4d8;">(${esc(eqLabel)})</span>
+              </div>
+              <div style="font-size:11px;color:#d6e6fa;">${esc(effText)}</div>
+              ${
+                selectedMod.irregular
+                  ? `<div style="font-size:10.5px;color:#f5d0fe;">現在: 強化 x${selectedMod.irregular.boostMult.toFixed(2)} ／ 逆転 x${selectedMod.irregular.invertMult.toFixed(2)}</div>`
+                  : `<div style="font-size:10.5px;color:#a5b4fc;">→ 既存効果 <b>1.1x〜1.3x 強化</b> ＋ ランダム1項目 <b>0.5x〜0.8x 逆転追加</b></div>`
+              }
+            </div>
+          </div>
+          <button type="button" class="st-btn ${canExec ? 'primary' : ''}" id="btn-exec-irregularize" ${canExec ? '' : 'disabled'} style="min-width:170px;${canExec ? 'border-color:#e879f9;background:linear-gradient(135deg,#9333ea,#d946ef);color:#fff;' : ''}">
+            ${selectedMod.irregular ? `⚡ 再イレギュラー化 (❖ ${selCost})` : `⚡ イレギュラー化 (❖ ${selCost})`}
+          </button>
+        </div>
+      `;
+    } else {
+      previewHtml = `<div style="padding:8px 12px;border-radius:8px;background:rgba(12,18,32,0.8);border:1px dashed #3b4b75;font-size:11px;color:#9eb8da;">下の所持MOD一覧から、イレギュラー化したいMODを選択してください。</div>`;
+    }
+
+    const buildCardsHtml = (list) =>
+      list.length === 0
+        ? '<div class="st-empty-note" style="grid-column:1/-1;">該当するMODがありません。</div>'
+        : list
+            .map((mod) => {
+              const def = NS.MOD_CATALOG[mod.typeId];
+              if (!def) return '';
+              const dispName = NS.getModDisplayName(mod);
+              const effText = NS.getModEffectSummary(mod);
+              const isSel = this.shopIrregularSelectedUid === mod.uid;
+              const cost = mm.getIrregularizeCost(mod);
+              const isEq = Boolean(mm.findEquippedWeaponOf(mod.uid));
+              return `
+                <div class="mod-inv-item ${mod.irregular ? 'is-irregular' : ''} ${isSel ? 'selected' : ''}" data-pick-irr-mod="${mod.uid}" style="cursor:pointer;">
+                  <div class="mod-inv-top">
+                    ${this.buildModShapePreviewHtml(mod.shape, mod.irregular ? '#e879f9' : def.color)}
+                    <div class="mod-inv-info">
+                      <div class="mod-inv-head">
+                        <span class="mod-inv-name" style="color:${mod.irregular ? '#f0abfc' : def.color};">${esc(dispName)}</span>
+                      </div>
+                      <div style="display:flex;gap:4px;flex-wrap:wrap;">
+                        ${mod.irregular ? '<span class="irregular-badge">⚡ イレギュラー</span>' : ''}
+                        <span class="mod-size-pill" style="border-color:#c084fc;color:#e9d5ff;">❖ ${cost}</span>
+                        ${isEq ? '<span class="mod-size-pill" style="border-color:#38d9ff;color:#8cfaff;">装着中</span>' : ''}
+                      </div>
+                    </div>
+                  </div>
+                  <div class="mod-inv-desc">${esc(effText)}</div>
+                </div>
+              `;
+            })
+            .join('');
+
+    container.innerHTML = `${headerHtml}${previewHtml}<div id="shop-irr-grid" class="irregular-shop-grid">${buildCardsHtml(getFilteredList(searchQuery))}</div>`;
+
+    const bindCardClicks = () => {
+      const gridEl = container.querySelector('#shop-irr-grid');
+      if (!gridEl) return;
+      gridEl.querySelectorAll('[data-pick-irr-mod]').forEach((el) => {
+        el.addEventListener('click', () => {
+          this.shopIrregularSelectedUid = el.dataset.pickIrrMod;
+          this.effects.unlockAudio();
+          this.effects.playFocusToggle(true);
+          this._renderShopIrregularTab(container);
+        });
+      });
+    };
+    bindCardClicks();
+
+    container.querySelector('#shop-irr-search')?.addEventListener('input', (ev) => {
+      this.shopIrregularQuery = ev.target.value || '';
+      const gridEl = container.querySelector('#shop-irr-grid');
+      if (gridEl) {
+        gridEl.innerHTML = buildCardsHtml(getFilteredList(this.shopIrregularQuery));
+        bindCardClicks();
+      }
+    });
+
+    container.querySelectorAll('[data-irr-filter]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        this.shopIrregularFilter = btn.dataset.irrFilter;
+        this._renderShopIrregularTab(container);
+      });
+    });
+
+    document.getElementById('btn-exec-irregularize')?.addEventListener('click', () => {
+      if (!this.shopIrregularSelectedUid) return;
+      const res = mm.irregularizeMod(this.shopIrregularSelectedUid);
+      if (!res.ok) return;
+      this.effects.unlockAudio();
+      this.effects.playFocusToggle(true);
+      this.showToast(
+        `⚡ イレギュラー化完了！ ${NS.getModDisplayName(res.mod)}（既存 x${res.boostMult.toFixed(2)} / ${res.invertedLabel}）`,
+        'success'
+      );
+      this.renderShopModal();
+      this.onDataChanged();
+    });
+  }
+
   // ==========================================================
-  // PoE風ガレージ（スッキリ最小文字数＋ホバー詳細チップ）
+  // 5スロットガレージ（スッキリ最小文字数＋ホバー詳細チップ）
   // ==========================================================
   _getFilteredGarageItems() {
     const eg = this.endgame;
@@ -1425,11 +1905,12 @@ class EndgameUIController {
 
     let items = eg.equipment.filter((item) => {
       if (slot === 'weapon1' && isDualGun) return item.slot === 'weapon2';
+      if (slot === 'weapon2' && typeof NS.isGunSlotSaberItem === 'function' && NS.isGunSlotSaberItem(item)) return true;
       return item.slot === slot;
     });
 
     items = items.filter((item) => {
-      const count = item.affixes?.length || 0;
+      const count = (item.affixes?.length || 0) + (item.isUnique && Array.isArray(item.uniqueMods) ? item.uniqueMods.length : 0);
       if (this.garageFilterAffix !== 'all') {
         const req = Number(this.garageFilterAffix);
         if (req === 0 && count !== 0) return false;
@@ -1443,7 +1924,10 @@ class EndgameUIController {
       if (terms.length > 0) {
         const name = eg.getEquipmentDisplayName(item);
         const affixTxt = (item.affixes || []).map((a) => NS.formatEquipAffix(a)).join(' ');
-        const hay = `${name} ${affixTxt}`.toLowerCase();
+        const uniqTxt = item.isUnique && Array.isArray(item.uniqueMods)
+          ? item.uniqueMods.map((um) => NS.formatUniqueMod(um, item.uniqueId)).join(' ')
+          : '';
+        const hay = `${name} ${uniqTxt} ${affixTxt}`.toLowerCase();
         if (!terms.every((t) => hay.includes(t))) return false;
       }
       return true;
@@ -1544,11 +2028,25 @@ class EndgameUIController {
     const w2Mod = w2Item && this.modManager ? this.modManager.computeWeaponModStats(w2Item.uid) : null;
     const w1Disp = w1Spec && NS.computeWeaponDisplayStats ? NS.computeWeaponDisplayStats(w1Spec, s, w1Mod) : null;
     const w2Disp = w2Spec && NS.computeWeaponDisplayStats ? NS.computeWeaponDisplayStats(w2Spec, s, w2Mod) : null;
+    const buildDps =
+      typeof NS.computeBuildEffectiveDps === 'function'
+        ? NS.computeBuildEffectiveDps({
+            skillStats: s,
+            weapon1Spec: w1Spec,
+            weapon2Spec: w2Spec,
+            weapon1ModStats: w1Mod,
+            weapon2ModStats: w2Mod,
+            levelHpBonus: lvBonus,
+          })
+        : null;
+    const w1EffDps = buildDps ? buildDps.weapon1Dps : w1Disp ? w1Disp.effDps : 0;
+    const w2EffDps = buildDps ? buildDps.weapon2Dps : w2Disp ? w2Disp.effDps : 0;
+    const totalEffDps = buildDps ? buildDps.totalDps : w1EffDps + w2EffDps;
 
     const liveHtml = `
+      <div class="garage-live-cell"><span class="garage-live-k">総合実効DPS (対ボス)</span><span class="garage-live-v" style="color:#ffe066;">${Math.round(totalEffDps).toLocaleString()}</span></div>
+      <div class="garage-live-cell"><span class="garage-live-k">武器1 / 武器2 DPS</span><span class="garage-live-v" style="color:#6ef7ff;font-size:12.5px;">${w1Spec ? Math.round(w1EffDps).toLocaleString() : '—'} / ${w2Spec ? Math.round(w2EffDps).toLocaleString() : '—'}</span></div>
       <div class="garage-live-cell"><span class="garage-live-k">最大ライフ</span><span class="garage-live-v" style="color:#6ee7b7;">${maxHp}</span></div>
-      <div class="garage-live-cell"><span class="garage-live-k">武器1 DPS</span><span class="garage-live-v" style="color:#ffe066;">${w1Disp ? w1Disp.effDps.toFixed(1) : '—'}</span></div>
-      <div class="garage-live-cell"><span class="garage-live-k">武器2 DPS</span><span class="garage-live-v" style="color:#6ef7ff;">${w2Disp ? w2Disp.effDps.toFixed(1) : '—'}</span></div>
       <div class="garage-live-cell"><span class="garage-live-k">軽減 / 防御</span><span class="garage-live-v" style="color:#c4b5fd;">${effDr}% / ${effGuard}%</span></div>
     `;
 
@@ -1561,7 +2059,8 @@ class EndgameUIController {
     const w1Rows = w1Disp
       ? row('装備中', `<span style="color:#ffe066;">${esc(eg.getEquipmentDisplayName(w1Item))}</span>`) +
         row('タイプ', esc(`${w1Spec.categoryLabel} / ${w1Spec.damageTypeLabel}`)) +
-        row('実効DPS / 体幹DPS', `<span style="color:#fde047;">${w1Disp.effDps.toFixed(1)}</span> / ${w1Disp.effPostureDps.toFixed(1)}`) +
+        row('実効DPS / 体幹DPS', `<span style="color:#fde047;">${w1EffDps.toFixed(1)}</span> / ${w1Disp.effPostureDps.toFixed(1)}`) +
+        (buildDps?.weapon1Detail ? row('クリ率 / クリ倍率', `${buildDps.weapon1Detail.critChancePct}% / x${buildDps.weapon1Detail.critMult.toFixed(2)}`) : '') +
         row('単発ダメージ / 攻撃速度', `${w1Disp.effDamage.toFixed(1)}${w1Disp.damageUnit} / ${w1Disp.effAps.toFixed(2)} ${esc(w1Disp.apsSuffix)}`) +
         row('射程 / 範囲', `${esc(w1Disp.rangeText)} / ${esc(w1Disp.areaText)}`) +
         (w1Disp.effEnergy !== null ? row('消費エネルギー', `${w1Disp.effEnergy.toFixed(1)}${esc(w1Disp.energyUnit)}`) : '') +
@@ -1571,13 +2070,31 @@ class EndgameUIController {
     const w2Rows = w2Disp
       ? row('装備中', `<span style="color:#6ef7ff;">${esc(eg.getEquipmentDisplayName(w2Item))}</span>`) +
         row('タイプ', esc(`${w2Spec.categoryLabel} / ${w2Spec.damageTypeLabel}`)) +
-        row('実効DPS / 体幹DPS', `<span style="color:#6ef7ff;">${w2Disp.effDps.toFixed(1)}</span> / ${w2Disp.effPostureDps.toFixed(1)}`) +
+        row('実効DPS / 体幹DPS', `<span style="color:#6ef7ff;">${w2EffDps.toFixed(1)}</span> / ${w2Disp.effPostureDps.toFixed(1)}`) +
+        (buildDps?.weapon2Detail ? row('クリ率 / クリ倍率', `${buildDps.weapon2Detail.critChancePct}% / x${buildDps.weapon2Detail.critMult.toFixed(2)}`) : '') +
         row('単発ダメージ / 攻撃速度', `${w2Disp.effDamage.toFixed(1)} / ${w2Disp.effAps.toFixed(2)} ${esc(w2Disp.apsSuffix)}`) +
         (w2Disp.effMag ? row('マガジン / リロード', `${w2Disp.effMag}発 / ${w2Disp.effReload.toFixed(2)}秒`) : '') +
         row('射程 / 範囲', `${esc(w2Disp.rangeText)} / ${esc(w2Disp.areaText)}`)
       : row('装備中', s?.noGunAllowed ? '<span style="color:#ff8a65;">機銃装備不可</span>' : 'なし');
 
+    const modelRows = buildDps
+      ? row('総合実効DPS (対ボス軽減40%基準)', `<span style="color:#ffe066;">${buildDps.totalDps.toFixed(1)} /秒</span>`) +
+        (buildDps.extraDps > 0.5 ? row('派生・熱エリアDPS', `<span style="color:#fb923c;">+${buildDps.extraDps.toFixed(1)} /秒</span>`) : '') +
+        (buildDps.aftershockInfo?.enabled
+          ? row(
+              '余波 (別枠・敵最大HP依存)',
+              `<span style="color:#fbbf24;">基礎 ${buildDps.aftershockInfo.basePct.toFixed(1)}% → 対ボス実効 ${buildDps.aftershockInfo.effPct.toFixed(1)}%</span>`
+            )
+          : '') +
+        row('対ボス実効通り率 (腐食・貫通後)', `${Math.round(buildDps.enemyDmgMult * 100)}% (最終軽減 ${buildDps.finalBossDrPct.toFixed(1)}%)`) +
+        row('総合体幹DPS', `${buildDps.postureDps.toFixed(1)} /秒`) +
+        `<div style="margin-top:4px;font-size:10px;color:#93b4d8;line-height:1.45;">想定維持バフ: ${
+          buildDps.assumptions.length > 0 ? esc(buildDps.assumptions.join(' / ')) : '常時バフなし'
+        }（余波は敵HP依存のため総合DPS除外）</div>`
+      : '';
+
     const statsHtml = `
+      ${modelRows ? `<div class="garage-stats-group"><div class="garage-stats-group-title">REALISTIC DPS // 対ボス実効DPS・バフ稼働判定</div>${modelRows}</div>` : ''}
       <div class="garage-stats-group">
         <div class="garage-stats-group-title">WEAPON 1 // メイン武装（全補正合算）</div>
         ${w1Rows}
@@ -1650,25 +2167,31 @@ class EndgameUIController {
           const isSel = this.garageSelectedSlot === sm.id;
           const bestT = item ? eg.getEquipmentBestTier(item) : 6;
           const affixCnt = item?.affixes?.length || 0;
-          const tierCls = affixCnt >= 6 ? 'tier-6' : bestT <= 3 ? `tier-${bestT}` : '';
+          const tierCls = item?.isUnique ? 'unique-item' : affixCnt >= 6 ? 'tier-6' : bestT <= 3 ? `tier-${bestT}` : '';
           const isWeaponSlot = sm.id === 'weapon1' || sm.id === 'weapon2';
+          const isDualSaberInW2 = Boolean(sm.id === 'weapon2' && item && typeof NS.isGunSlotSaberItem === 'function' && NS.isGunSlotSaberItem(item));
           const modUsed = item && isWeaponSlot ? this.modManager.getUsedCellCount(item.uid) : 0;
           const modMax = item && isWeaponSlot ? this.modManager.getMaxCellCount(item.uid) : 8;
           const effSpec = item && isWeaponSlot ? eg.getEffectiveWeaponSpec(item) : null;
           const wMod = item && isWeaponSlot ? this.modManager.computeWeaponModStats(item.uid) : null;
           const wDisp = effSpec && NS.computeWeaponDisplayStats ? NS.computeWeaponDisplayStats(effSpec, skStats, wMod) : null;
-          const tipAttr = item ? `data-tip-html="${escAttr(this.buildItemTooltipHtml(item))}"` : '';
-          const shortAffixes = (item?.affixes || [])
+          const tipAttr = item ? `data-tip-item-uid="${escAttr(item.uid)}"` : '';
+          const uniqueSummary =
+            item?.isUnique && Array.isArray(item.uniqueMods)
+              ? item.uniqueMods.map((um) => `🔒${NS.formatUniqueMod(um, item.uniqueId)}`).join(' / ')
+              : '';
+          const shortAffixes = uniqueSummary || (item?.affixes || [])
             .slice(0, 2)
             .map((a) => `T${a.tier || 5} ${NS.formatEquipAffix(a)}`)
             .join(' / ');
-          const extraCnt = Math.max(0, affixCnt - 2);
+          const extraCnt = uniqueSummary ? affixCnt : Math.max(0, affixCnt - 2);
 
           return `
             <div class="paperdoll-slot ${sm.full ? 'full-row' : ''} ${tierCls} ${isSel ? 'active-slot' : ''}" data-select-slot="${sm.id}" ${tipAttr}>
               <div class="paperdoll-slot-kicker">
                 <span>${sm.icon} ${esc(sm.title)}</span>
                 <div style="display:flex;align-items:center;gap:4px;">
+                  ${item?.isUnique ? '<span class="unique-pill">UNIQUE</span>' : ''}
                   ${
                     item
                       ? `<button type="button" class="lock-toggle-btn ${item.locked ? 'is-locked' : ''}" data-toggle-lock-uid="${item.uid}" title="${item.locked ? 'ロック解除' : '売却保護ロック'}">${item.locked ? '🔒' : '🔓'}</button>`
@@ -1679,7 +2202,7 @@ class EndgameUIController {
               </div>
               <div class="paperdoll-slot-name">
                 ${
-                  noGunAllowed && sm.id === 'weapon2'
+                  noGunAllowed && sm.id === 'weapon2' && !isDualSaberInW2
                     ? '<span style="color:#ff8a65;">装備無効 (機銃装備不可)</span>'
                     : item
                       ? esc(eg.getEquipmentDisplayName(item))
@@ -1688,13 +2211,13 @@ class EndgameUIController {
               </div>
               ${
                 wDisp
-                  ? `<div class="paperdoll-slot-meta"><span style="color:#ffe066;font-weight:800;">DPS ${wDisp.effDps.toFixed(1)}</span> ・ ${esc(effSpec.damageTypeLabel)}</div>`
+                  ? `<div class="paperdoll-slot-meta"><span style="color:#ffe066;font-weight:800;">DPS ${wDisp.effDps.toFixed(1)}</span> ・ ${esc(effSpec.damageTypeLabel)}${isDualSaberInW2 ? ' <span style="color:#fde047;">[二刀流]</span>' : ''}</div>`
                   : ''
               }
               <div style="display:flex;gap:3px;flex-wrap:wrap;margin-top:2px;">
-                ${item ? this._buildTierPipsHtml(item.affixes) : ''}
+                ${item?.isUnique ? '<span class="tier-badge unique-lock">🔒固有</span>' : ''}${item ? this._buildTierPipsHtml(item.affixes) : ''}
               </div>
-              ${shortAffixes ? `<div class="paperdoll-slot-meta">${esc(shortAffixes)}${extraCnt > 0 ? ` 他+${extraCnt}` : ''}</div>` : ''}
+              ${shortAffixes ? `<div class="paperdoll-slot-meta" style="${uniqueSummary ? 'color:#fef08a;' : ''}">${esc(shortAffixes)}${extraCnt > 0 ? ` 他+${extraCnt}` : ''}</div>` : ''}
               ${
                 item && isWeaponSlot
                   ? `<div class="paperdoll-slot-actions">
@@ -1905,19 +2428,33 @@ class EndgameUIController {
         const wDisp = effSpec && NS.computeWeaponDisplayStats ? NS.computeWeaponDisplayStats(effSpec, skStats, wMod) : null;
         const modUsed = isWeapon ? this.modManager.getUsedCellCount(item.uid) : 0;
         const modMax = isWeapon ? this.modManager.getMaxCellCount(item.uid) : 8;
-        const tipHtml = this.buildItemTooltipHtml(item, isEquippedHere ? null : equippedInSlot);
+        const cmpUidAttr = !isEquippedHere && equippedInSlot ? ` data-tip-compare-uid="${escAttr(equippedInSlot.uid)}"` : '';
         const cannotSell = Boolean(eqSlot || isLocked);
 
+        const uniqueCardHtml =
+          item.isUnique && Array.isArray(item.uniqueMods) && item.uniqueMods.length > 0
+            ? `<div style="display:flex;flex-direction:column;gap:2px;padding:4px 6px;border-radius:6px;background:rgba(251,191,36,0.12);border:1px solid rgba(251,191,36,0.45);">` +
+              item.uniqueMods
+                .map(
+                  (um) =>
+                    `<div class="equip-card-affix-line unique-locked"><span class="tier-badge unique-lock" style="margin-right:4px;">🔒固有</span>${esc(NS.formatUniqueMod(um, item.uniqueId))}</div>`
+                )
+                .join('') +
+              `</div>`
+            : '';
+
         return `
-          <div class="equip-inv-card ${isEquippedHere ? 'equipped' : ''} ${isLocked ? 'locked' : ''} ${isSellSel ? 'sell-selected' : ''} ${(item.affixes?.length || 0) >= 6 ? 'six-affix' : ''}" data-card-uid="${item.uid}" data-tip-html="${escAttr(tipHtml)}">
+          <div class="equip-inv-card ${item.isUnique ? 'unique-item' : ''} ${isEquippedHere ? 'equipped' : ''} ${isLocked ? 'locked' : ''} ${isSellSel ? 'sell-selected' : ''} ${!item.isUnique && (item.affixes?.length || 0) >= 6 ? 'six-affix' : ''}" data-card-uid="${item.uid}" data-tip-item-uid="${escAttr(item.uid)}"${cmpUidAttr}>
             <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;">
-              <strong style="font-size:12.5px;color:#f3f8ff;">${esc(eg.getEquipmentDisplayName(item))}</strong>
+              <strong style="font-size:12.5px;color:${item.isUnique ? '#fef08a' : '#f3f8ff'};">${esc(eg.getEquipmentDisplayName(item))}</strong>
               <div style="display:flex;gap:4px;align-items:center;">
+                ${item.isUnique ? '<span class="unique-pill">UNIQUE</span>' : ''}
                 ${item.isNew ? '<span class="new-item-badge">NEW</span>' : ''}
                 ${eqSlot ? '<span class="equip-type-pill">装備中</span>' : ''}
                 <button type="button" class="lock-toggle-btn ${isLocked ? 'is-locked' : ''}" data-toggle-lock-uid="${item.uid}" title="${isLocked ? 'ロック解除' : '売却保護ロック'}">${isLocked ? '🔒' : '🔓'}</button>
               </div>
             </div>
+            ${uniqueCardHtml}
             ${
               wDisp
                 ? `<div style="display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;font-size:10.5px;">
@@ -2023,6 +2560,15 @@ class EndgameUIController {
           this.effects.playFocusToggle(true);
           this.renderGarageModal();
           this.onDataChanged();
+        } else {
+          if (typeof this.effects.playLowEnergy === 'function') this.effects.playLowEnergy();
+          if (res.reason === 'incompatible_with_heat_weapon') {
+            this.showToast('エラー：熱武器（ビーム）装備中はゼファルクスを機銃スロットに装備できません', 'error');
+          } else if (res.reason === 'incompatible_with_dual_saber') {
+            this.showToast('エラー：機銃スロットにゼファルクスを装備中は熱武器（ビーム）を装備できません', 'error');
+          } else {
+            this.showToast('エラー：このスロットには装備できません', 'error');
+          }
         }
       });
     });
@@ -2167,6 +2713,7 @@ class EndgameUIController {
                 <span class="patch-count-pill" style="color:${cnt > 0 ? '#ffe066' : '#6c84a8'};">× ${cnt}</span>
               </div>
               <div style="font-size:11px;color:#b8d0ee;line-height:1.45;">${esc(p.desc)}</div>
+              ${NS.PATCH_FLAVORS && NS.PATCH_FLAVORS[p.id] ? `<div style="font-size:10px;color:#8ba7c9;font-style:italic;margin-top:3px;line-height:1.35;">${esc(NS.PATCH_FLAVORS[p.id])}</div>` : ''}
             </button>
           `;
         })
@@ -2220,15 +2767,16 @@ class EndgameUIController {
               .join(' / ');
             const moreCnt = Math.max(0, (it.affixes?.length || 0) - 3);
             return `
-              <button type="button" class="patch-equip-row ${active ? 'active' : ''}" data-patch-equip="${it.uid}">
+              <button type="button" class="patch-equip-row ${it.isUnique ? 'unique-item' : ''} ${active ? 'active' : ''}" data-patch-equip="${it.uid}">
                 <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;">
-                  <strong style="font-size:12.5px;color:#f3f8ff;">${esc(eg.getEquipmentDisplayName(it))}</strong>
-                  <span style="font-size:10px;color:#8ea6c7;">${eqSlot ? '装備中' : it.slot}</span>
+                  <strong style="font-size:12.5px;color:${it.isUnique ? '#fef08a' : '#f3f8ff'};">${esc(eg.getEquipmentDisplayName(it))}</strong>
+                  <span style="font-size:10px;color:${it.isUnique ? '#fde68a' : '#8ea6c7'};">${it.isUnique ? '★ UNIQUE' : eqSlot ? '装備中' : it.slot}</span>
                 </div>
                 <div style="display:flex;align-items:center;justify-content:space-between;gap:4px;flex-wrap:wrap;">
-                  <div style="display:flex;gap:3px;flex-wrap:wrap;">${this._buildTierPipsHtml(it.affixes)}</div>
+                  <div style="display:flex;gap:3px;flex-wrap:wrap;">${it.isUnique ? '<span class="tier-badge unique-lock">🔒固有</span>' : ''}${this._buildTierPipsHtml(it.affixes)}</div>
                   ${isWeapon ? `<span style="font-size:10px;color:#e9d5ff;">MOD枠 ${modMax}/12</span>` : ''}
                 </div>
+                ${it.isUnique && Array.isArray(it.uniqueMods) ? `<div style="font-size:10px;color:#fef08a;text-align:left;line-height:1.3;">${it.uniqueMods.map((um) => `🔒${esc(NS.formatUniqueMod(um, it.uniqueId))}`).join(' / ')}</div>` : ''}
                 ${affixSummary ? `<div style="font-size:10px;color:#9eb8da;text-align:left;line-height:1.3;">${esc(affixSummary)}${moreCnt > 0 ? ` 他+${moreCnt}` : ''}</div>` : ''}
               </button>
             `;
@@ -2312,15 +2860,17 @@ class EndgameUIController {
       }
     } else if (patchDef.id === 'add') {
       const cnt = affixes.length;
-      if (cnt >= 6) {
+      const maxNormal = NS.getMaxNormalAffixCount ? NS.getMaxNormalAffixCount(item) : 6;
+      const uCnt = item.isUnique && Array.isArray(item.uniqueMods) ? item.uniqueMods.length : 0;
+      if (cnt >= maxNormal) {
         canApply = false;
-        rateText = '最大補正数 (6/6) 到達済み';
+        rateText = `最大クラフト補正数 (${cnt}/${maxNormal}) 到達済み`;
       } else {
-        const rPct = NS.getAddPatchRatePct(cnt);
-        rateText = `補正数 ${cnt} → ${cnt + 1} 追加成功率: ${rPct}%`;
+        const rPct = NS.getAddPatchRatePct(cnt + uCnt);
+        rateText = `クラフト補正数 ${cnt} → ${cnt + 1}（上限${maxNormal}） 追加成功率: ${rPct}%`;
       }
       bodyHtml = `
-        <div style="font-size:12px;color:#cfe4ff;margin-bottom:6px;">現在の補正（${cnt}/6）：</div>
+        <div style="font-size:12px;color:#cfe4ff;margin-bottom:6px;">現在のクラフト可能補正（${cnt}/${maxNormal}${uCnt > 0 ? ` ＋ 🔒固有${uCnt}＝計${cnt + uCnt}/6` : ''}）：</div>
         <div style="display:flex;flex-direction:column;gap:4px;padding:10px;border-radius:8px;background:rgba(12,20,36,0.9);border:1px solid #22385a;">
           ${this._buildAffixesHtml(affixes)}
         </div>
@@ -2376,17 +2926,34 @@ class EndgameUIController {
       </div>
     `;
 
+    const uniqueLockedBlockHtml =
+      item.isUnique && Array.isArray(item.uniqueMods) && item.uniqueMods.length > 0
+        ? `<div class="patch-unique-locked-box">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;">
+              <span style="font-size:11px;font-weight:900;color:#fde047;">🔒 固有ユニーク補正（固定・修正／調整／改善不可）</span>
+              <span class="unique-pill">UNIQUE</span>
+            </div>
+            ${item.uniqueMods
+              .map(
+                (um) =>
+                  `<div class="patch-unique-locked-row"><span>🔒 ${esc(NS.formatUniqueMod(um, item.uniqueId))}</span><span style="font-size:10px;color:#d6b26a;">リロール不可</span></div>`
+              )
+              .join('')}
+          </div>`
+        : '';
+
     e.patchWorkbench.innerHTML = `
       <div style="display:flex;flex-direction:column;gap:10px;">
-        <div style="padding:11px 13px;border-radius:10px;background:rgba(15,24,44,0.9);border:1px solid #2b4469;">
+        <div style="padding:11px 13px;border-radius:10px;background:${item.isUnique ? 'linear-gradient(145deg,rgba(78,50,10,0.92),rgba(24,15,5,0.96))' : 'rgba(15,24,44,0.9)'};border:1px solid ${item.isUnique ? '#fbbf24' : '#2b4469'};">
           <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
-            <strong style="font-size:15px;color:#ffffff;">${esc(eg.getEquipmentDisplayName(item))}</strong>
-            <span style="font-size:11px;color:#8aa5c9;">${esc(item.uid)}</span>
+            <strong style="font-size:15px;color:${item.isUnique ? '#fef08a' : '#ffffff'};">${esc(eg.getEquipmentDisplayName(item))}</strong>
+            <span style="font-size:11px;color:${item.isUnique ? '#fde68a' : '#8aa5c9'};">${esc(item.uid)}</span>
           </div>
           <div style="font-size:12px;color:${patchDef.color};margin-top:4px;font-weight:800;">
             ${patchDef.icon} ${esc(patchDef.name)} — ${esc(rateText)}
           </div>
         </div>
+        ${uniqueLockedBlockHtml}
         ${resultHtml}
         ${bodyHtml}
         <button type="button" class="sg-confirm-btn" id="btn-patch-apply" ${canApply ? '' : 'disabled'} style="margin-top:4px;">
@@ -2411,11 +2978,17 @@ class EndgameUIController {
     });
 
     document.getElementById('btn-patch-apply')?.addEventListener('click', () => {
-      const res = eg.applyPatchToEquipment(this.selectedPatchId, item.uid, {
-        affixIndex: this.patchTargetAffixIdx,
-        cellKey: this.patchTargetCellKey,
-      });
-      if (!res.ok) return;
+      this._suppressExternalPatchRender = true;
+      let res;
+      try {
+        res = eg.applyPatchToEquipment(this.selectedPatchId, item.uid, {
+          affixIndex: this.patchTargetAffixIdx,
+          cellKey: this.patchTargetCellKey,
+        });
+      } finally {
+        this._suppressExternalPatchRender = false;
+      }
+      if (!res || !res.ok) return;
       this.patchLastResult = res;
       this.effects.unlockAudio();
       if (res.success) {
@@ -2497,10 +3070,11 @@ class EndgameUIController {
 
     const prev = eg.previewItemFilterCounts(this.modManager);
     if (e.ifPreviewText) {
+      const shardTxt = prev.totalShards > 0 ? ` / +❖${prev.totalShards.toLocaleString()}` : '';
       e.ifPreviewText.textContent =
         prev.totalCount > 0
-          ? `現在の所持品で売却対象: 装備 ${prev.equipCount} / キー ${prev.keyCount} / MOD ${prev.modCount} (計 +$${prev.totalGold.toLocaleString()})`
-          : '現在の所持品で売却対象なし（装備中・🔒・挿入キー・最後1個のキーは常時保護）';
+          ? `現在の所持品で売却対象: 装備 ${prev.equipCount} / キー ${prev.keyCount} / MOD ${prev.modCount} (計 +$${prev.totalGold.toLocaleString()}${shardTxt})`
+          : '現在の所持品で売却対象なし（装備中・🔒・挿入キー・最後1個のキー・イレギュラーMODは常時保護）';
     }
     if (e.btnIfApplyNow) {
       e.btnIfApplyNow.disabled = prev.totalCount === 0;
@@ -2854,6 +3428,253 @@ class EndgameUIController {
       this.renderItemFilterModal();
       this.onDataChanged();
     });
+  }
+
+  // ==========================================================
+  // ARCHIVE 復号ログ＆コレクション閲覧モーダル（カテゴリ別タブ＋収集率）
+  // ==========================================================
+  renderArchiveModal() {
+    const e = this.el;
+    const eg = this.endgame;
+    if (!e.archiveList || !e.archiveReader) return;
+
+    const allEntries = eg.getAllArchiveEntriesList();
+    const unlockedAll = eg.getUnlockedArchiveLogs(this.progression, 'all');
+    const unlockedSet = new Set(unlockedAll.map((l) => l.id));
+    const totalCount = allEntries.length;
+    const unlockedCount = unlockedSet.size;
+    const pct = totalCount > 0 ? Math.round((unlockedCount / totalCount) * 100) : 0;
+
+    if (e.archiveProgressText) {
+      e.archiveProgressText.textContent = `収集 ${unlockedCount} / ${totalCount} (${pct}%)`;
+    }
+    if (e.archiveBarFill) {
+      e.archiveBarFill.style.width = `${pct}%`;
+    }
+
+    // 順番は常に固定（No.順）。「新着」タブでは開いた時点の未読分のみを順番固定で表示
+    let ordered;
+    if (this.archiveCategory === 'unread') {
+      const snap = this.archiveUnreadSnapshotIds;
+      ordered = allEntries.filter(
+        (x) => unlockedSet.has(x.id) && (!eg.readArchiveIds.has(x.id) || (snap && snap.has(x.id)))
+      );
+    } else if (this.archiveCategory === 'all') {
+      ordered = allEntries;
+    } else {
+      ordered = allEntries.filter((x) => x.category === this.archiveCategory);
+    }
+
+    let currentLog = ordered.find((l) => l.id === this.archiveSelectedId && unlockedSet.has(l.id));
+    if (!currentLog) {
+      currentLog = ordered.find((l) => unlockedSet.has(l.id) && !eg.readArchiveIds.has(l.id))
+        || ordered.find((l) => unlockedSet.has(l.id))
+        || null;
+      if (currentLog) this.archiveSelectedId = currentLog.id;
+    }
+
+    if (currentLog && unlockedSet.has(currentLog.id)) {
+      if (eg.markArchiveLogRead(currentLog.id)) {
+        this.refreshBaseEndgameUI();
+      }
+    }
+
+    // カテゴリタブ描画（既読反映後の最新未読数で表示）
+    const cats = (NS.ARCHIVE_CATEGORIES || [{ id: 'all', label: 'すべて' }]).filter((c) => {
+      if (!c.hideIfEmpty) return true;
+      return allEntries.some((ent) => ent.category === c.id);
+    });
+    if (!cats.some((c) => c.id === this.archiveCategory)) {
+      this.archiveCategory = 'all';
+    }
+    if (e.archiveTabs) {
+      const totalUnread = eg.getUnreadArchiveCount(this.progression, 'all');
+      e.archiveTabs.innerHTML = cats
+        .map((c) => {
+          const active = this.archiveCategory === c.id;
+          if (c.id === 'unread') {
+            return `
+              <button type="button" class="st-btn ${active ? 'primary' : ''}" data-archive-cat="unread" style="font-size:11px;padding:3px 9px;">
+                ${esc(c.label)}${totalUnread > 0 ? ` <span style="color:#fde047;">★${totalUnread}</span>` : ' (0)'}
+              </button>
+            `;
+          }
+          const catAll = c.id === 'all' ? allEntries : allEntries.filter((x) => x.category === c.id);
+          const catUnlocked = catAll.filter((x) => unlockedSet.has(x.id)).length;
+          const catUnread = eg.getUnreadArchiveCount(this.progression, c.id);
+          return `
+            <button type="button" class="st-btn ${active ? 'primary' : ''}" data-archive-cat="${c.id}" style="font-size:11px;padding:3px 9px;">
+              ${esc(c.label)} (${catUnlocked}/${catAll.length})${catUnread > 0 ? ` <span style="color:#fde047;">★${catUnread}</span>` : ''}
+            </button>
+          `;
+        })
+        .join('');
+      e.archiveTabs.querySelectorAll('[data-archive-cat]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const nextCat = btn.dataset.archiveCat || 'all';
+          this.archiveCategory = nextCat;
+          if (nextCat === 'unread') {
+            // 新着タブに切り替えた瞬間の未読一覧をスナップショット（読んでいる途中で消えないよう固定）
+            this.archiveUnreadSnapshotIds = new Set(
+              allEntries.filter((x) => unlockedSet.has(x.id) && !eg.readArchiveIds.has(x.id)).map((x) => x.id)
+            );
+          }
+          this.effects.playFocusToggle(true);
+          this.renderArchiveModal();
+          if (e.archiveList) e.archiveList.scrollTop = 0;
+        });
+      });
+    }
+
+    const catTagMap = {
+      main: '機密',
+      comm: '通信',
+      scrap: '断片',
+      protocol: '設計',
+      uber: 'UBER',
+      unique: 'UNIQUE',
+    };
+
+    e.archiveList.innerHTML = ordered
+      .map((log) => {
+        const unlocked = unlockedSet.has(log.id);
+        const unread = unlocked && !eg.readArchiveIds.has(log.id);
+        const active = currentLog && log.id === currentLog.id;
+        const catTag = catTagMap[log.category] || 'LOG';
+        const bossState = log.isBossComm ? eg.getBossCommState(log) : null;
+        let statusHtml = '<span style="font-size:9.5px;color:#64748b;">🔒 未記録</span>';
+        if (unread) {
+          statusHtml = '<span class="new-item-badge">NEW</span>';
+        } else if (unlocked) {
+          statusHtml = bossState && bossState.partial
+            ? '<span style="font-size:9.5px;color:#fbbf24;font-weight:700;">開戦のみ</span>'
+            : '<span style="font-size:9.5px;color:#64748b;">記録済</span>';
+        }
+        return `
+          <button type="button" class="archive-row ${active ? 'active' : ''} ${unlocked ? '' : 'locked'}" data-archive-id="${log.id}" ${unlocked ? '' : 'disabled'}>
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;">
+              <span style="font-size:10px;font-weight:800;color:${unlocked ? (log.accent || '#6ef7ff') : '#64748b'};">[${catTag}] ${esc(log.displayId || log.id)}</span>
+              ${statusHtml}
+            </div>
+            <strong style="font-size:12px;color:${unlocked ? '#f3f8ff' : '#64748b'};">${unlocked ? esc(log.title) : '████████████'}</strong>
+            <span style="font-size:10px;color:#7e98bc;">${esc(log.unlockHint)}</span>
+          </button>
+        `;
+      })
+      .join('');
+
+    e.archiveList.querySelectorAll('[data-archive-id]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const id = btn.dataset.archiveId;
+        if (!unlockedSet.has(id)) return;
+        this.archiveSelectedId = id;
+        this.effects.playFocusToggle(true);
+        this.renderArchiveModal();
+      });
+    });
+
+    if (!currentLog || !unlockedSet.has(currentLog.id)) {
+      e.archiveReader.innerHTML =
+        this.archiveCategory === 'unread'
+          ? '<div class="st-empty-note">未読の新着記録はありません。<br>新たにボスと交戦・撃破したり、マイルストーンや設計図を解放するとここに表示されます。</div>'
+          : '<div class="st-empty-note">このカテゴリにはまだ記録されたデータがありません。<br>条件（ボス撃破・マイルストーン達成・スターゲイザー/キーストーン取得など）を満たすと自動で記録されます。</div>';
+      return;
+    }
+
+    const isFinalHuman = currentLog.id === 'LOG-17';
+    let bodyHtml = '';
+    if (currentLog.isBossComm) {
+      const bossState = eg.getBossCommState(currentLog);
+      const seenSet = new Set(
+        currentLog.isUberBossComm
+          ? eg.getSeenUberBossLines(currentLog.bossMissionId)
+          : eg.getSeenBossLines(currentLog.bossMissionId)
+      );
+      const pools = currentLog.battleLinePools || { enter: currentLog.enterLines || [] };
+      // 旧セーブ互換：交戦済みなのに記録セリフが空の場合は開戦1本目だけ補完表示
+      if (seenSet.size === 0 && (bossState.hasEnter || bossState.hasClear) && pools.enter && pools.enter.length > 0) {
+        seenSet.add(pools.enter[0]);
+      }
+
+      const modeMeta = [
+        { key: 'enter', label: '開戦', color: currentLog.accent || '#5cf2ff' },
+        { key: 'parry', label: 'パリィ', color: '#6ef7ff' },
+        { key: 'broken', label: 'ブレイク', color: '#ffe066' },
+        { key: 'phase2', label: '後半移行', color: '#ff7b54' },
+        { key: 'playerHeal', label: '修復反応', color: '#4ade80' },
+        { key: 'defeat', label: '敗北時', color: '#f87171' },
+        { key: 'victoryRepeat', label: '再討伐', color: '#c084fc' },
+      ];
+
+      let totalPoolCount = 0;
+      const recordedRows = [];
+      const displayedTexts = new Set();
+      for (const mm of modeMeta) {
+        const list = Array.isArray(pools[mm.key]) ? pools[mm.key] : [];
+        totalPoolCount += list.length;
+        for (const line of list) {
+          if (seenSet.has(line) && !displayedTexts.has(line)) {
+            displayedTexts.add(line);
+            recordedRows.push({ label: mm.label, color: mm.color, text: line });
+          }
+        }
+      }
+      // 過去バージョンで記録されたセリフが残っている場合も漏れなく表示
+      for (const line of seenSet) {
+        if (!displayedTexts.has(line)) {
+          displayedTexts.add(line);
+          recordedRows.push({ label: '記録', color: '#94a3b8', text: line });
+        }
+      }
+
+      const enterBlock = `
+        <div style="border:1px solid rgba(92,242,255,0.22);border-left:3px solid ${esc(currentLog.accent || '#5cf2ff')};border-radius:8px;padding:12px 14px;background:rgba(10,22,42,0.55);display:flex;flex-direction:column;gap:8px;">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+            <span style="font-size:11px;font-weight:800;letter-spacing:0.12em;color:${esc(currentLog.accent || '#5cf2ff')};">▶ 記録済み交戦通信 // RECORDED COMMS</span>
+            <span style="font-size:10.5px;font-weight:800;color:#93c5fd;">${recordedRows.length} / ${Math.max(totalPoolCount, recordedRows.length)} 記録済</span>
+          </div>
+          ${
+            recordedRows.length > 0
+              ? recordedRows
+                  .map(
+                    (r) =>
+                      `<div style="display:flex;align-items:baseline;gap:8px;"><span style="flex-shrink:0;font-size:10px;font-weight:800;color:${esc(r.color)};border:1px solid ${esc(r.color)}55;border-radius:4px;padding:1px 6px;">${esc(r.label)}</span><p style="margin:0;color:#dbeafe;">${esc(r.text)}</p></div>`
+                  )
+                  .join('')
+              : '<p style="margin:0;color:#64748b;font-size:12.5px;">戦闘中に表示された試験官の通信が自動で記録されます。</p>'
+          }
+        </div>
+      `;
+      const clearBlock = bossState.hasClear
+        ? `
+          <div style="border:1px solid rgba(250,204,21,0.28);border-left:3px solid #ffe066;border-radius:8px;padding:12px 14px;background:rgba(28,22,10,0.45);display:flex;flex-direction:column;gap:8px;">
+            <div style="font-size:11px;font-weight:800;letter-spacing:0.12em;color:#ffe066;">▶ 討伐時通信 // CLEAR COMM</div>
+            ${currentLog.clearSpeaker && currentLog.clearSpeaker !== currentLog.code ? `<div style="font-size:11px;color:#93c5fd;">${esc(currentLog.clearSpeaker)}</div>` : ''}
+            ${(currentLog.clearLines || []).map((p) => `<p style="margin:0;color:#fff7d6;">${esc(p)}</p>`).join('')}
+          </div>
+        `
+        : `
+          <div style="border:1px dashed rgba(148,163,184,0.35);border-radius:8px;padding:14px 16px;background:rgba(15,23,42,0.55);display:flex;flex-direction:column;gap:6px;">
+            <div style="font-size:11px;font-weight:800;letter-spacing:0.12em;color:#94a3b8;">🔒 討伐時通信 // 未復号</div>
+            <div style="font-size:13px;color:#64748b;letter-spacing:0.08em;">████████████████████████████</div>
+            <div style="font-size:12px;color:#93c5fd;">${esc(currentLog.clearHint || '対象ボスを撃破すると復号されます。')}</div>
+          </div>
+        `;
+      bodyHtml = enterBlock + clearBlock;
+    } else {
+      bodyHtml = (currentLog.body || []).map((p) => `<p style="margin:0;">${esc(p)}</p>`).join('');
+    }
+
+    e.archiveReader.innerHTML = `
+      <div style="padding-bottom:10px;border-bottom:1px solid #1e3556;">
+        <div style="font-size:10.5px;font-weight:800;letter-spacing:0.16em;color:${esc(currentLog.accent || '#6ef7ff')};">${esc(currentLog.code)}</div>
+        <h3 style="font-size:20px;font-weight:900;color:#ffffff;margin:4px 0;">${esc(currentLog.title)}</h3>
+        <div style="font-size:11px;color:#8aa5c9;">RECORD: ${esc(currentLog.date)} ｜ 解放条件: ${esc(currentLog.unlockHint)}</div>
+      </div>
+      <div style="display:flex;flex-direction:column;gap:14px;font-size:14px;line-height:1.85;color:${isFinalHuman ? '#fff7d6' : '#dbeafe'};">
+        ${bodyHtml}
+      </div>
+    `;
   }
 }
 

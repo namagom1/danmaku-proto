@@ -72,9 +72,10 @@ function getPostureDamageMultiplier(isParry = false, entity = null) {
       more *= 1 + (enemyAilCount * s.enemyAilmentPostureMorePct) / 100;
     }
   }
-  // SM-98: 自機に発生している状態異常1つにつき体幹ダメージ40%上昇
-  if (rt && rt.enemyAilmentTimer > 0 && s && s.selfAilmentPostureMorePct > 0) {
-    more *= 1 + s.selfAilmentPostureMorePct / 100;
+  // SM-98: 自機に発生している状態異常1つにつき体幹ダメージ40%上昇（ユニーク「冷めたスープの記憶」の常時外傷・帯磁含む）
+  const selfAilCount = rt ? (rt.selfAilmentCount ?? (rt.enemyAilmentTimer > 0 ? 1 : 0)) : 0;
+  if (selfAilCount > 0 && s && s.selfAilmentPostureMorePct > 0) {
+    more *= 1 + (selfAilCount * s.selfAilmentPostureMorePct) / 100;
   }
   // SM-108: 亀裂（1スタックにつき被体幹ダメージ+2%上昇・最大20スタック）
   if (entity && Array.isArray(entity.fissureTimers) && entity.fissureTimers.length > 0) {
@@ -448,7 +449,8 @@ class Enemy {
     const diff = getDiffScale();
     this.damageMult = diff.damageMult;
     this.baseDamageReductionPct = ENEMY_BASE_DR_BOSS;
-    this.maxHp = Math.round(ENEMY_CONFIG.maxHp * diff.hpMult);
+    const baseHp = this.isUber ? 1440 : ENEMY_CONFIG.maxHp;
+    this.maxHp = Math.round(baseHp * diff.hpMult);
     this.hp = this.maxHp;
     this.maxPosture = Math.round(ENEMY_CONFIG.maxPosture * diff.postureMult);
     this.posture = this.maxPosture;
@@ -502,6 +504,27 @@ class Enemy {
     this.stepTimer = 0.08;
     this.stepAngle = Math.PI;
     this.stepAfterimageTimer = 0;
+
+    this.isUber = Boolean(this.isUber);
+    this.uberPhantomSlash = null;
+    this.uberHoloBits = [];
+    this.uberActionCd = 1.2;
+    this.uberComboStreak = 0;
+  }
+
+  enableUberMode() {
+    this.isUber = true;
+    this.bossName = '★ UBER TEST SENTINEL';
+    const diff = getDiffScale();
+    this.damageMult = diff.damageMult;
+    this.maxHp = Math.round(1440 * diff.hpMult);
+    this.hp = this.maxHp;
+    this.maxPosture = Math.round(ENEMY_CONFIG.maxPosture * diff.postureMult);
+    this.posture = this.maxPosture;
+    this.uberPhantomSlash = null;
+    this.uberHoloBits = [];
+    this.uberActionCd = 0.8;
+    this.uberComboStreak = 0;
   }
 
   startEntrance(startX, startY, targetX, targetY) {
@@ -532,6 +555,8 @@ class Enemy {
         range: ENEMY_CONFIG.sweepRange,
         arcAngle: ENEMY_CONFIG.sweepArc,
         damage: Math.round(ENEMY_CONFIG.sweepDamage * (this.damageMult || 1)),
+        onHitDebuff: this.isUber ? { kind: 'corrosion', duration: 8.0, drSubPct: 40, guardSubPct: 25 } : null,
+        onHitAilment: this.isUber ? { kind: 'trauma', amount: 85 } : null,
       };
     }
     if (this.state === 'melee_combo') {
@@ -543,6 +568,8 @@ class Enemy {
         range: ENEMY_CONFIG.comboRange,
         arcAngle: ENEMY_CONFIG.comboArc,
         damage: Math.round(ENEMY_CONFIG.comboDamage * (this.damageMult || 1)),
+        onHitDebuff: this.isUber ? { kind: 'corrosion', duration: 8.0, drSubPct: 40, guardSubPct: 25 } : null,
+        onHitAilment: this.isUber ? { kind: 'trauma', amount: 80 } : null,
       };
     }
     if (this.state === 'lunge_slash') {
@@ -554,6 +581,8 @@ class Enemy {
         range: ENEMY_CONFIG.lungeSlashRange,
         arcAngle: ENEMY_CONFIG.lungeSlashArc,
         damage: Math.round(ENEMY_CONFIG.lungeDamage * (this.damageMult || 1)),
+        onHitDebuff: this.isUber ? { kind: 'corrosion', duration: 8.0, drSubPct: 45, guardSubPct: 30 } : null,
+        onHitAilment: this.isUber ? { kind: 'trauma', amount: 95 } : null,
       };
     }
     return null;
@@ -576,6 +605,13 @@ class Enemy {
     this.posture = Math.max(0, this.posture - totalPostureDmg);
     this.postureRegenDelayTimer = ENEMY_CONFIG.postureRegenDelay;
     this.parryStaggerTimer = 0.14;
+    if (this.isUber && this.uberPhantomSlash) {
+      this.uberPhantomSlash = null;
+      this.posture = Math.max(0, this.posture - totalPostureDmg * 0.45);
+      if (effects) {
+        effects.spawnFloatingText(this.x, this.y - this.radius - 44, 'PHANTOM INTERRUPT!', '#6ef7ff', 1.05, 0.65);
+      }
+    }
     if (ratioPosture > 0 && effects) {
       effects.spawnFloatingText(this.x, this.y - this.radius - 26, `体幹 -${Math.round(ratioPosture * postureMult)}`, '#ffe066', 0.95, 0.55);
     }
@@ -625,7 +661,11 @@ class Enemy {
       }
     }
 
-    effects.playHitEnemy(this.x, this.y, finalDamage, isBreakCrit);
+    const postureReach =
+      !this.isBroken && this.maxPosture > 0 && this.posture > 0 && this.posture / this.maxPosture <= 0.25
+        ? 1 - this.posture / (this.maxPosture * 0.25)
+        : 0;
+    effects.playHitEnemy(this.x, this.y, finalDamage, isBreakCrit, postureReach);
     const executed = this.isBroken ? tryBreakExecute(this, effects) : false;
     return { finalDamage, isBreakCrit, broke, executed };
   }
@@ -728,6 +768,80 @@ class Enemy {
     const dist = Math.hypot(dx, dy);
     const angleToPlayer = Math.atan2(dy, dx);
 
+    // ---- UBER残像十字斬撃＆ホロビット更新（常時進行） ----
+    if (this.isUber) {
+      if (this.uberActionCd > 0) this.uberActionCd = Math.max(0, this.uberActionCd - dt);
+      if (this.uberPhantomSlash) {
+        const ps = this.uberPhantomSlash;
+        ps.timer -= dt;
+        if (ps.timer <= 0 && !ps.fired) {
+          ps.fired = true;
+          effects.spawnRing((ps.x1 + ps.x2) * 0.5, (ps.y1 + ps.y2) * 0.5, 10, 72, '#ffffff', 4, 0.22);
+          effects.spawnAfterimage(ps.x1, ps.y1, this.radius * 0.85, ps.angle, '#e2e8f0', 0.24);
+          effects.spawnAfterimage(ps.x2, ps.y2, this.radius * 0.85, ps.angle, '#ff4d5a', 0.24);
+          const hit = NS.segmentCircleIntersects
+            ? NS.segmentCircleIntersects(ps.x1, ps.y1, ps.x2, ps.y2, player.x, player.y, player.radius + 24)
+            : Math.hypot(player.x - (ps.x1 + ps.x2) * 0.5, player.y - (ps.y1 + ps.y2) * 0.5) <= 130;
+          if (hit) {
+            const dmg = Math.round(ENEMY_CONFIG.lungeDamage * 0.9 * (this.damageMult || 1));
+            const res = player.resolveIncomingAttack(ps.x1, ps.y1, dmg, 'melee', effects, null, true);
+            if (res.outcome === 'parry') {
+              effects.playParryMelee(res.contactX, res.contactY, res.attackAngle);
+              this.applyPostureDamage(24, effects);
+            } else if (res.outcome === 'guard') {
+              effects.playGuardBlock(res.contactX, res.contactY, res.attackAngle, true);
+            } else if (res.outcome === 'hit') {
+              if (typeof player.applyUberDebuff === 'function') {
+                player.applyUberDebuff('corrosion', { duration: 8.0, drSubPct: 45, guardSubPct: 30 }, effects);
+              }
+              if (typeof player.addPlayerAilmentBuildup === 'function') {
+                player.addPlayerAilmentBuildup('trauma', 95, effects);
+              }
+              effects.playHitPlayer(player.x, player.y, ps.angle);
+            }
+          }
+          ps.fadeTimer = 0.22;
+        } else if (ps.fired) {
+          ps.fadeTimer -= dt;
+          if (ps.fadeTimer <= 0) this.uberPhantomSlash = null;
+        }
+      }
+      if (this.uberHoloBits.length > 0) {
+        for (let i = this.uberHoloBits.length - 1; i >= 0; i--) {
+          const bit = this.uberHoloBits[i];
+          bit.timer -= dt;
+          if (!bit.fired) {
+            if (bit.timer > 0.2) {
+              bit.angle = Math.atan2(player.y - bit.y, player.x - bit.x);
+            }
+            if (bit.timer <= 0) {
+              bit.fired = true;
+              bit.fade = 0.25;
+              for (const spreadOff of [-0.18, 0, 0.18]) {
+                bullets.push(
+                  new Bullet(bit.x, bit.y, bit.angle + spreadOff, {
+                    owner: 'enemy',
+                    sourceEnemy: this,
+                    speed: 480,
+                    radius: 8,
+                    damage: Math.round(BULLET_CONFIG.enemyDamage * 1.15 * (this.damageMult || 1)),
+                    style: 'holo_bolt',
+                    color: '#38d9ff',
+                    onHitDebuff: { kind: 'corrosion', duration: 8.0, drSubPct: 40, guardSubPct: 25 },
+                    onHitAilment: { kind: 'trauma', amount: 70 },
+                  })
+                );
+              }
+              effects.playEnemyFire(bit.x, bit.y, bit.angle);
+            }
+          } else {
+            bit.fade -= dt;
+            if (bit.fade <= 0) this.uberHoloBits.splice(i, 1);
+          }
+        }
+      }
+    }
+
     // ---- 各行動ステート ----
     if (this.state === 'stalk') {
       this._updateAgileStalk(dt, dist, angleToPlayer, arenaWidth, arenaHeight, effects);
@@ -746,15 +860,49 @@ class Enemy {
       this._updateMeleeSweep(dt, angleToPlayer, effects);
     } else if (this.state === 'melee_combo') {
       this._updateMeleeCombo(dt, angleToPlayer, effects);
+    } else if (this.state === 'uber_ring_barrage') {
+      this.phaseTimer -= dt;
+      this.angle = this._turnToward(this.angle, angleToPlayer, 9 * dt);
+      if (this.phaseTimer <= 0) this._returnToStalk();
     }
 
     this._clampToArena(arenaWidth, arenaHeight);
   }
 
   _chooseNextAction(dist, angleToPlayer, player, arenaWidth, arenaHeight) {
+    if (this.isUber && this.uberActionCd <= 0 && this.uberHoloBits.length === 0 && Math.random() < 0.55) {
+      this.uberActionCd = 3.0;
+      this.vx = 0;
+      this.vy = 0;
+      this.state = 'uber_ring_barrage';
+      this.phase = 'deploy';
+      this.phaseDuration = 0.72;
+      this.phaseTimer = 0.72;
+      this.attackAngle = angleToPlayer;
+      this.angle = angleToPlayer;
+      const baseA = Math.random() * Math.PI * 2;
+      const ringR = 260;
+      const bitCount = 10;
+      for (let k = 0; k < bitCount; k++) {
+        const a = baseA + (k / bitCount) * Math.PI * 2;
+        const bx = Math.max(46, Math.min(arenaWidth - 46, player.x + Math.cos(a) * ringR));
+        const by = Math.max(46, Math.min(arenaHeight - 46, player.y + Math.sin(a) * ringR));
+        this.uberHoloBits.push({
+          x: bx,
+          y: by,
+          angle: Math.atan2(player.y - by, player.x - bx),
+          timer: 0.62 + k * 0.08,
+          maxTimer: 0.62 + k * 0.08,
+          fired: false,
+          fade: 0.25,
+        });
+      }
+      return;
+    }
+
     let candidates;
     if (dist <= ENEMY_CONFIG.closeRange) {
-      candidates = ['melee_sweep', 'melee_combo'];
+      candidates = this.isUber ? ['melee_sweep', 'melee_combo', 'lunge_slash'] : ['melee_sweep', 'melee_combo'];
     } else {
       candidates = ['shot_single', 'shot_burst', 'lunge_slash'];
     }
@@ -789,7 +937,7 @@ class Enemy {
       this.phase = 'telegraph';
       this.phaseDuration = ENEMY_CONFIG.burstTelegraph;
       this.phaseTimer = this.phaseDuration;
-      this.burstShotsLeft = ENEMY_CONFIG.burstCount;
+      this.burstShotsLeft = ENEMY_CONFIG.burstCount + (this.isUber ? 2 : 0);
       this.chargeParticleTimer = 0;
     } else if (choice === 'lunge_slash') {
       this.phase = 'telegraph';
@@ -920,18 +1068,43 @@ class Enemy {
     // 攻撃終了後すぐ機敏に1ステップ蹴り出せるよう pause をごく短くする
     this.stepPhase = 'pause';
     this.stepTimer = 0.02;
-    this.stateTimer =
-      ENEMY_CONFIG.actionCooldownMin +
-      Math.random() * (ENEMY_CONFIG.actionCooldownMax - ENEMY_CONFIG.actionCooldownMin);
+    if (this.isUber) {
+      this.uberComboStreak = (this.uberComboStreak || 0) + 1;
+      if (this.uberComboStreak >= 5) {
+        this.uberComboStreak = 0;
+        this.stateTimer = 0.85;
+      } else {
+        this.stateTimer = 0.08 + Math.random() * 0.08;
+      }
+    } else {
+      this.stateTimer =
+        ENEMY_CONFIG.actionCooldownMin +
+        Math.random() * (ENEMY_CONFIG.actionCooldownMax - ENEMY_CONFIG.actionCooldownMin);
+    }
   }
 
-  _fireBullet(angle, speed, bullets, effects) {
+  _fireBullet(angle, speed, bullets, effects, fanCount = 1) {
     const muzzleDist = this.radius + 12;
-    const bx = this.x + Math.cos(angle) * muzzleDist;
-    const by = this.y + Math.sin(angle) * muzzleDist;
     const dmg = Math.round(BULLET_CONFIG.enemyDamage * (this.damageMult || 1));
-    bullets.push(new Bullet(bx, by, angle, { owner: 'enemy', speed, damage: dmg, sourceEnemy: this }));
-    effects.playEnemyFire(bx, by, angle);
+    const count = Math.max(1, fanCount);
+    const step = count >= 5 ? 0.16 : 0.19;
+    const mid = (count - 1) * 0.5;
+    for (let i = 0; i < count; i++) {
+      const a = angle + (i - mid) * step;
+      const bx = this.x + Math.cos(a) * muzzleDist;
+      const by = this.y + Math.sin(a) * muzzleDist;
+      bullets.push(
+        new Bullet(bx, by, a, {
+          owner: 'enemy',
+          speed,
+          damage: dmg,
+          sourceEnemy: this,
+          onHitDebuff: this.isUber ? { kind: 'corrosion', duration: 8.0, drSubPct: 40, guardSubPct: 25 } : null,
+          onHitAilment: this.isUber ? { kind: 'trauma', amount: 65 } : null,
+        })
+      );
+    }
+    effects.playEnemyFire(this.x + Math.cos(angle) * muzzleDist, this.y + Math.sin(angle) * muzzleDist, angle);
   }
 
   _emitShotChargeParticles(dt, effects, intensity = 1) {
@@ -961,9 +1134,9 @@ class Enemy {
       const progress = 1 - Math.max(0, this.phaseTimer) / Math.max(0.01, this.phaseDuration);
       this._emitShotChargeParticles(dt, effects, 0.8 + progress * 0.9);
       if (this.phaseTimer <= 0) {
-        this._fireBullet(this.attackAngle, ENEMY_CONFIG.singleShotSpeed, bullets, effects);
+        this._fireBullet(this.attackAngle, ENEMY_CONFIG.singleShotSpeed, bullets, effects, this.isUber ? 5 : 1);
         this.phase = 'recover';
-        this.phaseDuration = ENEMY_CONFIG.singleShotRecover;
+        this.phaseDuration = ENEMY_CONFIG.singleShotRecover * (this.isUber ? 0.45 : 1);
         this.phaseTimer = this.phaseDuration;
       }
     } else if (this.phase === 'recover') {
@@ -980,10 +1153,10 @@ class Enemy {
       const progress = 1 - Math.max(0, this.phaseTimer) / Math.max(0.01, this.phaseDuration);
       this._emitShotChargeParticles(dt, effects, 1.0 + progress * 1.1);
       if (this.phaseTimer <= 0) {
-        this._fireBullet(this.attackAngle, ENEMY_CONFIG.burstSpeed, bullets, effects);
+        this._fireBullet(this.attackAngle, ENEMY_CONFIG.burstSpeed, bullets, effects, this.isUber ? 3 : 1);
         this.burstShotsLeft -= 1;
         this.phase = 'between';
-        this.phaseDuration = ENEMY_CONFIG.burstInterval;
+        this.phaseDuration = ENEMY_CONFIG.burstInterval * (this.isUber ? 0.78 : 1);
         this.phaseTimer = this.phaseDuration;
       }
     } else if (this.phase === 'between') {
@@ -994,18 +1167,18 @@ class Enemy {
       }
       if (this.phaseTimer <= 0) {
         if (this.burstShotsLeft > 0) {
-          this._fireBullet(this.attackAngle, ENEMY_CONFIG.burstSpeed, bullets, effects);
+          this._fireBullet(this.attackAngle, ENEMY_CONFIG.burstSpeed, bullets, effects, this.isUber ? 3 : 1);
           this.burstShotsLeft -= 1;
           if (this.burstShotsLeft > 0) {
-            this.phaseTimer = ENEMY_CONFIG.burstInterval;
+            this.phaseTimer = ENEMY_CONFIG.burstInterval * (this.isUber ? 0.78 : 1);
           } else {
             this.phase = 'recover';
-            this.phaseDuration = ENEMY_CONFIG.burstRecover;
+            this.phaseDuration = ENEMY_CONFIG.burstRecover * (this.isUber ? 0.45 : 1);
             this.phaseTimer = this.phaseDuration;
           }
         } else {
           this.phase = 'recover';
-          this.phaseDuration = ENEMY_CONFIG.burstRecover;
+          this.phaseDuration = ENEMY_CONFIG.burstRecover * (this.isUber ? 0.45 : 1);
           this.phaseTimer = this.phaseDuration;
         }
       }
@@ -1098,6 +1271,23 @@ class Enemy {
           this.swingDir,
           true
         );
+        if (this.isUber) {
+          const crossA = this.attackAngle + Math.PI * 0.5;
+          const cx = player.x;
+          const cy = player.y;
+          const halfLen = 190;
+          this.uberPhantomSlash = {
+            x1: cx - Math.cos(crossA) * halfLen,
+            y1: cy - Math.sin(crossA) * halfLen,
+            x2: cx + Math.cos(crossA) * halfLen,
+            y2: cy + Math.sin(crossA) * halfLen,
+            angle: crossA,
+            timer: 0.48,
+            maxTimer: 0.48,
+            fired: false,
+            fadeTimer: 0.22,
+          };
+        }
       }
     } else if (this.phase === 'active') {
       if (this.phaseTimer <= 0) {
@@ -1217,8 +1407,76 @@ class Enemy {
     this.y = Math.max(pad, Math.min(arenaHeight - pad, this.y));
   }
 
-  // ---- 床面ガイドは使用せず、本体モーションと粒子で予兆を表現 ----
+  // ---- 床面ガイドは使用せず、本体モーションと粒子で予兆を表現（UBER専用ギミックのみ鮮明に描画） ----
   drawTelegraph(ctx) {
+    if (this.isUber) {
+      if (this.uberPhantomSlash) {
+        const ps = this.uberPhantomSlash;
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        if (!ps.fired) {
+          const p = 1 - Math.max(0, ps.timer) / Math.max(0.01, ps.maxTimer);
+          ctx.strokeStyle = p > 0.7 ? 'rgba(255, 224, 102, 0.92)' : 'rgba(226, 232, 240, 0.65)';
+          ctx.lineWidth = p > 0.7 ? 5 : 2.5;
+          ctx.setLineDash([12, 6]);
+          ctx.beginPath();
+          ctx.moveTo(ps.x1, ps.y1);
+          ctx.lineTo(ps.x2, ps.y2);
+          ctx.stroke();
+          ctx.setLineDash([]);
+        } else {
+          const a = Math.max(0, ps.fadeTimer / 0.22);
+          ctx.globalAlpha = a;
+          ctx.strokeStyle = '#ff4d5a';
+          ctx.lineWidth = 22 * a;
+          ctx.lineCap = 'round';
+          ctx.beginPath();
+          ctx.moveTo(ps.x1, ps.y1);
+          ctx.lineTo(ps.x2, ps.y2);
+          ctx.stroke();
+          ctx.strokeStyle = '#ffffff';
+          ctx.lineWidth = 7 * a;
+          ctx.beginPath();
+          ctx.moveTo(ps.x1, ps.y1);
+          ctx.lineTo(ps.x2, ps.y2);
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+      if (this.uberHoloBits.length > 0) {
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        for (const bit of this.uberHoloBits) {
+          const alpha = bit.fired ? Math.max(0, bit.fade / 0.25) : 1;
+          ctx.globalAlpha = alpha;
+          if (!bit.fired) {
+            const p = 1 - Math.max(0, bit.timer) / Math.max(0.01, bit.maxTimer);
+            ctx.strokeStyle = bit.timer <= 0.2 ? 'rgba(255, 224, 102, 0.85)' : 'rgba(255, 77, 90, 0.45)';
+            ctx.lineWidth = bit.timer <= 0.2 ? 2.4 : 1.4;
+            ctx.beginPath();
+            ctx.moveTo(bit.x, bit.y);
+            ctx.lineTo(bit.x + Math.cos(bit.angle) * (160 + p * 340), bit.y + Math.sin(bit.angle) * (160 + p * 340));
+            ctx.stroke();
+          }
+          ctx.save();
+          ctx.translate(bit.x, bit.y);
+          ctx.rotate(bit.angle);
+          ctx.fillStyle = '#0f172a';
+          ctx.strokeStyle = bit.fired ? '#ffffff' : '#38d9ff';
+          ctx.lineWidth = 2.2;
+          ctx.beginPath();
+          ctx.moveTo(14, 0);
+          ctx.lineTo(-8, -9);
+          ctx.lineTo(-4, 0);
+          ctx.lineTo(-8, 9);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+          ctx.restore();
+        }
+        ctx.restore();
+      }
+    }
     if (this.isBroken || this.state !== 'dash_slash' || this.phase !== 'telegraph') return;
     const progress = 1 - Math.max(0, this.phaseTimer) / Math.max(0.01, this.phaseDuration);
     const isLocked = this.phaseTimer <= MISSILE_MAN_CONFIG.dashSlashLockRemaining;
@@ -1286,6 +1544,18 @@ class Enemy {
     // 弾かれ時の微小震え
     if (this.parryStaggerTimer > 0) {
       ctx.translate((Math.random() - 0.5) * 6, (Math.random() - 0.5) * 6);
+    }
+
+    if (this.isUber && !this.isBroken) {
+      const pulse = 0.72 + 0.28 * Math.sin(performance.now() * 0.009);
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.strokeStyle = `rgba(251, 191, 36, ${0.42 * pulse})`;
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(0, 0, this.radius + 12, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
     }
 
     // ブレイク状態の残り時間リング＆無防備オーラ
@@ -1801,6 +2071,7 @@ class MobSaber {
     this.attackHitResolved = false;
     this.hitFlashTimer = 0;
     this.lastHitSaberSwingId = -1;
+    this.hasEnteredArena = false;
   }
 
   getActiveMeleeAttack() {
@@ -1966,9 +2237,14 @@ class MobSaber {
       }
     }
 
-    // 画面外から入った後はアリーナ内に収める（画面外スポーン直後は自由侵入）
-    const pad = this.radius + 14;
-    if (this.x > pad && this.x < arenaWidth - pad && this.y > pad && this.y < arenaHeight - pad) {
+    // 画面外から入った後はアリーナ内に収める（一度入ったら画面外へ出ない）
+    const pad = this.radius + 16;
+    if (!this.hasEnteredArena) {
+      if (this.x >= pad && this.x <= arenaWidth - pad && this.y >= pad && this.y <= arenaHeight - pad) {
+        this.hasEnteredArena = true;
+      }
+    }
+    if (this.hasEnteredArena) {
       this.x = Math.max(pad, Math.min(arenaWidth - pad, this.x));
       this.y = Math.max(pad, Math.min(arenaHeight - pad, this.y));
     }
@@ -2128,7 +2404,8 @@ class MissileMan {
     const diff = getDiffScale();
     this.damageMult = diff.damageMult;
     this.baseDamageReductionPct = ENEMY_BASE_DR_BOSS;
-    this.maxHp = Math.round(MISSILE_MAN_CONFIG.maxHp * diff.hpMult);
+    const baseHp = this.isUber ? 1440 : MISSILE_MAN_CONFIG.maxHp;
+    this.maxHp = Math.round(baseHp * diff.hpMult);
     this.hp = this.maxHp;
     this.maxPosture = Math.round(MISSILE_MAN_CONFIG.maxPosture * diff.postureMult);
     this.posture = this.maxPosture;
@@ -2183,6 +2460,31 @@ class MissileMan {
     this.dashSlashEffectFired = false;
 
     this.lastPattern = '';
+
+    this.isUber = Boolean(this.isUber);
+    this.uberBombs = [];
+    this.uberSmokeZones = [];
+    this.uberBombQueue = [];
+    this.uberBombQueueTimer = 0;
+    this.uberActionCd = 1.2;
+    this.uberComboStreak = 0;
+  }
+
+  enableUberMode() {
+    this.isUber = true;
+    this.bossName = '★ UBER MISSILE MAN';
+    const diff = getDiffScale();
+    this.damageMult = diff.damageMult;
+    this.maxHp = Math.round(1440 * diff.hpMult);
+    this.hp = this.maxHp;
+    this.maxPosture = Math.round(MISSILE_MAN_CONFIG.maxPosture * diff.postureMult);
+    this.posture = this.maxPosture;
+    this.uberBombs = [];
+    this.uberSmokeZones = [];
+    this.uberBombQueue = [];
+    this.uberBombQueueTimer = 0;
+    this.uberActionCd = 0.8;
+    this.uberComboStreak = 0;
   }
 
   startEntrance(startX, startY, targetX, targetY) {
@@ -2301,7 +2603,11 @@ class MissileMan {
       }
     }
 
-    effects.playHitEnemy(this.x, this.y, finalDamage, isBreakCrit);
+    const postureReach =
+      !this.isBroken && this.maxPosture > 0 && this.posture > 0 && this.posture / this.maxPosture <= 0.25
+        ? 1 - this.posture / (this.maxPosture * 0.25)
+        : 0;
+    effects.playHitEnemy(this.x, this.y, finalDamage, isBreakCrit, postureReach);
     const executed = this.isBroken ? tryBreakExecute(this, effects) : false;
     return { finalDamage, isBreakCrit, broke, executed };
   }
@@ -2403,6 +2709,61 @@ class MissileMan {
     const dist = Math.hypot(dx, dy);
     const angleToPlayer = Math.atan2(dy, dx);
 
+    // ---- UBER絨毯爆撃＆スモーク帯更新 ----
+    if (this.isUber) {
+      if (this.uberActionCd > 0) this.uberActionCd = Math.max(0, this.uberActionCd - dt);
+      if (this.uberBombQueue.length > 0) {
+        this.uberBombQueueTimer -= dt;
+        if (this.uberBombQueueTimer <= 0) {
+          this.uberBombQueueTimer = 0.16;
+          const next = this.uberBombQueue.shift();
+          this.uberBombs.push({ x: next.x, y: next.y, radius: 76, timer: 0.85, maxTimer: 0.85 });
+        }
+      }
+      for (let i = this.uberBombs.length - 1; i >= 0; i--) {
+        const bm = this.uberBombs[i];
+        bm.timer -= dt;
+        if (bm.timer <= 0) {
+          this.uberBombs.splice(i, 1);
+          effects.spawnRing(bm.x, bm.y, 12, bm.radius * 1.15, '#ff9f43', 5, 0.28);
+          effects.spawnSparks(bm.x, bm.y, 16, { color: '#ffe066', secondaryColor: '#ff4d5a', speedMin: 90, speedMax: 280, lifeMin: 0.14, lifeMax: 0.3 });
+          if (effects.audio?.playMissileExplosion) effects.audio.playMissileExplosion();
+          if (Math.hypot(player.x - bm.x, player.y - bm.y) <= bm.radius + player.radius * 0.7) {
+            const dmg = Math.round(22 * (this.damageMult || 1));
+            const res = player.resolveIncomingAttack(bm.x, bm.y, dmg, 'bullet', effects, 'explosive', true);
+            if (res.outcome === 'parry') {
+              effects.playParryBullet(res.contactX, res.contactY, Math.atan2(bm.y - player.y, bm.x - player.x));
+              this.applyPostureDamage(16, effects);
+            } else if (res.outcome === 'guard') {
+              effects.playGuardBlock(res.contactX, res.contactY, res.attackAngle, false);
+            } else if (res.outcome === 'hit') {
+              if (typeof player.addPlayerAilmentBuildup === 'function') {
+                player.addPlayerAilmentBuildup('aftershock', 95, effects);
+              }
+              if (typeof player.applyUberDebuff === 'function') {
+                player.applyUberDebuff('scorch', { duration: 7.0 }, effects);
+              }
+              effects.playHitPlayer(player.x, player.y);
+            }
+          }
+          this.uberSmokeZones.push({ x: bm.x, y: bm.y, radius: bm.radius * 0.96, timer: 4.0, maxTimer: 4.0 });
+        }
+      }
+      for (let i = this.uberSmokeZones.length - 1; i >= 0; i--) {
+        const sm = this.uberSmokeZones[i];
+        sm.timer -= dt;
+        if (sm.timer <= 0) {
+          this.uberSmokeZones.splice(i, 1);
+          continue;
+        }
+        if (Math.hypot(player.x - sm.x, player.y - sm.y) <= sm.radius + player.radius * 0.5) {
+          if (typeof player.applyUberDebuff === 'function') {
+            player.applyUberDebuff('slow', { duration: 1.5, slowPct: 52, silent: true }, effects);
+          }
+        }
+      }
+    }
+
     if (this.state === 'sway') {
       this._updateSwayMovement(dt, dist, angleToPlayer, arenaWidth, arenaHeight, 1.0);
       this.stateTimer -= dt;
@@ -2417,6 +2778,36 @@ class MissileMan {
       this._updateShotBurst(dt, angleToPlayer, bullets, effects);
     } else if (this.state === 'melee_sweep') {
       this._updateMeleeSweep(dt, angleToPlayer, effects);
+    } else if (this.state === 'uber_carpet_bomb') {
+      this._updateSwayMovement(dt, dist, angleToPlayer, arenaWidth, arenaHeight, 0.55);
+      this.phaseTimer -= dt;
+      if (this.phaseTimer <= 0) this._returnToSway();
+    } else if (this.state === 'uber_cluster_core') {
+      this._updateSwayMovement(dt, dist, angleToPlayer, arenaWidth, arenaHeight, 0.45);
+      this.phaseTimer -= dt;
+      if (this.phase === 'telegraph' && this.phaseTimer <= 0) {
+        this.phase = 'recover';
+        this.phaseTimer = 0.65;
+        for (let k = 0; k < 3; k++) {
+          const a = angleToPlayer + (k - 1) * 0.52;
+          bullets.push(
+            new Missile(this.x + Math.cos(a) * 28, this.y + Math.sin(a) * 28, a, {
+              sourceEnemy: this,
+              damage: Math.round(24 * (this.damageMult || 1)),
+              radius: 17,
+              initialSpeed: 175,
+              acceleration: 150,
+              turnRate: 2.3,
+              isUberCore: true,
+              splitTimer: 1.35 + k * 0.12,
+              onHitAilment: { kind: 'aftershock', amount: 100 },
+            })
+          );
+        }
+        effects.playMissileLaunch(this.x, this.y, angleToPlayer);
+      } else if (this.phase === 'recover' && this.phaseTimer <= 0) {
+        this._returnToSway();
+      }
     }
 
     this._clampToArena(arenaWidth, arenaHeight);
@@ -2482,6 +2873,38 @@ class MissileMan {
   }
 
   _chooseNextAction(dist, angleToPlayer, player, arenaWidth, arenaHeight) {
+    if (this.isUber && this.uberActionCd <= 0 && Math.random() < 0.58) {
+      this.uberActionCd = 2.8;
+      if (Math.random() < 0.55) {
+        this.state = 'uber_carpet_bomb';
+        this.phase = 'launch';
+        this.phaseDuration = 0.72;
+        this.phaseTimer = 0.72;
+        this.uberBombQueue = [];
+        this.uberBombQueueTimer = 0.06;
+        const lineA = angleToPlayer + (Math.random() < 0.5 ? 0.35 : -0.35);
+        const crossA = lineA + Math.PI * 0.5;
+        for (let k = -2; k <= 3; k++) {
+          const bx = Math.max(70, Math.min(arenaWidth - 70, player.x + Math.cos(lineA) * (k * 90) + (Math.random() - 0.5) * 32));
+          const by = Math.max(70, Math.min(arenaHeight - 70, player.y + Math.sin(lineA) * (k * 90) + (Math.random() - 0.5) * 32));
+          this.uberBombQueue.push({ x: bx, y: by });
+        }
+        for (let k = -2; k <= 1; k++) {
+          const bx = Math.max(70, Math.min(arenaWidth - 70, player.x + Math.cos(crossA) * ((k + 0.5) * 95)));
+          const by = Math.max(70, Math.min(arenaHeight - 70, player.y + Math.sin(crossA) * ((k + 0.5) * 95)));
+          this.uberBombQueue.push({ x: bx, y: by });
+        }
+        return;
+      } else {
+        this.state = 'uber_cluster_core';
+        this.phase = 'telegraph';
+        this.phaseDuration = 0.48;
+        this.phaseTimer = 0.48;
+        this.attackAngle = angleToPlayer;
+        return;
+      }
+    }
+
     let choice;
     if (dist <= MISSILE_MAN_CONFIG.closeRange) {
       // 近距離：近接薙ぎ払い／ダッシュ斬り／たまにミサイル
@@ -2519,7 +2942,7 @@ class MissileMan {
       this.phaseDuration = MISSILE_MAN_CONFIG.shotTelegraph;
       this.phaseTimer = this.phaseDuration;
       this.attackAngle = angleToPlayer;
-      this.burstShotsLeft = MISSILE_MAN_CONFIG.shotBurstCount;
+      this.burstShotsLeft = MISSILE_MAN_CONFIG.shotBurstCount + (this.isUber ? 2 : 0);
       this.chargeParticleTimer = 0;
     } else {
       this.state = 'melee_sweep';
@@ -2561,9 +2984,19 @@ class MissileMan {
   _returnToSway() {
     this.state = 'sway';
     this.phase = 'idle';
-    this.stateTimer =
-      MISSILE_MAN_CONFIG.actionCooldownMin +
-      Math.random() * (MISSILE_MAN_CONFIG.actionCooldownMax - MISSILE_MAN_CONFIG.actionCooldownMin);
+    if (this.isUber) {
+      this.uberComboStreak = (this.uberComboStreak || 0) + 1;
+      if (this.uberComboStreak >= 4) {
+        this.uberComboStreak = 0;
+        this.stateTimer = 0.85;
+      } else {
+        this.stateTimer = 0.08 + Math.random() * 0.1;
+      }
+    } else {
+      this.stateTimer =
+        MISSILE_MAN_CONFIG.actionCooldownMin +
+        Math.random() * (MISSILE_MAN_CONFIG.actionCooldownMax - MISSILE_MAN_CONFIG.actionCooldownMin);
+    }
   }
 
   _fireMissilePair(bullets, effects) {
@@ -2787,17 +3220,22 @@ class MissileMan {
   }
 
   _firePlasmaBullet(angle, bullets, effects) {
-    const mx = this.x + Math.cos(angle) * (this.radius + 12);
-    const my = this.y + Math.sin(angle) * (this.radius + 12);
-    bullets.push(
-      new Bullet(mx, my, angle, {
-        owner: 'enemy',
-        speed: MISSILE_MAN_CONFIG.shotSpeed,
-        damage: Math.round(BULLET_CONFIG.enemyDamage * (this.damageMult || 1)),
-        sourceEnemy: this,
-      })
-    );
-    effects.playEnemyFire(mx, my, angle);
+    const offsets = this.isUber ? [-0.2, 0, 0.2] : [0];
+    for (const off of offsets) {
+      const a = angle + off;
+      const mx = this.x + Math.cos(a) * (this.radius + 12);
+      const my = this.y + Math.sin(a) * (this.radius + 12);
+      bullets.push(
+        new Bullet(mx, my, a, {
+          owner: 'enemy',
+          speed: MISSILE_MAN_CONFIG.shotSpeed,
+          damage: Math.round(BULLET_CONFIG.enemyDamage * (this.damageMult || 1)),
+          sourceEnemy: this,
+          onHitAilment: this.isUber ? { kind: 'aftershock', amount: 65 } : null,
+        })
+      );
+    }
+    effects.playEnemyFire(this.x + Math.cos(angle) * (this.radius + 12), this.y + Math.sin(angle) * (this.radius + 12), angle);
   }
 
   _updateShotBurst(dt, angleToPlayer, bullets, effects) {
@@ -2891,6 +3329,45 @@ class MissileMan {
   }
 
   drawTelegraph(ctx) {
+    if (this.isUber) {
+      for (const sm of this.uberSmokeZones) {
+        const a = Math.min(1, sm.timer / 0.8) * 0.24;
+        ctx.save();
+        ctx.fillStyle = `rgba(148, 163, 184, ${a})`;
+        ctx.strokeStyle = `rgba(96, 165, 250, ${a * 1.9})`;
+        ctx.lineWidth = 1.6;
+        ctx.setLineDash([6, 6]);
+        ctx.beginPath();
+        ctx.arc(sm.x, sm.y, sm.radius, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.fill();
+        ctx.setLineDash([]);
+        ctx.restore();
+      }
+      for (const bm of this.uberBombs) {
+        const p = 1 - Math.max(0, bm.timer) / Math.max(0.01, bm.maxTimer);
+        ctx.save();
+        ctx.fillStyle = `rgba(255, 77, 90, ${0.12 + p * 0.18})`;
+        ctx.strokeStyle = bm.timer < 0.22 ? '#ffe066' : '#ff6b4a';
+        ctx.lineWidth = bm.timer < 0.22 ? 3.5 : 2;
+        ctx.beginPath();
+        ctx.arc(bm.x, bm.y, bm.radius, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.strokeStyle = '#ffe066';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(bm.x, bm.y, Math.max(4, bm.radius * (1 - p)), 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.moveTo(bm.x - 10, bm.y);
+        ctx.lineTo(bm.x + 10, bm.y);
+        ctx.moveTo(bm.x, bm.y - 10);
+        ctx.lineTo(bm.x, bm.y + 10);
+        ctx.stroke();
+        ctx.restore();
+      }
+    }
     if (this.isBroken || this.state !== 'dash_slash' || this.phase !== 'telegraph') return;
     const progress = 1 - Math.max(0, this.phaseTimer) / Math.max(0.01, this.phaseDuration);
     const isLocked = this.phaseTimer <= MISSILE_MAN_CONFIG.dashSlashLockRemaining;
@@ -2956,6 +3433,18 @@ class MissileMan {
 
     if (this.parryStaggerTimer > 0) {
       ctx.translate((Math.random() - 0.5) * 6, (Math.random() - 0.5) * 6);
+    }
+
+    if (this.isUber && !this.isBroken) {
+      const pulse = 0.72 + 0.28 * Math.sin(performance.now() * 0.009);
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.strokeStyle = `rgba(251, 191, 36, ${0.42 * pulse})`;
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(0, 0, this.radius + 12, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
     }
 
     // ブレイク状態の残り時間リング
@@ -3204,6 +3693,8 @@ class MobMissile {
     this.state = 'move'; // 'move' | 'telegraph' | 'recover' | 'stunned'
     this.timer = 0.9 + Math.random() * 0.5;
     this.swayPhase = Math.random() * Math.PI * 2;
+    this.orbitDir = Math.random() < 0.5 ? 1 : -1;
+    this.hasEnteredArena = false;
     this.isBroken = false;
   }
 
@@ -3271,6 +3762,13 @@ class MobMissile {
     const dy = player.y - this.y;
     const dist = Math.hypot(dx, dy);
     const angleToPlayer = Math.atan2(dy, dx);
+    const pad = this.radius + 22;
+
+    if (!this.hasEnteredArena) {
+      if (this.x >= pad + 18 && this.x <= arenaWidth - pad - 18 && this.y >= pad + 18 && this.y <= arenaHeight - pad - 18) {
+        this.hasEnteredArena = true;
+      }
+    }
 
     if (this.state === 'stunned') {
       this.timer -= dt;
@@ -3279,22 +3777,66 @@ class MobMissile {
         this.isBroken = false;
         this.timer = 0.8;
       }
+      if (this.hasEnteredArena) {
+        this.x = Math.max(pad, Math.min(arenaWidth - pad, this.x));
+        this.y = Math.max(pad, Math.min(arenaHeight - pad, this.y));
+      }
       return;
     }
 
     this.angle = angleToPlayer;
+
+    // 画面外スポーン直後は、プレイヤー距離に関係なく必ずアリーナ内へ速やかに侵入する
+    if (!this.hasEnteredArena) {
+      const targetX = Math.max(pad + 60, Math.min(arenaWidth - pad - 60, arenaWidth * 0.5 + (player.x - arenaWidth * 0.5) * 0.35));
+      const targetY = Math.max(pad + 60, Math.min(arenaHeight - pad - 60, arenaHeight * 0.5 + (player.y - arenaHeight * 0.5) * 0.35));
+      const inA = Math.atan2(targetY - this.y, targetX - this.x);
+      this.x += Math.cos(inA) * 230 * dt;
+      this.y += Math.sin(inA) * 230 * dt;
+      if (this.x >= pad + 18 && this.x <= arenaWidth - pad - 18 && this.y >= pad + 18 && this.y <= arenaHeight - pad - 18) {
+        this.hasEnteredArena = true;
+      }
+      return;
+    }
+
     this.timer -= dt;
 
     if (this.state === 'move') {
-      // 中距離(260〜380px)を保つように移動
-      const desiredSpd = dist < 240 ? -90 : dist > 380 ? 120 : 25;
-      const strafe = Math.sin(this.swayPhase) * 85;
+      // 中距離(240〜370px)を保ちつつ、壁際では後退せずアリーナ内側へ回り込む
       const fx = Math.cos(angleToPlayer);
       const fy = Math.sin(angleToPlayer);
-      this.x += (fx * desiredSpd - fy * strafe) * dt;
-      this.y += (fy * desiredSpd + fx * strafe) * dt;
+      const wallMargin = 135;
 
-      if (this.timer <= 0 && this.x > 40 && this.x < arenaWidth - 40 && this.y > 40 && this.y < arenaHeight - 40) {
+      let pushInX = 0;
+      let pushInY = 0;
+      if (this.x < wallMargin) pushInX = ((wallMargin - this.x) / wallMargin) * 180;
+      else if (this.x > arenaWidth - wallMargin) pushInX = -((this.x - (arenaWidth - wallMargin)) / wallMargin) * 180;
+      if (this.y < wallMargin) pushInY = ((wallMargin - this.y) / wallMargin) * 180;
+      else if (this.y > arenaHeight - wallMargin) pushInY = -((this.y - (arenaHeight - wallMargin)) / wallMargin) * 180;
+
+      let desiredSpd = dist < 230 ? -75 : dist > 370 ? 130 : 20;
+      let strafe = Math.sin(this.swayPhase) * 85;
+
+      // 後退方向が画面端に近すぎる場合は後退をやめ、アリーナ中央側へ大きく横旋回する
+      const backingIntoWall =
+        desiredSpd < 0 &&
+        ((this.x < wallMargin && -fx < -0.15) ||
+          (this.x > arenaWidth - wallMargin && -fx > 0.15) ||
+          (this.y < wallMargin && -fy < -0.15) ||
+          (this.y > arenaHeight - wallMargin && -fy > 0.15));
+      if (backingIntoWall) {
+        desiredSpd = 0;
+        const toCenterX = arenaWidth * 0.5 - this.x;
+        const toCenterY = arenaHeight * 0.5 - this.y;
+        const perpDot = -fy * toCenterX + fx * toCenterY;
+        this.orbitDir = perpDot >= 0 ? 1 : -1;
+        strafe = this.orbitDir * 140;
+      }
+
+      this.x += (fx * desiredSpd - fy * strafe + pushInX) * dt;
+      this.y += (fy * desiredSpd + fx * strafe + pushInY) * dt;
+
+      if (this.timer <= 0) {
         this.state = 'telegraph';
         this.timer = 0.55;
       }
@@ -3333,11 +3875,9 @@ class MobMissile {
       }
     }
 
-    const pad = this.radius + 16;
-    if (this.x > pad && this.x < arenaWidth - pad && this.y > pad && this.y < arenaHeight - pad) {
-      this.x = Math.max(pad, Math.min(arenaWidth - pad, this.x));
-      this.y = Math.max(pad, Math.min(arenaHeight - pad, this.y));
-    }
+    // 一度アリーナ内に入ったら確実に画面内へ固定（画面外逃亡を完全防止）
+    this.x = Math.max(pad, Math.min(arenaWidth - pad, this.x));
+    this.y = Math.max(pad, Math.min(arenaHeight - pad, this.y));
   }
 
   draw(ctx) {
@@ -3581,6 +4121,7 @@ class TrainingDummy {
     this.posture = this.maxPosture;
     this.isBroken = false;
     this.breakTimer = 0;
+    this.heatBurn = null;
   }
 
   _recordLifeDamage(val) {
@@ -3859,6 +4400,622 @@ class TrainingDummy {
   }
 }
 
+// ============================================================
+// ランクI以降 乱入エリート機(1)：GLITCH // BUG-404
+// ・プレイヤーから一定距離（280〜350px）を保とうとする俊敏な引き撃ちAI
+// ・ショットガンのように弾丸（8発）を扇状一斉発射（パリィ反射可）
+// ============================================================
+class BugElite {
+  constructor(x, y) {
+    this.kind = 'anomaly_bug';
+    this.isAnomalyElite = true;
+    this.displayName = 'GLITCH // BUG-404';
+    this.accent = '#e879f9';
+    this.rewardType = 'anomaly_elite';
+    this.x = x;
+    this.y = y;
+    const diff = getDiffScale();
+    this.damageMult = diff.damageMult;
+    this.baseDamageReductionPct = 22;
+    this.radius = 27;
+    this.maxHp = Math.round(MOB_CONFIG.shooterMaxHp * 7.8 * diff.hpMult);
+    this.hp = this.maxHp;
+    this.maxPosture = Math.round(62 * (diff.postureMult || 1));
+    this.posture = this.maxPosture;
+    this.isBroken = false;
+    this.breakTimer = 0;
+    this.alive = true;
+    this.progressValue = 0;
+
+    this.angle = 0;
+    this.state = 'kite'; // 'kite' | 'telegraph' | 'stunned'
+    this.timer = 0.85;
+    this.attackAngle = 0;
+    this.strafeDir = Math.random() < 0.5 ? 1 : -1;
+    this.strafeSwapTimer = 1.6;
+    this.hitFlashTimer = 0;
+    this.lastHitSaberSwingId = -1;
+    this.glitchPhase = Math.random() * 10;
+  }
+
+  getActiveMeleeAttack() {
+    return null;
+  }
+
+  applyPostureDamage(rawPosture, effects) {
+    if (this.isBroken || rawPosture <= 0) return { broke: false };
+    this.posture = Math.max(0, this.posture - rawPosture * getPostureDamageMultiplier(false, this));
+    if (this.posture <= 0) {
+      this.isBroken = true;
+      this.state = 'stunned';
+      this.breakTimer = getEffectiveBreakDuration(2.4);
+      this.timer = this.breakTimer;
+      effects.playEnemyBreak(this.x, this.y);
+      notifyEnemyBroken(this);
+      if (tryBreakExecute(this, effects)) {
+        this.alive = false;
+        return { broke: true, executed: true };
+      }
+      return { broke: true };
+    }
+    return { broke: false };
+  }
+
+  takeDamage(rawDamage, effects, isMelee = false) {
+    const isBreakCrit = this.isBroken;
+    const mult = isBreakCrit ? getEffectiveBreakMultiplier(2.2, isMelee) : 1;
+    const finalDamage = applyAilmentBonusToDamage(this, rawDamage * mult);
+    this.hp = Math.max(0, this.hp - finalDamage);
+    this.hitFlashTimer = 0.12;
+    const postureReach =
+      !this.isBroken && this.maxPosture > 0 && this.posture > 0 && this.posture / this.maxPosture <= 0.25
+        ? 1 - this.posture / (this.maxPosture * 0.25)
+        : 0;
+    effects.playHitEnemy(this.x, this.y, finalDamage, isBreakCrit, postureReach);
+    const executed = isBreakCrit ? tryBreakExecute(this, effects) : false;
+    if (this.hp <= 0) {
+      this.alive = false;
+      return { defeated: true, isStunCrit: isBreakCrit, executed, finalDamage };
+    }
+    return { defeated: false, isStunCrit: isBreakCrit, executed: false, finalDamage };
+  }
+
+  takeSpecialDamage(rawDamage, effects) {
+    const finalDamage = applyEnemyDamageReduction(this, Math.max(0, rawDamage), false);
+    this.hp = Math.max(0, this.hp - finalDamage);
+    this.hitFlashTimer = 0.12;
+    effects.playHitEnemy(this.x, this.y, finalDamage, false);
+    const executed = this.isBroken ? tryBreakExecute(this, effects) : false;
+    if (this.hp <= 0) {
+      this.alive = false;
+      return { defeated: true, isStunCrit: false, executed, finalDamage };
+    }
+    return { defeated: false, isStunCrit: false, executed: false, finalDamage };
+  }
+
+  update(dt, player, arenaWidth, arenaHeight, bullets, effects) {
+    if (!this.alive) return;
+    if (this.hitFlashTimer > 0) this.hitFlashTimer = Math.max(0, this.hitFlashTimer - dt);
+    this.glitchPhase += dt * 11;
+
+    const dx = player.x - this.x;
+    const dy = player.y - this.y;
+    const dist = Math.hypot(dx, dy) || 1;
+    const angleToPlayer = Math.atan2(dy, dx);
+
+    if (this.isBroken) {
+      this.breakTimer -= dt;
+      this.timer = this.breakTimer;
+      if (this.breakTimer <= 0) {
+        this.isBroken = false;
+        this.posture = this.maxPosture;
+        this.state = 'kite';
+        this.timer = 0.55;
+      }
+      return;
+    }
+
+    this.angle = angleToPlayer;
+    this.strafeSwapTimer -= dt;
+    if (this.strafeSwapTimer <= 0) {
+      this.strafeSwapTimer = 1.3 + Math.random() * 1.1;
+      this.strafeDir *= -1;
+    }
+
+    // プレイヤーから一定距離（285〜355px）を維持しつつ横移動する引き撃ち挙動
+    const preferredMin = 285;
+    const preferredMax = 355;
+    const moveSpd = this.state === 'telegraph' ? 115 : 235;
+    let vx = 0;
+    let vy = 0;
+    const ux = dx / dist;
+    const uy = dy / dist;
+    const px = -uy * this.strafeDir;
+    const py = ux * this.strafeDir;
+
+    if (dist < preferredMin) {
+      const push = Math.min(1, (preferredMin - dist) / 110 + 0.45);
+      vx = (-ux * push + px * 0.72) * moveSpd;
+      vy = (-uy * push + py * 0.72) * moveSpd;
+    } else if (dist > preferredMax) {
+      vx = (ux * 0.65 + px * 0.65) * moveSpd;
+      vy = (uy * 0.65 + py * 0.65) * moveSpd;
+    } else {
+      vx = px * moveSpd * 0.85;
+      vy = py * moveSpd * 0.85;
+    }
+
+    // 壁際張り付き防止（内側へ反発）
+    const margin = 115;
+    if (this.x < margin) vx += (1 - this.x / margin) * 260;
+    if (this.x > arenaWidth - margin) vx -= (1 - (arenaWidth - this.x) / margin) * 260;
+    if (this.y < margin) vy += (1 - this.y / margin) * 260;
+    if (this.y > arenaHeight - margin) vy -= (1 - (arenaHeight - this.y) / margin) * 260;
+
+    this.x = Math.max(this.radius + 14, Math.min(arenaWidth - this.radius - 14, this.x + vx * dt));
+    this.y = Math.max(this.radius + 14, Math.min(arenaHeight - this.radius - 14, this.y + vy * dt));
+
+    if (this.state === 'kite') {
+      this.timer -= dt;
+      if (this.timer <= 0) {
+        this.state = 'telegraph';
+        this.timer = 0.56;
+        this.attackAngle = angleToPlayer;
+        effects.spawnLockOnWarning(this.x, this.y, this.radius + 14, 0.36, '#e879f9', true, 1);
+      }
+    } else if (this.state === 'telegraph') {
+      this.attackAngle = angleToPlayer;
+      this.timer -= dt;
+      if (this.timer <= 0) {
+        // ショットガン一斉散弾（8発、扇状44度、速度にわずかな散らばり）
+        const pellets = 8;
+        const spreadArc = 0.76;
+        const dmg = Math.round(13 * this.damageMult);
+        for (let k = 0; k < pellets; k++) {
+          const frac = pellets > 1 ? k / (pellets - 1) - 0.5 : 0;
+          const a = this.attackAngle + frac * spreadArc + (Math.random() - 0.5) * 0.05;
+          const spd = 430 + (k % 3) * 48 + Math.random() * 35;
+          const mx = this.x + Math.cos(a) * (this.radius + 6);
+          const my = this.y + Math.sin(a) * (this.radius + 6);
+          bullets.push(
+            new Bullet(mx, my, a, {
+              owner: 'enemy',
+              speed: spd,
+              damage: dmg,
+              radius: 6.5,
+              sourceEnemy: this,
+            })
+          );
+        }
+        effects.playEnemyFire(this.x, this.y, this.attackAngle);
+        this.state = 'kite';
+        this.timer = 1.15;
+      }
+    }
+  }
+
+  draw(ctx) {
+    if (!this.alive) return;
+    const jitterX = Math.sin(this.glitchPhase * 3.1) > 0.72 ? (Math.random() - 0.5) * 5 : 0;
+    const jitterY = Math.cos(this.glitchPhase * 2.7) > 0.78 ? (Math.random() - 0.5) * 4 : 0;
+
+    ctx.save();
+    ctx.translate(this.x, this.y);
+
+    // ショットガン扇状テレグラフ
+    if (this.state === 'telegraph') {
+      const p = 1 - Math.max(0, this.timer) / 0.56;
+      const half = 0.38;
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.fillStyle = `rgba(232, 121, 249, ${0.12 + p * 0.22})`;
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.arc(0, 0, 290, this.attackAngle - half, this.attackAngle + half);
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = `rgba(255, 110, 199, ${0.5 + p * 0.45})`;
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.lineTo(Math.cos(this.attackAngle - half) * 290, Math.sin(this.attackAngle - half) * 290);
+      ctx.moveTo(0, 0);
+      ctx.lineTo(Math.cos(this.attackAngle + half) * 290, Math.sin(this.attackAngle + half) * 290);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // ブレイクオーラ
+    if (this.isBroken) {
+      const ratio = Math.max(0, this.breakTimer / 2.4);
+      ctx.strokeStyle = '#ffe066';
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.arc(0, 0, this.radius + 11, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * ratio);
+      ctx.stroke();
+    }
+
+    // グリッチ二層シルエット（シアンズレ＋マゼンタズレ）
+    ctx.save();
+    ctx.rotate(this.angle);
+    const drawFrame = (ox, oy, fill, stroke) => {
+      ctx.save();
+      ctx.translate(ox, oy);
+      ctx.fillStyle = fill;
+      ctx.strokeStyle = stroke;
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.moveTo(this.radius + 5, 0);
+      ctx.lineTo(4, -this.radius * 0.92);
+      ctx.lineTo(-this.radius * 0.95, -this.radius * 0.52);
+      ctx.lineTo(-this.radius * 0.55, 0);
+      ctx.lineTo(-this.radius * 0.95, this.radius * 0.52);
+      ctx.lineTo(4, this.radius * 0.92);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+    };
+    drawFrame(jitterX - 2.5, jitterY, 'rgba(56, 217, 255, 0.28)', 'rgba(56, 217, 255, 0.72)');
+    drawFrame(jitterX + 2.5, -jitterY, 'rgba(232, 121, 249, 0.34)', 'rgba(232, 121, 249, 0.85)');
+    drawFrame(0, 0, this.hitFlashTimer > 0 ? '#ffffff' : '#26143a', this.isBroken ? '#ffe066' : '#f0abfc');
+
+    // コアアイ
+    ctx.fillStyle = this.isBroken ? '#ffe066' : '#5cf2ff';
+    ctx.beginPath();
+    ctx.arc(6, 0, 5.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+
+    // 頭上ミニHPバー＆コード名
+    const bw = 54;
+    const hpR = Math.max(0, Math.min(1, this.hp / Math.max(1, this.maxHp)));
+    ctx.fillStyle = 'rgba(8, 12, 22, 0.82)';
+    ctx.fillRect(-bw * 0.5, -this.radius - 16, bw, 5);
+    ctx.fillStyle = '#e879f9';
+    ctx.fillRect(-bw * 0.5, -this.radius - 16, bw * hpR, 5);
+    ctx.font = '800 9.5px Consolas, "Segoe UI", monospace';
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#f5d0fe';
+    ctx.fillText('BUG-404', 0, -this.radius - 21);
+
+    ctx.restore();
+  }
+}
+
+// ============================================================
+// ランクI以降 乱入エリート機(2)：FATAL // ERR-500
+// ・溜め動作のあと、大規模な電磁パルス（半径220px）を発射し、別座標へ瞬間ワープ
+// ============================================================
+class ErrorElite {
+  constructor(x, y) {
+    this.kind = 'anomaly_error';
+    this.isAnomalyElite = true;
+    this.displayName = 'FATAL // ERR-500';
+    this.accent = '#ff4757';
+    this.rewardType = 'anomaly_elite';
+    this.x = x;
+    this.y = y;
+    const diff = getDiffScale();
+    this.damageMult = diff.damageMult;
+    this.baseDamageReductionPct = 22;
+    this.radius = 29;
+    this.maxHp = Math.round(MOB_CONFIG.shooterMaxHp * 8.2 * diff.hpMult);
+    this.hp = this.maxHp;
+    this.maxPosture = Math.round(66 * (diff.postureMult || 1));
+    this.posture = this.maxPosture;
+    this.isBroken = false;
+    this.breakTimer = 0;
+    this.alive = true;
+    this.progressValue = 0;
+
+    this.angle = 0;
+    this.state = 'idle'; // 'idle' | 'charge' | 'warp_out' | 'warp_in' | 'stunned'
+    this.timer = 0.55;
+    this.chargeDuration = 1.15;
+    this.pulseRadius = 225;
+    this.pendingPulse = null;
+    this.warpTargetX = x;
+    this.warpTargetY = y;
+    this.hitFlashTimer = 0;
+    this.lastHitSaberSwingId = -1;
+    this.rotPhase = 0;
+    this.gatherTimer = 0;
+  }
+
+  getActiveMeleeAttack() {
+    return null;
+  }
+
+  consumePendingPulse() {
+    const p = this.pendingPulse;
+    this.pendingPulse = null;
+    return p;
+  }
+
+  applyPostureDamage(rawPosture, effects) {
+    if (this.isBroken || rawPosture <= 0) return { broke: false };
+    this.posture = Math.max(0, this.posture - rawPosture * getPostureDamageMultiplier(false, this));
+    if (this.posture <= 0) {
+      this.isBroken = true;
+      this.state = 'stunned';
+      this.breakTimer = getEffectiveBreakDuration(2.6);
+      this.timer = this.breakTimer;
+      effects.playEnemyBreak(this.x, this.y);
+      notifyEnemyBroken(this);
+      if (tryBreakExecute(this, effects)) {
+        this.alive = false;
+        return { broke: true, executed: true };
+      }
+      return { broke: true };
+    }
+    return { broke: false };
+  }
+
+  takeDamage(rawDamage, effects, isMelee = false) {
+    const isBreakCrit = this.isBroken;
+    const mult = isBreakCrit ? getEffectiveBreakMultiplier(2.2, isMelee) : 1;
+    const finalDamage = applyAilmentBonusToDamage(this, rawDamage * mult);
+    this.hp = Math.max(0, this.hp - finalDamage);
+    this.hitFlashTimer = 0.12;
+    const postureReach =
+      !this.isBroken && this.maxPosture > 0 && this.posture > 0 && this.posture / this.maxPosture <= 0.25
+        ? 1 - this.posture / (this.maxPosture * 0.25)
+        : 0;
+    effects.playHitEnemy(this.x, this.y, finalDamage, isBreakCrit, postureReach);
+    const executed = isBreakCrit ? tryBreakExecute(this, effects) : false;
+    if (this.hp <= 0) {
+      this.alive = false;
+      return { defeated: true, isStunCrit: isBreakCrit, executed, finalDamage };
+    }
+    return { defeated: false, isStunCrit: isBreakCrit, executed: false, finalDamage };
+  }
+
+  takeSpecialDamage(rawDamage, effects) {
+    const finalDamage = applyEnemyDamageReduction(this, Math.max(0, rawDamage), false);
+    this.hp = Math.max(0, this.hp - finalDamage);
+    this.hitFlashTimer = 0.12;
+    effects.playHitEnemy(this.x, this.y, finalDamage, false);
+    const executed = this.isBroken ? tryBreakExecute(this, effects) : false;
+    if (this.hp <= 0) {
+      this.alive = false;
+      return { defeated: true, isStunCrit: false, executed, finalDamage };
+    }
+    return { defeated: false, isStunCrit: false, executed: false, finalDamage };
+  }
+
+  _pickWarpPoint(player, arenaWidth, arenaHeight) {
+    const pad = 110;
+    let bestX = arenaWidth * 0.5;
+    let bestY = arenaHeight * 0.5;
+    for (let tries = 0; tries < 14; tries++) {
+      const tx = pad + Math.random() * (arenaWidth - pad * 2);
+      const ty = pad + Math.random() * (arenaHeight - pad * 2);
+      const dSelf = Math.hypot(tx - this.x, ty - this.y);
+      const dPlayer = Math.hypot(tx - player.x, ty - player.y);
+      if (dSelf >= 250 && dPlayer >= 165 && dPlayer <= 460) {
+        return { x: tx, y: ty };
+      }
+      if (dSelf >= 210 && dPlayer >= 140) {
+        bestX = tx;
+        bestY = ty;
+      }
+    }
+    return { x: bestX, y: bestY };
+  }
+
+  update(dt, player, arenaWidth, arenaHeight, _bullets, effects) {
+    if (!this.alive) return;
+    if (this.hitFlashTimer > 0) this.hitFlashTimer = Math.max(0, this.hitFlashTimer - dt);
+    this.rotPhase += dt * (this.state === 'charge' ? 5.2 : 1.8);
+    this.angle = Math.atan2(player.y - this.y, player.x - this.x);
+
+    if (this.isBroken) {
+      this.breakTimer -= dt;
+      this.timer = this.breakTimer;
+      if (this.breakTimer <= 0) {
+        this.isBroken = false;
+        this.posture = this.maxPosture;
+        this.state = 'idle';
+        this.timer = 0.45;
+      }
+      return;
+    }
+
+    if (this.state === 'idle') {
+      this.timer -= dt;
+      if (this.timer <= 0) {
+        this.state = 'charge';
+        this.timer = this.chargeDuration;
+        this.gatherTimer = 0;
+        effects.spawnLockOnWarning(this.x, this.y, this.radius + 16, 0.42, '#ff4757', true, 2);
+      }
+    } else if (this.state === 'charge') {
+      this.timer -= dt;
+      this.gatherTimer -= dt;
+      if (this.gatherTimer <= 0) {
+        this.gatherTimer = 0.14;
+        effects.spawnGatherParticles(this.x, this.y, 7, {
+          color: '#ff4757',
+          secondaryColor: '#ffffff',
+          radiusMin: 48,
+          radiusMax: this.pulseRadius * 0.85,
+          lifeMin: 0.18,
+          lifeMax: 0.3,
+          size: 3.0,
+        });
+      }
+      if (this.timer <= 0) {
+        // 大規模電磁パルス発射！
+        const pulseDmg = Math.round(24 * this.damageMult);
+        this.pendingPulse = {
+          x: this.x,
+          y: this.y,
+          radius: this.pulseRadius,
+          damage: pulseDmg,
+        };
+        effects.spawnRing(this.x, this.y, 16, this.pulseRadius, '#ff4757', 8, 0.32);
+        effects.spawnRing(this.x, this.y, 12, this.pulseRadius * 0.84, '#ffe066', 4, 0.24);
+        effects.spawnSparks(this.x, this.y, 26, {
+          color: '#ff4757',
+          secondaryColor: '#ffffff',
+          speedMin: 180,
+          speedMax: 520,
+          spread: Math.PI * 2,
+          lifeMin: 0.14,
+          lifeMax: 0.3,
+          length: 16,
+          width: 2.8,
+        });
+        if (effects.audio && typeof effects.audio.playAnomalyPulse === 'function') {
+          effects.audio.playAnomalyPulse();
+        }
+        // 直後に別座標へワープ準備
+        const dest = this._pickWarpPoint(player, arenaWidth, arenaHeight);
+        this.warpTargetX = dest.x;
+        this.warpTargetY = dest.y;
+        this.state = 'warp_out';
+        this.timer = 0.26;
+      }
+    } else if (this.state === 'warp_out') {
+      this.timer -= dt;
+      if (this.timer <= 0) {
+        // 元の座標に残像スパークを残して別座標へ瞬間ワープ！
+        effects.spawnRing(this.x, this.y, this.radius, 8, '#ff4757', 3, 0.2);
+        this.x = this.warpTargetX;
+        this.y = this.warpTargetY;
+        effects.spawnRing(this.x, this.y, 8, this.radius + 36, '#ff4757', 4, 0.24);
+        effects.spawnSparks(this.x, this.y, 14, {
+          color: '#ff4757',
+          secondaryColor: '#ffe066',
+          speedMin: 120,
+          speedMax: 320,
+          spread: Math.PI * 2,
+          lifeMin: 0.1,
+          lifeMax: 0.22,
+          length: 12,
+          width: 2.2,
+        });
+        if (effects.audio && typeof effects.audio.playAnomalyWarp === 'function') {
+          effects.audio.playAnomalyWarp();
+        }
+        this.state = 'warp_in';
+        this.timer = 0.32;
+      }
+    } else if (this.state === 'warp_in') {
+      this.timer -= dt;
+      if (this.timer <= 0) {
+        this.state = 'idle';
+        this.timer = 0.65;
+      }
+    }
+  }
+
+  draw(ctx) {
+    if (!this.alive) return;
+    ctx.save();
+    ctx.translate(this.x, this.y);
+
+    // 大規模パルス溜め予兆リング（範囲225pxを明確に表示）
+    if (this.state === 'charge') {
+      const p = 1 - Math.max(0, this.timer) / this.chargeDuration;
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.fillStyle = `rgba(255, 59, 92, ${0.06 + p * 0.14})`;
+      ctx.beginPath();
+      ctx.arc(0, 0, this.pulseRadius, 0, Math.PI * 2);
+      ctx.fill();
+
+      // 外縁固定リング
+      ctx.strokeStyle = `rgba(255, 71, 87, ${0.42 + p * 0.48})`;
+      ctx.lineWidth = 2.4;
+      ctx.setLineDash([12, 8]);
+      ctx.beginPath();
+      ctx.arc(0, 0, this.pulseRadius, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      // 広がっていくチャージ進捗リング（外縁に到達で発動！）
+      ctx.strokeStyle = `rgba(255, 224, 102, ${0.55 + p * 0.42})`;
+      ctx.lineWidth = 3.2;
+      ctx.beginPath();
+      ctx.arc(0, 0, Math.max(12, this.pulseRadius * p), 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // ブレイクオーラ
+    if (this.isBroken) {
+      const ratio = Math.max(0, this.breakTimer / 2.6);
+      ctx.strokeStyle = '#ffe066';
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.arc(0, 0, this.radius + 11, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * ratio);
+      ctx.stroke();
+    }
+
+    // ワープ直前は収束フェード
+    const warpAlpha =
+      this.state === 'warp_out'
+        ? Math.max(0.2, this.timer / 0.26)
+        : this.state === 'warp_in'
+          ? 1 - (this.timer / 0.32) * 0.65
+          : 1;
+    ctx.globalAlpha = warpAlpha;
+
+    // 回転するエラー幾何学外枠
+    ctx.save();
+    ctx.rotate(this.rotPhase);
+    ctx.strokeStyle = this.isBroken ? '#ffe066' : '#ff4757';
+    ctx.lineWidth = 2.4;
+    ctx.strokeRect(-this.radius * 0.78, -this.radius * 0.78, this.radius * 1.56, this.radius * 1.56);
+    ctx.restore();
+
+    ctx.save();
+    ctx.rotate(-this.rotPhase * 1.3);
+    ctx.fillStyle = this.hitFlashTimer > 0 ? '#ffffff' : '#320d18';
+    ctx.strokeStyle = this.isBroken ? '#ffe066' : '#ff9f43';
+    ctx.lineWidth = 2.2;
+    ctx.beginPath();
+    for (let i = 0; i < 6; i++) {
+      const a = (i / 6) * Math.PI * 2;
+      const rx = Math.cos(a) * this.radius * 0.82;
+      const ry = Math.sin(a) * this.radius * 0.82;
+      if (i === 0) ctx.moveTo(rx, ry);
+      else ctx.lineTo(rx, ry);
+    }
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
+
+    // 中心コア
+    ctx.fillStyle = this.state === 'charge' ? '#ffe066' : '#ff4757';
+    ctx.beginPath();
+    ctx.arc(0, 0, this.state === 'charge' ? 9 : 6.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    ctx.arc(0, 0, 3.2, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.globalAlpha = 1;
+    // 頭上ミニHPバー＆コード名
+    const bw = 56;
+    const hpR = Math.max(0, Math.min(1, this.hp / Math.max(1, this.maxHp)));
+    ctx.fillStyle = 'rgba(8, 12, 22, 0.82)';
+    ctx.fillRect(-bw * 0.5, -this.radius - 16, bw, 5);
+    ctx.fillStyle = '#ff4757';
+    ctx.fillRect(-bw * 0.5, -this.radius - 16, bw * hpR, 5);
+    ctx.font = '800 9.5px Consolas, "Segoe UI", monospace';
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#fecdd3';
+    ctx.fillText('ERR-500', 0, -this.radius - 21);
+
+    ctx.restore();
+  }
+}
+
 NS.ENEMY_CONFIG = ENEMY_CONFIG;
 NS.MISSILE_MAN_CONFIG = MISSILE_MAN_CONFIG;
 NS.MOB_CONFIG = MOB_CONFIG;
@@ -3888,4 +5045,6 @@ NS.MobSaber = MobSaber;
 NS.MobMissile = MobMissile;
 NS.DestructibleTarget = DestructibleTarget;
 NS.TrainingDummy = TrainingDummy;
+NS.BugElite = BugElite;
+NS.ErrorElite = ErrorElite;
 })(window.DanmakuProto = window.DanmakuProto || {});

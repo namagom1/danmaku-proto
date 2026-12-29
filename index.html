@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Parry Action Prototype</title>
+  <title>UNDELIVERED 2232</title>
   <style>
     :root {
       --bg-page: #060910;
@@ -1451,6 +1451,46 @@
       box-shadow: 0 0 28px rgba(255, 224, 102, 0.42), 0 0 14px rgba(255, 59, 107, 0.35);
     }
 
+    .mission-card.mission-12 {
+      grid-column: span 2;
+      background: linear-gradient(135deg, rgba(30, 16, 68, 0.96), rgba(14, 24, 52, 0.97) 52%, rgba(56, 20, 68, 0.95));
+      border: 2px solid #c084fc;
+      box-shadow: 0 0 20px rgba(168, 85, 247, 0.3), inset 0 0 16px rgba(250, 204, 21, 0.08);
+    }
+    .mission-card.mission-12 .mission-tag {
+      color: #e9d5ff;
+      letter-spacing: 0.16em;
+    }
+    .mission-card.mission-12 .mission-name {
+      font-size: 16px;
+      background: linear-gradient(90deg, #fde047, #f5d0fe, #6ef7ff);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      font-weight: 900;
+    }
+    .mission-card.mission-12:hover, .mission-card.mission-12.selected {
+      border-color: #fde047;
+      box-shadow: 0 0 30px rgba(192, 132, 252, 0.52), 0 0 16px rgba(253, 224, 71, 0.35);
+    }
+    .endless-badge-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 2px 9px;
+      border-radius: 999px;
+      font-size: 10.5px;
+      font-weight: 800;
+      letter-spacing: 0.06em;
+      background: rgba(168, 85, 247, 0.22);
+      border: 1px solid rgba(216, 180, 254, 0.55);
+      color: #f3e8ff;
+    }
+    .endless-badge-pill.best {
+      background: rgba(250, 204, 21, 0.18);
+      border-color: rgba(253, 224, 71, 0.65);
+      color: #fde047;
+    }
+
     .facility-grid {
       display: grid;
       grid-template-columns: 1.35fr 1fr 1fr 0.9fr;
@@ -2208,6 +2248,36 @@
       box-shadow: 0 0 16px rgba(255, 224, 102, 0.28);
     }
 
+    .mod-inv-item.is-irregular {
+      border-color: #d946ef;
+      background: linear-gradient(135deg, rgba(46, 14, 58, 0.94), rgba(22, 10, 36, 0.96));
+      box-shadow: 0 0 14px rgba(217, 70, 239, 0.22);
+    }
+
+    .mod-inv-item.is-irregular:hover {
+      border-color: #f0abfc;
+      box-shadow: 0 0 18px rgba(232, 121, 249, 0.34);
+    }
+
+    .irregular-badge {
+      display: inline-flex;
+      align-items: center;
+      padding: 1px 6px;
+      border-radius: 4px;
+      font-size: 9.5px;
+      font-weight: 900;
+      color: #f5d0fe;
+      background: rgba(162, 28, 175, 0.45);
+      border: 1px solid rgba(232, 121, 249, 0.65);
+      letter-spacing: 0.04em;
+    }
+
+    .irregular-shop-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(225px, 1fr));
+      gap: 8px;
+    }
+
     .mod-shape-preview {
       flex-shrink: 0;
       display: grid;
@@ -2501,7 +2571,7 @@
       }
     }
 
-    /* 汎用マウスオーバーツールチップ（PoE風コンパクト設計＋長文スクロール保護） */
+    /* 汎用マウスオーバーツールチップ（コンパクト設計＋長文スクロール保護） */
     #ui-hover-tooltip {
       position: fixed;
       z-index: 200;
@@ -2778,16 +2848,168 @@
       box-shadow: 0 0 16px rgba(217, 70, 239, 0.55);
     }
 
-    .mission-card.has-inserted-key {
-      border-color: #c084fc !important;
-      border-left: 5px solid #e879f9 !important;
-      background: linear-gradient(135deg, rgba(48, 22, 74, 0.92), rgba(16, 20, 42, 0.96)) !important;
-      box-shadow: 0 0 22px rgba(192, 132, 252, 0.28), inset 0 0 18px rgba(192, 132, 252, 0.1) !important;
+    .mission-key-chip-btn.uber-key {
+      border-color: #d8b4fe !important;
+      background: linear-gradient(135deg, rgba(126, 34, 206, 0.92), rgba(168, 85, 247, 0.65)) !important;
+      color: #faf5ff !important;
+      box-shadow: 0 0 18px rgba(192, 132, 252, 0.68), inset 0 0 8px rgba(243, 232, 255, 0.35) !important;
     }
 
-    .mission-card.has-inserted-key .mission-launch {
-      background: linear-gradient(135deg, #a855f7, #f0abfc) !important;
-      color: #160624 !important;
+    .mission-uber-toggle-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 4px;
+      padding: 8px 11px;
+      border-radius: 8px;
+      border: 1.5px solid rgba(192, 132, 252, 0.55);
+      background: linear-gradient(135deg, rgba(46, 16, 78, 0.88), rgba(20, 10, 38, 0.94));
+      color: #d8b4fe;
+      font-size: 11px;
+      font-weight: 900;
+      letter-spacing: 0.08em;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: transform 0.12s, border-color 0.14s, box-shadow 0.14s, background 0.14s;
+    }
+
+    .mission-uber-toggle-btn:hover {
+      transform: translateY(-1px);
+      border-color: #e879f9;
+      color: #ffffff;
+      box-shadow: 0 0 14px rgba(192, 132, 252, 0.52);
+    }
+
+    .mission-uber-toggle-btn.active {
+      border-color: #f0abfc;
+      background: linear-gradient(135deg, rgba(147, 51, 234, 0.96), rgba(192, 38, 211, 0.82));
+      color: #ffffff;
+      box-shadow: 0 0 20px rgba(217, 70, 239, 0.78), inset 0 0 10px rgba(250, 232, 255, 0.4);
+      animation: uberBtnPulse 2.1s ease-in-out infinite;
+    }
+
+    @keyframes uberBtnPulse {
+      0%, 100% { box-shadow: 0 0 16px rgba(217, 70, 239, 0.65), inset 0 0 8px rgba(250, 232, 255, 0.32); }
+      50% { box-shadow: 0 0 26px rgba(168, 85, 247, 0.95), inset 0 0 14px rgba(250, 232, 255, 0.55); }
+    }
+
+    @keyframes uberCardShimmer {
+      0% {
+        border-color: rgba(192, 132, 252, 0.92);
+        box-shadow: 0 0 20px rgba(168, 85, 247, 0.45), inset 0 0 22px rgba(192, 132, 252, 0.18);
+        background-position: 0% 50%;
+      }
+      50% {
+        border-color: rgba(240, 171, 252, 1);
+        box-shadow: 0 0 32px rgba(217, 70, 239, 0.72), inset 0 0 32px rgba(168, 85, 247, 0.34);
+        background-position: 100% 50%;
+      }
+      100% {
+        border-color: rgba(192, 132, 252, 0.92);
+        box-shadow: 0 0 20px rgba(168, 85, 247, 0.45), inset 0 0 22px rgba(192, 132, 252, 0.18);
+        background-position: 0% 50%;
+      }
+    }
+
+    .mission-card.has-uber-key {
+      border-color: rgba(216, 180, 254, 0.95) !important;
+      border-left: 5px solid #d946ef !important;
+      background: linear-gradient(125deg, rgba(59, 7, 100, 0.94), rgba(107, 33, 168, 0.84), rgba(38, 12, 68, 0.96), rgba(134, 25, 143, 0.82)) !important;
+      background-size: 260% 260% !important;
+      animation: uberCardShimmer 3.2s ease-in-out infinite !important;
+    }
+
+    .key-rank-pill.uber {
+      background: linear-gradient(135deg, rgba(220, 38, 38, 0.45), rgba(245, 158, 11, 0.35));
+      border-color: #fbbf24;
+      color: #fef08a;
+      box-shadow: 0 0 10px rgba(239, 68, 68, 0.45);
+    }
+
+    .equip-inv-card.uber-key-card {
+      border-color: rgba(251, 191, 36, 0.85);
+      background: linear-gradient(145deg, rgba(58, 12, 22, 0.92), rgba(20, 11, 24, 0.94));
+      box-shadow: 0 0 16px rgba(239, 68, 68, 0.28);
+    }
+
+    .mission-card.has-inserted-key {
+      border-color: rgba(var(--key-rank-rgb, 235, 242, 252), 0.85) !important;
+      border-left: 5px solid rgb(var(--key-rank-rgb, 235, 242, 252)) !important;
+      background: linear-gradient(
+        135deg,
+        rgba(var(--key-rank-rgb, 235, 242, 252), 0.34),
+        rgba(var(--key-rank-rgb, 235, 242, 252), 0.14) 58%,
+        rgba(14, 18, 32, 0.94)
+      ) !important;
+      box-shadow:
+        0 0 22px rgba(var(--key-rank-rgb, 235, 242, 252), 0.24),
+        inset 0 0 18px rgba(var(--key-rank-rgb, 235, 242, 252), 0.1) !important;
+    }
+
+    .mission-card.has-inserted-key .mission-key-chip-btn.has-key {
+      border-color: rgba(var(--key-rank-rgb, 235, 242, 252), 0.92);
+      background: linear-gradient(
+        135deg,
+        rgba(var(--key-rank-rgb, 235, 242, 252), 0.42),
+        rgba(var(--key-rank-rgb, 235, 242, 252), 0.18)
+      );
+      color: #ffffff;
+      box-shadow: 0 0 14px rgba(var(--key-rank-rgb, 235, 242, 252), 0.38);
+    }
+
+    .mission-title-col {
+      flex-shrink: 0;
+      min-width: 118px;
+    }
+
+    .mission-key-mods-inline {
+      flex: 1;
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      gap: 2px;
+      padding: 0 4px;
+      font-size: 9.5px;
+      font-weight: 800;
+      line-height: 1.2;
+    }
+
+    .mission-key-mods-inline.hidden {
+      display: none;
+    }
+
+    .mkm-row {
+      display: flex;
+      flex-wrap: nowrap;
+      align-items: center;
+      gap: 4px;
+      min-width: 0;
+      overflow: hidden;
+    }
+
+    .mkm-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 2px;
+      padding: 1px 5px;
+      border-radius: 4px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      min-width: 0;
+    }
+
+    .mkm-chip.down {
+      color: #fda4af;
+      background: rgba(136, 19, 55, 0.36);
+      border: 1px solid rgba(251, 113, 133, 0.32);
+    }
+
+    .mkm-chip.up {
+      color: #7dd3fc;
+      background: rgba(12, 74, 110, 0.34);
+      border: 1px solid rgba(56, 189, 248, 0.32);
     }
 
     /* Esc ポーズ／システムメニュー */
@@ -2917,7 +3139,7 @@
       flex-shrink: 0;
     }
 
-    /* PoE風ガレージモーダル */
+    /* 5スロットガレージモーダル */
     .garage-poe-card {
       width: min(96vw, 1340px) !important;
       max-width: 1340px !important;
@@ -2988,6 +3210,19 @@
     .paperdoll-slot.tier-2 { border-color: #c084fc; }
     .paperdoll-slot.tier-3 { border-color: #38d9ff; }
     .paperdoll-slot.tier-6 { border-color: #ff4757; box-shadow: 0 0 14px rgba(255, 71, 87, 0.35); }
+    .paperdoll-slot.unique-item {
+      border-color: #fbbf24;
+      background: linear-gradient(145deg, rgba(84, 56, 10, 0.94), rgba(28, 18, 6, 0.98));
+      box-shadow: 0 0 18px rgba(251, 191, 36, 0.42), inset 0 0 16px rgba(254, 240, 138, 0.12);
+    }
+    .paperdoll-slot.unique-item:hover {
+      border-color: #fef08a;
+      box-shadow: 0 0 24px rgba(253, 224, 71, 0.58), inset 0 0 18px rgba(254, 240, 138, 0.18);
+    }
+    .paperdoll-slot.unique-item .paperdoll-slot-name {
+      color: #fef08a;
+      text-shadow: 0 0 10px rgba(251, 191, 36, 0.45);
+    }
 
     .paperdoll-slot-kicker {
       display: flex;
@@ -3047,6 +3282,62 @@
     .tier-badge.t3 { background: rgba(56, 217, 255, 0.22); border: 1px solid #38d9ff; color: #a5f3fc; }
     .tier-badge.t4 { background: rgba(52, 211, 153, 0.2); border: 1px solid #34d399; color: #a7f3d0; }
     .tier-badge.t5 { background: rgba(148, 163, 184, 0.18); border: 1px solid #64748b; color: #cbd5e1; }
+    .tier-badge.unique-lock {
+      background: linear-gradient(135deg, rgba(251, 191, 36, 0.36), rgba(217, 119, 6, 0.42));
+      border: 1px solid #fde047;
+      color: #fffbeb;
+      padding: 0 6px;
+      letter-spacing: 0.03em;
+      box-shadow: 0 0 8px rgba(251, 191, 36, 0.35);
+    }
+    .affix-line.unique-locked,
+    .equip-card-affix-line.unique-locked {
+      color: #fef08a;
+      font-weight: 800;
+    }
+    .unique-pill {
+      display: inline-block;
+      padding: 1px 7px;
+      border-radius: 999px;
+      background: linear-gradient(135deg, #f59e0b, #fde047);
+      color: #1c1002;
+      font-size: 9.5px;
+      font-weight: 900;
+      letter-spacing: 0.08em;
+      box-shadow: 0 0 10px rgba(251, 191, 36, 0.55);
+    }
+    .patch-unique-locked-box {
+      padding: 9px 11px;
+      border-radius: 8px;
+      border: 1px solid rgba(251, 191, 36, 0.72);
+      background: linear-gradient(145deg, rgba(72, 46, 8, 0.88), rgba(28, 18, 5, 0.94));
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+      box-shadow: inset 0 0 12px rgba(251, 191, 36, 0.12);
+    }
+    .patch-unique-locked-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 6px 9px;
+      border-radius: 6px;
+      background: rgba(20, 12, 3, 0.72);
+      border: 1px dashed rgba(251, 191, 36, 0.5);
+      color: #fef08a;
+      font-size: 12px;
+      font-weight: 800;
+    }
+    .patch-equip-row.unique-item {
+      border-color: #fbbf24 !important;
+      background: linear-gradient(145deg, rgba(78, 50, 10, 0.88), rgba(26, 16, 5, 0.95)) !important;
+      box-shadow: 0 0 14px rgba(251, 191, 36, 0.28);
+    }
+    .patch-equip-row.unique-item.active {
+      border-color: #fef08a !important;
+      box-shadow: 0 0 20px rgba(253, 224, 71, 0.52);
+    }
 
     .new-item-badge {
       display: inline-block;
@@ -3095,6 +3386,17 @@
     .equip-inv-card.six-affix {
       border-color: #fbbf24;
       box-shadow: 0 0 14px rgba(251, 191, 36, 0.28);
+    }
+
+    .equip-inv-card.unique-item {
+      border: 1.8px solid #fbbf24;
+      background: linear-gradient(155deg, rgba(78, 52, 10, 0.92), rgba(24, 15, 5, 0.97));
+      box-shadow: 0 0 18px rgba(251, 191, 36, 0.36), inset 0 0 18px rgba(254, 240, 138, 0.08);
+    }
+
+    .equip-inv-card.unique-item.equipped {
+      border-color: #fef08a;
+      box-shadow: 0 0 24px rgba(253, 224, 71, 0.55), inset 0 0 20px rgba(254, 240, 138, 0.14);
     }
 
     .equip-inv-card.locked {
@@ -4179,18 +4481,750 @@
       background: rgba(68, 20, 28, 0.85);
       color: #fecaca;
     }
+
+    /* ---- タイトル画面（ARSENAL-2232・戦術ベクター美学） ---- */
+    #title-screen {
+      position: fixed;
+      inset: 0;
+      z-index: 90;
+      background: radial-gradient(circle at 50% 42%, #0e1a32 0%, #050914 72%, #02040a 100%);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+    }
+    #title-bg-canvas {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+    }
+    .title-overlay-content {
+      position: relative;
+      z-index: 2;
+      width: min(680px, 92vw);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      text-align: center;
+      gap: 20px;
+      padding: 28px 24px;
+    }
+    .title-telemetry-top {
+      font-size: 11px;
+      font-weight: 800;
+      letter-spacing: 0.28em;
+      color: #6ef7ff;
+      padding: 4px 14px;
+      border: 1px solid rgba(110, 247, 255, 0.35);
+      border-radius: 99px;
+      background: rgba(8, 18, 34, 0.72);
+    }
+    .title-main-logo {
+      font-size: clamp(32px, 5.2vw, 56px);
+      font-weight: 900;
+      letter-spacing: 0.14em;
+      color: #f4faff;
+      text-shadow: 0 0 28px rgba(76, 232, 255, 0.45), 0 4px 20px rgba(0, 0, 0, 0.7);
+      line-height: 1.1;
+    }
+    .title-sub-logo {
+      font-size: 12px;
+      font-weight: 700;
+      letter-spacing: 0.22em;
+      color: #93b4d8;
+      margin-top: -10px;
+    }
+    .title-menu-stack {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      width: min(320px, 84vw);
+      margin-top: 8px;
+    }
+    .title-menu-btn {
+      padding: 13px 20px;
+      border-radius: 10px;
+      border: 1px solid rgba(92, 242, 255, 0.4);
+      background: linear-gradient(135deg, rgba(14, 28, 52, 0.88), rgba(8, 16, 32, 0.92));
+      color: #eaf6ff;
+      font-size: 14px;
+      font-weight: 900;
+      letter-spacing: 0.14em;
+      cursor: pointer;
+      transition: transform 0.14s ease, border-color 0.14s ease, box-shadow 0.14s ease, background 0.14s ease;
+      text-decoration: none;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+    }
+    .title-menu-btn.primary {
+      border-color: #5cf2ff;
+      background: linear-gradient(135deg, rgba(16, 86, 118, 0.92), rgba(14, 34, 64, 0.95));
+      color: #ffffff;
+      box-shadow: 0 0 20px rgba(76, 232, 255, 0.22);
+    }
+    .title-menu-btn:hover,
+    .title-menu-btn.selected {
+      transform: translateY(-2px);
+      border-color: #ffe066;
+      box-shadow: 0 0 24px rgba(110, 247, 255, 0.35);
+      color: #ffffff;
+    }
+    .title-menu-btn.danger:hover,
+    .title-menu-btn.danger.selected {
+      border-color: #ff6b6b;
+      box-shadow: 0 0 18px rgba(255, 107, 107, 0.35);
+    }
+    .title-save-status {
+      font-size: 11.5px;
+      color: #8fb0d4;
+      letter-spacing: 0.06em;
+      background: rgba(8, 15, 28, 0.72);
+      border: 1px solid rgba(148, 163, 184, 0.22);
+      border-radius: 8px;
+      padding: 6px 14px;
+    }
+    .title-footer-hint {
+      position: absolute;
+      bottom: 16px;
+      left: 0;
+      right: 0;
+      text-align: center;
+      font-size: 11px;
+      color: #6b88aa;
+      letter-spacing: 0.12em;
+      z-index: 2;
+      pointer-events: none;
+    }
+
+    /* ---- 非ブロッキング通信ログ端末バー（下部HP/EN UIの上側へ配置して視認性確保） ---- */
+    #story-comm-bar {
+      position: fixed;
+      left: 50%;
+      bottom: 112px;
+      transform: translateX(-50%);
+      z-index: 120;
+      width: min(740px, 90vw);
+      background: linear-gradient(160deg, rgba(8, 16, 32, 0.94), rgba(4, 9, 19, 0.96));
+      border: 1px solid var(--comm-accent, #4ce8ff);
+      border-left-width: 4px;
+      border-radius: 10px;
+      padding: 9px 15px;
+      box-shadow: 0 16px 46px rgba(0, 0, 0, 0.7), 0 0 20px rgba(76, 232, 255, 0.16);
+      backdrop-filter: blur(6px);
+      cursor: pointer;
+    }
+    .comm-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 5px;
+    }
+    .comm-speaker {
+      font-size: 11px;
+      font-weight: 900;
+      letter-spacing: 0.14em;
+      color: var(--comm-accent, #4ce8ff);
+    }
+    .comm-dismiss-hint {
+      font-size: 10px;
+      color: #7c97ba;
+      letter-spacing: 0.06em;
+    }
+    .comm-lines {
+      font-size: 13px;
+      color: #e6f2ff;
+      line-height: 1.55;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+    .comm-timer-track {
+      margin-top: 8px;
+      height: 3px;
+      border-radius: 99px;
+      background: rgba(148, 163, 184, 0.18);
+      overflow: hidden;
+    }
+    #story-comm-bar-fill {
+      height: 100%;
+      width: 100%;
+      background: var(--comm-accent, #4ce8ff);
+      transition: width 0.08s linear;
+    }
+
+    /* ---- 小さなアーカイブ記録ポップアップ通知 ---- */
+    #archive-record-toast {
+      position: fixed;
+      top: 18px;
+      right: 18px;
+      z-index: 85;
+      min-width: 260px;
+      max-width: min(390px, 88vw);
+      padding: 9px 13px;
+      border-radius: 9px;
+      background: linear-gradient(155deg, rgba(10, 22, 44, 0.95), rgba(6, 12, 26, 0.96));
+      border: 1px solid rgba(110, 247, 255, 0.58);
+      border-left: 4px solid #6ef7ff;
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.6), 0 0 16px rgba(110, 247, 255, 0.22);
+      pointer-events: none;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      animation: archivePopIn 0.22s ease-out;
+    }
+    @keyframes archivePopIn {
+      from { opacity: 0; transform: translateX(22px); }
+      to { opacity: 1; transform: translateX(0); }
+    }
+    .archive-tabs-bar {
+      padding: 8px 14px;
+      border-bottom: 1px solid #1b2f4e;
+      background: rgba(8, 16, 32, 0.85);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .archive-tab-group {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+    .archive-progress-wrap {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      min-width: 180px;
+    }
+    .archive-progress-track {
+      flex: 1;
+      height: 7px;
+      border-radius: 99px;
+      background: rgba(148, 163, 184, 0.18);
+      overflow: hidden;
+    }
+    #archive-bar-fill {
+      height: 100%;
+      width: 0%;
+      background: linear-gradient(90deg, #38d9ff, #c084fc);
+      transition: width 0.25s ease;
+    }
+
+    /* ---- 基地画面の環境ティッカー（ARSENAL-2232 ログ傍受バー） ---- */
+    .base-ambient-ticker {
+      margin-top: 8px;
+      padding: 6px 12px;
+      border-radius: 7px;
+      border: 1px solid rgba(76, 232, 255, 0.2);
+      background: rgba(5, 10, 20, 0.78);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      font-family: Consolas, "Courier New", monospace;
+      font-size: 11px;
+      color: #8cb2d8;
+      cursor: pointer;
+      transition: border-color 0.14s ease, color 0.14s ease;
+    }
+    .base-ambient-ticker:hover {
+      border-color: rgba(110, 247, 255, 0.52);
+      color: #cfe8ff;
+    }
+    .base-ambient-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: #4ce8ff;
+      box-shadow: 0 0 8px #4ce8ff;
+      flex-shrink: 0;
+    }
+
+    /* ---- 基地 ARCHIVE ボタン＆復号ログモーダル ---- */
+    .facility-btn.archive {
+      border-color: rgba(147, 197, 253, 0.52);
+      background: linear-gradient(135deg, rgba(20, 34, 68, 0.9), rgba(10, 18, 36, 0.94));
+    }
+    .facility-btn.archive:hover {
+      border-color: #93c5fd;
+      box-shadow: 0 0 18px rgba(147, 197, 253, 0.35);
+    }
+    .facility-btn.keys {
+      border-color: rgba(192, 132, 252, 0.58);
+      background: linear-gradient(135deg, rgba(46, 22, 72, 0.92), rgba(16, 18, 42, 0.94));
+    }
+    .facility-btn.keys:hover {
+      border-color: #e879f9;
+      box-shadow: 0 0 18px rgba(192, 132, 252, 0.4);
+    }
+    #archive-modal {
+      position: fixed;
+      inset: 0;
+      z-index: 57;
+      background: rgba(4, 8, 18, 0.88);
+      backdrop-filter: blur(7px);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+    }
+    .archive-card {
+      width: min(1020px, 95vw);
+      height: min(690px, 90vh);
+      background: linear-gradient(165deg, rgba(10, 18, 36, 0.98), rgba(5, 10, 20, 0.98));
+      border: 1px solid rgba(147, 197, 253, 0.45);
+      border-radius: 14px;
+      box-shadow: 0 24px 70px rgba(0, 0, 0, 0.72);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+    .archive-body {
+      flex: 1;
+      min-height: 0;
+      display: grid;
+      grid-template-columns: 320px 1fr;
+      overflow: hidden;
+    }
+    .archive-list {
+      border-right: 1px solid #1b2f4e;
+      overflow-y: auto;
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+      background: rgba(6, 11, 22, 0.55);
+    }
+    .archive-row {
+      text-align: left;
+      padding: 9px 11px;
+      border-radius: 8px;
+      border: 1px solid #223859;
+      background: rgba(14, 24, 44, 0.84);
+      color: #dbeafe;
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+      transition: border-color 0.12s ease, background 0.12s ease;
+    }
+    .archive-row:hover { border-color: #60a5fa; }
+    .archive-row.active {
+      border-color: #6ef7ff;
+      background: rgba(20, 44, 72, 0.92);
+    }
+    .archive-row.locked {
+      opacity: 0.48;
+      cursor: default;
+    }
+    .archive-reader {
+      padding: 20px 24px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    /* ---- 基地レイアウト拡張：RECORDS & COLLECTION ---- */
+    .facility-dual-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 7px;
+      width: 100%;
+    }
+    .facility-btn.records:hover { border-color: #38d9ff; box-shadow: 0 0 18px rgba(56, 217, 255, 0.25); }
+    .facility-btn.records .facility-kicker { color: #38d9ff; }
+    .facility-btn.collection:hover { border-color: #fbbf24; box-shadow: 0 0 18px rgba(251, 191, 36, 0.25); }
+    .facility-btn.collection .facility-kicker { color: #fbbf24; }
+    .base-footer-left-btns {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      flex-wrap: wrap;
+    }
+
+    /* ---- ポーズ設定拡張（音量・視認性・キーコンフィグ） ---- */
+    .pause-menu-card {
+      max-width: 520px !important;
+      max-height: 90vh;
+      overflow-y: auto;
+    }
+    .pause-slider-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      font-size: 12px;
+      color: #cfe4ff;
+      padding: 3px 0;
+    }
+    .pause-slider-ctrl {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      min-width: 210px;
+      justify-content: flex-end;
+    }
+    .pause-range {
+      width: 118px;
+      accent-color: #38d9ff;
+      cursor: pointer;
+    }
+    .pause-val-pill {
+      min-width: 40px;
+      text-align: right;
+      font-family: Consolas, monospace;
+      font-size: 11.5px;
+      font-weight: 800;
+      color: #8cfaff;
+    }
+
+    /* ---- リザルト戦果バッジ行 ---- */
+    .result-perf-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 7px;
+      justify-content: flex-start;
+      margin: 2px 0 4px;
+    }
+    .result-perf-chip {
+      padding: 4px 10px;
+      border-radius: 999px;
+      border: 1px solid #2b456d;
+      background: rgba(12, 22, 40, 0.85);
+      font-size: 11.5px;
+      font-weight: 800;
+      color: #dbeafe;
+      font-family: Consolas, "Segoe UI", monospace;
+    }
+    .result-perf-chip.record {
+      border-color: #fbbf24;
+      background: rgba(251, 191, 36, 0.16);
+      color: #fde68a;
+    }
+    .result-perf-chip.nodmg {
+      border-color: #34d399;
+      background: rgba(52, 211, 153, 0.15);
+      color: #a7f3d0;
+    }
+    .result-perf-chip.autosell {
+      border-color: #c084fc;
+      background: rgba(192, 132, 252, 0.12);
+      color: #e9d5ff;
+    }
+
+    /* ---- RECORDS & COLLECTION モーダル ---- */
+    .records-modal-card, .collection-modal-card {
+      max-width: 960px !important;
+      width: min(960px, 95vw);
+      max-height: 90vh;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .records-scroll-body, .collection-scroll-body {
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      padding-right: 4px;
+    }
+    .records-kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+      gap: 8px;
+    }
+    .records-kpi-card {
+      padding: 10px 12px;
+      border-radius: 10px;
+      border: 1px solid #233a5e;
+      background: rgba(11, 20, 38, 0.88);
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .records-kpi-label {
+      font-size: 10px;
+      font-weight: 800;
+      letter-spacing: 0.08em;
+      color: #8ba8cd;
+    }
+    .records-kpi-val {
+      font-size: 17px;
+      font-weight: 900;
+      color: #eaf4ff;
+      font-family: Consolas, "Segoe UI", monospace;
+    }
+    .records-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 12px;
+    }
+    .records-table th, .records-table td {
+      padding: 7px 9px;
+      border-bottom: 1px solid #1c2f4d;
+      text-align: left;
+    }
+    .records-table th {
+      font-size: 10.5px;
+      letter-spacing: 0.08em;
+      color: #7ea1cc;
+      background: rgba(9, 17, 32, 0.9);
+      position: sticky;
+      top: 0;
+    }
+    .records-sg-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(175px, 1fr));
+      gap: 8px;
+    }
+    .records-sg-card {
+      padding: 9px 11px;
+      border-radius: 9px;
+      border: 1px solid #243b5e;
+      background: rgba(12, 22, 42, 0.85);
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .records-sg-card.cleared {
+      border-color: #38d9ff;
+      background: rgba(16, 40, 68, 0.72);
+    }
+    .records-sg-card.all-uber {
+      border-color: #fbbf24;
+      background: rgba(68, 44, 14, 0.45);
+    }
+    .collection-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(270px, 1fr));
+      gap: 10px;
+    }
+    .collection-card {
+      padding: 12px;
+      border-radius: 10px;
+      border: 1px solid #2b456d;
+      background: rgba(11, 20, 38, 0.88);
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .collection-card.owned {
+      border-color: #fbbf24;
+      background: linear-gradient(155deg, rgba(46, 34, 14, 0.65), rgba(14, 22, 40, 0.92));
+    }
+    .collection-card.locked {
+      opacity: 0.62;
+      border-style: dashed;
+    }
+
+    /* ---- キーコンフィグモーダル ---- */
+    .keybind-modal-card {
+      max-width: 600px !important;
+      width: min(600px, 94vw);
+      max-height: 88vh;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .keybind-list {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      overflow-y: auto;
+      padding-right: 4px;
+    }
+    .keybind-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 7px 11px;
+      border-radius: 8px;
+      border: 1px solid #213757;
+      background: rgba(11, 20, 38, 0.84);
+      font-size: 12.5px;
+      color: #dbeafe;
+    }
+    .keybind-btn {
+      min-width: 128px;
+      font-family: Consolas, "Segoe UI", monospace;
+      font-weight: 900;
+    }
+    .keybind-btn.listening {
+      border-color: #fbbf24 !important;
+      color: #fde047 !important;
+      background: rgba(251, 191, 36, 0.18) !important;
+      box-shadow: 0 0 14px rgba(251, 191, 36, 0.35);
+    }
+
+    /* ---- 節目ログ演出モーダル ---- */
+    #cinematic-log-modal {
+      position: fixed;
+      inset: 0;
+      z-index: 950;
+      background: rgba(3, 6, 13, 0.94);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      backdrop-filter: blur(6px);
+    }
+    .cinematic-log-card {
+      width: min(760px, 95vw);
+      max-height: 86vh;
+      border-radius: 12px;
+      border: 1px solid #35527c;
+      background: linear-gradient(180deg, rgba(10, 17, 32, 0.97), rgba(6, 10, 20, 0.99));
+      box-shadow: 0 24px 70px rgba(0, 0, 0, 0.78), inset 0 0 0 1px rgba(110, 247, 255, 0.08);
+      padding: 26px 28px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+    .cinematic-log-body {
+      display: flex;
+      flex-direction: column;
+      gap: 11px;
+      min-height: 220px;
+      max-height: 52vh;
+      overflow-y: auto;
+      padding: 14px 16px;
+      border-radius: 8px;
+      border: 1px solid #1b2e4c;
+      background: rgba(4, 8, 16, 0.85);
+      font-family: Consolas, "Segoe UI", "Meiryo", monospace;
+      font-size: 13.5px;
+      line-height: 1.7;
+    }
+    .cinematic-line {
+      opacity: 0;
+      transform: translateY(6px);
+      transition: opacity 0.35s ease, transform 0.35s ease;
+    }
+    .cinematic-line.visible {
+      opacity: 1;
+      transform: translateY(0);
+    }
+    .cinematic-line.alert { color: #fca5a5; font-weight: 800; }
+    .cinematic-line.highlight { color: #fde68a; font-weight: 800; }
+    .cinematic-speaker {
+      display: inline-block;
+      min-width: 78px;
+      color: #6ef7ff;
+      font-weight: 900;
+      margin-right: 6px;
+    }
+
+    /* ---- 全UBER制覇スタッフロール ---- */
+    #credits-modal {
+      position: fixed;
+      inset: 0;
+      z-index: 980;
+      background: radial-gradient(circle at 50% 35%, #12182d 0%, #050811 72%, #020308 100%);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+    }
+    .credits-viewport {
+      position: relative;
+      width: min(760px, 92vw);
+      height: 82vh;
+      overflow: hidden;
+      mask-image: linear-gradient(180deg, transparent 0%, #000 14%, #000 86%, transparent 100%);
+      -webkit-mask-image: linear-gradient(180deg, transparent 0%, #000 14%, #000 86%, transparent 100%);
+    }
+    .credits-track {
+      position: absolute;
+      left: 0;
+      right: 0;
+      top: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      text-align: center;
+      gap: 36px;
+      padding: 82vh 16px 86vh;
+      will-change: transform;
+    }
+    .credits-prologue {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      font-size: 15px;
+      color: #cbd5e1;
+      letter-spacing: 0.08em;
+      line-height: 1.9;
+      margin-bottom: 36px;
+    }
+    .credits-role-block {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      align-items: center;
+    }
+    .credits-role {
+      font-size: 11px;
+      font-weight: 900;
+      letter-spacing: 0.24em;
+      color: #6ef7ff;
+    }
+    .credits-name-slot {
+      min-height: 26px;
+      min-width: 200px;
+      font-size: 19px;
+      font-weight: 800;
+      color: #f8fafc;
+      letter-spacing: 0.12em;
+      border-bottom: 1px solid rgba(110, 247, 255, 0.16);
+      padding-bottom: 4px;
+    }
+    .credits-footer-bar {
+      position: fixed;
+      right: 22px;
+      bottom: 20px;
+      display: flex;
+      gap: 8px;
+      z-index: 990;
+    }
   </style>
 </head>
 <body>
+  <!-- 仮タイトル画面 -->
+  <section id="title-screen">
+    <canvas id="title-bg-canvas"></canvas>
+    <div class="title-overlay-content">
+      <div class="title-telemetry-top">ARSENAL-2232 // ORBITAL PROVING GROUND</div>
+      <h1 class="title-main-logo">UNDELIVERED<br><span style="font-size:0.64em;color:#6ef7ff;letter-spacing:0.32em;">2232</span></h1>
+      <div class="title-sub-logo">AUTONOMOUS COMBAT QUALIFICATION SYSTEM</div>
+      <div id="title-save-status" class="title-save-status">FRAME STATUS: READY FOR INITIAL BOOT</div>
+      <div class="title-menu-stack" id="title-menu-stack">
+        <button type="button" id="btn-title-start" class="title-menu-btn primary selected">▶ BOOT FRAME // 起動</button>
+        <button type="button" id="btn-title-new" class="title-menu-btn danger hidden">↺ NEW TEST // 最初から</button>
+        <a href="./glossary.html" target="_blank" rel="noopener" class="title-menu-btn">📘 GLOSSARY // 用語集</a>
+      </div>
+    </div>
+    <div class="title-footer-hint">ENTER / SPACE / CLICK / GAMEPAD A TO START — HT-09 ONLINE</div>
+  </section>
+
   <!-- 基地画面 -->
-  <section id="base-screen">
+  <section id="base-screen" class="hidden">
     <div class="base-panel">
       <div class="base-header">
         <div>
-          <div class="base-kicker">COMMAND TERMINAL</div>
+          <div class="base-kicker">ARSENAL-2232 // COMMAND TERMINAL</div>
           <h1 class="base-title">BASE // 基地</h1>
         </div>
         <div class="base-status-pills">
+          <button type="button" id="btn-back-to-title" class="st-btn" style="padding:4px 10px;font-size:11px;">TITLE</button>
           <span id="base-level-text" class="base-stat-pill">LV.1</span>
           <span id="base-money-text" class="base-stat-pill money">$0</span>
           <span id="base-stargazer-text" class="base-stat-pill stargazer hidden" data-tip="上級職（スターゲイザー）ツリー用ポイント。マイルストーン報酬で獲得できます。">★ SG Pt: 0</span>
@@ -4250,38 +5284,48 @@
                 <span class="facility-title">MILESTONES</span>
               </button>
 
+              <button id="btn-open-key-modal" type="button" class="facility-btn keys hidden" data-tip="所持しているミッションキーの管理・各ミッションへの挿入／解除を行えます。">
+                <span class="facility-kicker" id="facility-sub-keys">所持 0 / 挿入 0</span>
+                <span class="facility-title">MISSION KEYS</span>
+              </button>
+
               <button id="btn-open-item-filter" type="button" class="facility-btn filter hidden" data-tip="装備・ミッションキー・MODの自動売却と保護ルールを細かく設定できます。">
                 <span class="facility-kicker" id="facility-sub-filter">FILTER: OFF</span>
                 <span class="facility-title">ITEM FILTER</span>
               </button>
 
-              <a href="./glossary.html" target="_blank" rel="noopener" class="facility-btn glossary" data-tip="ダメージ計算・状態異常・能力値・エンドゲーム仕様の用語集を開きます。">
-                <span class="facility-kicker">MANUAL</span>
-                <span class="facility-title">GLOSSARY</span>
-              </a>
-            </div>
-          </div>
+              <button id="btn-open-archive" type="button" class="facility-btn archive" data-tip="ARSENAL-2232のシステムログ・マイルストーン達成で復号された機密記録・データ断片を閲覧します。">
+                <span id="base-archive-dot" class="facility-notify-badge shop hidden">
+                  <span class="notify-ping-dot"></span>
+                  <span id="base-archive-dot-text">NEW</span>
+                </span>
+                <span class="facility-kicker" id="facility-sub-archive">LOG 1/18</span>
+                <span class="facility-title">ARCHIVE</span>
+              </button>
 
-          <div id="key-slot-section" class="hidden">
-            <div class="base-section-title">MISSION KEYS</div>
-            <div id="key-slot-bar" class="key-slot-bar" style="flex-direction:column;align-items:stretch;">
-              <div class="key-slot-info">
-                <div class="key-slot-head" id="key-slot-title">キー未挿入</div>
-                <div class="key-mods-inline" id="key-slot-mods"></div>
-              </div>
-              <div class="key-slot-actions" style="justify-content:flex-start;">
-                <button type="button" class="st-btn primary" id="btn-open-key-modal" style="flex:1;">キー管理 (0)</button>
-                <button type="button" class="st-btn hidden" id="btn-eject-key">全解除</button>
-                <button type="button" class="st-btn" id="btn-open-key-tutorial" data-tip="ミッションキーの仕様・ドロップルールを確認します。">?</button>
+              <div class="facility-dual-row">
+                <button id="btn-open-records" type="button" class="facility-btn records" data-tip="ミッション・ボス別の最速タイム・ノーダメ・UBER討伐・スターゲイザー制覇記録を確認します。">
+                  <span class="facility-kicker" id="facility-sub-records">CLEAR 0</span>
+                  <span class="facility-title">RECORDS</span>
+                </button>
+                <button id="btn-open-collection" type="button" class="facility-btn collection" data-tip="黄金ユニーク装備の収集図鑑と遭遇した試験官（ボス）の記録を確認します。">
+                  <span class="facility-kicker" id="facility-sub-collection">UNIQ 0/0</span>
+                  <span class="facility-title">COLLECTION</span>
+                </button>
               </div>
             </div>
           </div>
 
           <div class="base-compact-footer" style="margin-top:auto;">
-            <button type="button" class="st-btn" id="btn-open-controls" style="padding:4px 10px;font-size:11px;border-color:#38d9ff;color:#93e4ff;">
-              📖 操作ガイド（図解）
-            </button>
-            <span><kbd>Esc</kbd> メニュー ／ <kbd>Shift</kbd>+<kbd>D</kbd> テスト</span>
+            <div class="base-footer-left-btns">
+              <button type="button" class="st-btn" id="btn-open-controls" style="padding:4px 10px;font-size:11px;border-color:#38d9ff;color:#93e4ff;">
+                📖 操作ガイド
+              </button>
+              <a href="./glossary.html" target="_blank" rel="noopener" class="st-btn" style="padding:4px 10px;font-size:11px;border-color:#c084fc;color:#e9d5ff;text-decoration:none;" data-tip="ダメージ計算・状態異常・能力値・エンドゲーム仕様の用語集を開きます。">
+                📘 GLOSSARY
+              </a>
+            </div>
+            <span><kbd>Shift</kbd>+<kbd>D</kbd> テスト</span>
           </div>
         </aside>
 
@@ -4289,161 +5333,181 @@
         <div class="base-right-col">
           <div class="base-section-title">MISSIONS（W/S選択 ・ Enter出撃）</div>
           <div class="mission-grid">
-            <button id="btn-mission-1" type="button" class="mission-card mission-1 selected" data-mission-desc="【EXP掘り特化】大量に湧き続ける敵部隊を殲滅せよ！大群撃破＋完走EXPボーナスで効率よくレベル上げ。">
+            <button id="btn-mission-1" type="button" class="mission-card mission-1 selected" data-mission-desc="大量に湧き続ける敵部隊を殲滅せよ！">
               <div class="mission-card-top">
-                <div>
-                  <span class="mission-tag">M1 // 殲滅</span><span class="mission-farm-badge exp">EXP特化</span>
+                <div class="mission-title-col">
+                  <span class="mission-tag">M1 // 殲滅</span>
                   <div class="mission-name">ANNIHILATION</div>
                 </div>
+                <div class="mission-key-mods-inline hidden" data-mission-key-mods="1"></div>
                 <div class="mission-card-actions">
                   <span class="mission-key-slot-holder" data-mission-key-holder="1"></span>
-                  <span class="mission-launch">出撃</span>
                 </div>
               </div>
               <div class="mission-rank-bar hidden" data-mission-rank-bar="1"></div>
             </button>
 
-            <button id="btn-mission-2" type="button" class="mission-card mission-2 hidden" data-mission-desc="【装備掘り】大型ボス「TEST SENTINEL」を討伐せよ（パリィで体幹を削りブレイクを狙おう／キー付き時は装備2個以上確定）。">
+            <button id="btn-mission-2" type="button" class="mission-card mission-2 hidden" data-mission-desc="大型ボス「TEST SENTINEL」を討伐せよ（パリィで体幹を削りブレイクを狙おう）。">
               <div class="mission-card-top">
-                <div>
-                  <span class="mission-tag">M2 // BOSS</span><span class="mission-farm-badge equip">装備</span>
+                <div class="mission-title-col">
+                  <span class="mission-tag">M2 // BOSS</span>
                   <div class="mission-name">SENTINEL</div>
                 </div>
+                <div class="mission-key-mods-inline hidden" data-mission-key-mods="2"></div>
                 <div class="mission-card-actions">
                   <span class="mission-key-slot-holder" data-mission-key-holder="2"></span>
-                  <span class="mission-launch">出撃</span>
                 </div>
               </div>
               <div class="mission-rank-bar hidden" data-mission-rank-bar="2"></div>
             </button>
 
-            <button id="btn-mission-3" type="button" class="mission-card mission-3 hidden" data-mission-desc="【装備掘り】左右10連ミサイル＆ダッシュ斬りの「MISSILE MAN」を撃破せよ（ミサイルをパリィすると連鎖誘爆／キー付き時は装備2個以上確定）。">
+            <button id="btn-mission-3" type="button" class="mission-card mission-3 hidden" data-mission-desc="左右10連ミサイル＆ダッシュ斬りの「MISSILE MAN」を撃破せよ（ミサイルをパリィすると連鎖誘爆）。">
               <div class="mission-card-top">
-                <div>
-                  <span class="mission-tag">M3 // BOSS</span><span class="mission-farm-badge equip">装備</span>
+                <div class="mission-title-col">
+                  <span class="mission-tag">M3 // BOSS</span>
                   <div class="mission-name">MISSILE MAN</div>
                 </div>
+                <div class="mission-key-mods-inline hidden" data-mission-key-mods="3"></div>
                 <div class="mission-card-actions">
                   <span class="mission-key-slot-holder" data-mission-key-holder="3"></span>
-                  <span class="mission-launch">出撃</span>
                 </div>
               </div>
               <div class="mission-rank-bar hidden" data-mission-rank-bar="3"></div>
             </button>
 
-            <button id="btn-mission-4" type="button" class="mission-card mission-4 hidden" data-mission-desc="【MOD掘り特化】破壊ターゲットを5基破壊せよ（破壊ごとにMOD 1個以上確定ドロップ）。">
+            <button id="btn-mission-4" type="button" class="mission-card mission-4 hidden" data-mission-desc="敵の妨害をかいくぐり、破壊ターゲットを5基破壊せよ。">
               <div class="mission-card-top">
-                <div>
-                  <span class="mission-tag">M4 // 破壊</span><span class="mission-farm-badge mod">MOD特化</span>
+                <div class="mission-title-col">
+                  <span class="mission-tag">M4 // 破壊</span>
                   <div class="mission-name">DESTRUCTION</div>
                 </div>
+                <div class="mission-key-mods-inline hidden" data-mission-key-mods="4"></div>
                 <div class="mission-card-actions">
                   <span class="mission-key-slot-holder" data-mission-key-holder="4"></span>
-                  <span class="mission-launch">出撃</span>
                 </div>
               </div>
               <div class="mission-rank-bar hidden" data-mission-rank-bar="4"></div>
             </button>
 
-            <button id="btn-mission-5" type="button" class="mission-card mission-5 hidden" data-mission-desc="【装備掘り】追尾旋回する太い熱ビームのボス「HEATER」を討伐せよ（キー付き時は装備2個以上確定）。">
+            <button id="btn-mission-5" type="button" class="mission-card mission-5 hidden" data-mission-desc="追尾旋回する太い熱ビームのボス「HEATER」を討伐せよ。">
               <div class="mission-card-top">
-                <div>
-                  <span class="mission-tag">M5 // BOSS</span><span class="mission-farm-badge equip">装備</span>
+                <div class="mission-title-col">
+                  <span class="mission-tag">M5 // BOSS</span>
                   <div class="mission-name">HEATER</div>
                 </div>
+                <div class="mission-key-mods-inline hidden" data-mission-key-mods="5"></div>
                 <div class="mission-card-actions">
                   <span class="mission-key-slot-holder" data-mission-key-holder="5"></span>
-                  <span class="mission-launch">出撃</span>
                 </div>
               </div>
               <div class="mission-rank-bar hidden" data-mission-rank-bar="5"></div>
             </button>
 
-            <button id="btn-mission-6" type="button" class="mission-card mission-6 hidden" data-mission-desc="【装備掘り】近接4連撃＋召喚剣の剣士ボス「STEEL」を討伐せよ（キー付き時は装備2個以上確定）。">
+            <button id="btn-mission-6" type="button" class="mission-card mission-6 hidden" data-mission-desc="近接4連撃＋召喚剣の剣士ボス「STEEL」を討伐せよ。">
               <div class="mission-card-top">
-                <div>
-                  <span class="mission-tag">M6 // BOSS</span><span class="mission-farm-badge equip">装備</span>
+                <div class="mission-title-col">
+                  <span class="mission-tag">M6 // BOSS</span>
                   <div class="mission-name">STEEL</div>
                 </div>
+                <div class="mission-key-mods-inline hidden" data-mission-key-mods="6"></div>
                 <div class="mission-card-actions">
                   <span class="mission-key-slot-holder" data-mission-key-holder="6"></span>
-                  <span class="mission-launch">出撃</span>
                 </div>
               </div>
               <div class="mission-rank-bar hidden" data-mission-rank-bar="6"></div>
             </button>
 
-            <button id="btn-mission-7" type="button" class="mission-card mission-7 hidden" data-mission-desc="【ゴールド掘り特化】30秒間生き残れ！5秒ごとに高額ゴールド＋完走で特大ゴールド（ノーダメ1.5倍）。">
+            <button id="btn-mission-7" type="button" class="mission-card mission-7 hidden" data-mission-desc="四方からの弾幕と敵部隊を凌ぎ、30秒間生き残れ！">
               <div class="mission-card-top">
-                <div>
-                  <span class="mission-tag">M7 // 耐久</span><span class="mission-farm-badge gold">ゴールド特化</span>
+                <div class="mission-title-col">
+                  <span class="mission-tag">M7 // 耐久</span>
                   <div class="mission-name">SURVIVAL</div>
                 </div>
+                <div class="mission-key-mods-inline hidden" data-mission-key-mods="7"></div>
                 <div class="mission-card-actions">
                   <span class="mission-key-slot-holder" data-mission-key-holder="7"></span>
-                  <span class="mission-launch">出撃</span>
                 </div>
               </div>
               <div class="mission-rank-bar hidden" data-mission-rank-bar="7"></div>
             </button>
 
-            <button id="btn-mission-8" type="button" class="mission-card mission-8 hidden" data-mission-desc="【装備掘り】2体編成ボス「TWIN」を討伐せよ（キー付き時は装備2個以上確定）。">
+            <button id="btn-mission-8" type="button" class="mission-card mission-8 hidden" data-mission-desc="2体編成の連係ボス「TWIN」を討伐せよ。">
               <div class="mission-card-top">
-                <div>
-                  <span class="mission-tag">M8 // DUAL BOSS</span><span class="mission-farm-badge equip">装備</span>
+                <div class="mission-title-col">
+                  <span class="mission-tag">M8 // DUAL BOSS</span>
                   <div class="mission-name">TWIN</div>
                 </div>
+                <div class="mission-key-mods-inline hidden" data-mission-key-mods="8"></div>
                 <div class="mission-card-actions">
                   <span class="mission-key-slot-holder" data-mission-key-holder="8"></span>
-                  <span class="mission-launch">出撃</span>
                 </div>
               </div>
               <div class="mission-rank-bar hidden" data-mission-rank-bar="8"></div>
             </button>
 
-            <button id="btn-mission-9" type="button" class="mission-card mission-9 hidden" data-mission-desc="【キー掘り特化】円形エリアを2か所占領せよ（キー付き時は占領ごとにミッションキー1個以上確定）。">
+            <button id="btn-mission-9" type="button" class="mission-card mission-9 hidden" data-mission-desc="敵の妨害を受けつつ、円形エリアを2か所占領せよ。">
               <div class="mission-card-top">
-                <div>
-                  <span class="mission-tag">M9 // 占領</span><span class="mission-farm-badge key">キー特化</span>
+                <div class="mission-title-col">
+                  <span class="mission-tag">M9 // 占領</span>
                   <div class="mission-name">CAPTURE</div>
                 </div>
+                <div class="mission-key-mods-inline hidden" data-mission-key-mods="9"></div>
                 <div class="mission-card-actions">
                   <span class="mission-key-slot-holder" data-mission-key-holder="9"></span>
-                  <span class="mission-launch">出撃</span>
                 </div>
               </div>
               <div class="mission-rank-bar hidden" data-mission-rank-bar="9"></div>
             </button>
 
-            <button id="btn-mission-10" type="button" class="mission-card mission-10 hidden" data-mission-desc="【装備掘り】パルスマイン設置型ボス「COMPRESSOR」を討伐せよ（キー付き時は装備2個以上確定）。">
+            <button id="btn-mission-10" type="button" class="mission-card mission-10 hidden" data-mission-desc="パルスマイン設置型ボス「COMPRESSOR」を討伐せよ。">
               <div class="mission-card-top">
-                <div>
-                  <span class="mission-tag">M10 // BOSS</span><span class="mission-farm-badge equip">装備</span>
+                <div class="mission-title-col">
+                  <span class="mission-tag">M10 // BOSS</span>
                   <div class="mission-name">COMPRESSOR</div>
                 </div>
+                <div class="mission-key-mods-inline hidden" data-mission-key-mods="10"></div>
                 <div class="mission-card-actions">
                   <span class="mission-key-slot-holder" data-mission-key-holder="10"></span>
-                  <span class="mission-launch">出撃</span>
                 </div>
               </div>
               <div class="mission-rank-bar hidden" data-mission-rank-bar="10"></div>
             </button>
 
-            <button id="btn-mission-11" type="button" class="mission-card mission-11 hidden" data-mission-desc="【最上級装備掘り】最終ボス「SHOOTING STAR」直接決戦！（キー付き時は装備3個以上確定＋高ティア優遇）">
+            <button id="btn-mission-11" type="button" class="mission-card mission-11 hidden" data-mission-desc="最終ボス「SHOOTING STAR」との直接決戦！">
               <div class="mission-card-top">
-                <div>
-                  <span class="mission-tag">M11 // FINAL BOSS</span><span class="mission-farm-badge final">最上級装備</span>
+                <div class="mission-title-col">
+                  <span class="mission-tag">M11 // FINAL BOSS</span>
                   <div class="mission-name">SHOOTING STAR</div>
                 </div>
+                <div class="mission-key-mods-inline hidden" data-mission-key-mods="11"></div>
                 <div class="mission-card-actions">
                   <span class="mission-key-slot-holder" data-mission-key-holder="11"></span>
-                  <span class="mission-launch">最終出撃</span>
                 </div>
               </div>
               <div class="mission-rank-bar hidden" data-mission-rank-bar="11"></div>
             </button>
+
+            <button id="btn-mission-12" type="button" class="mission-card mission-12 hidden" data-mission-desc="キー不要の極限ボス連戦（Rank XVI相当〜）。15秒経過または全撃破で次ウェーブへ進行。Wave 20から通常ボス2体、Wave 40で強化リセット＆UBERボス1体、Wave 60からUBERボス2体！20・40・60の区切りで報酬量が大きく上昇。">
+              <div class="mission-card-top">
+                <div class="mission-title-col">
+                  <span class="mission-tag">M12 // ENDLESS PROVING</span>
+                  <div class="mission-name">∞ 無限試験 // ENDLESS</div>
+                </div>
+                <div class="mission-card-actions" id="endless-card-badges" style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+                  <span class="endless-badge-pill">キー不要</span>
+                  <span class="endless-badge-pill best" id="endless-best-wave-badge">BEST WAVE 0</span>
+                </div>
+              </div>
+            </button>
           </div>
         </div>
+      </div>
+      <div id="base-ambient-ticker" class="base-ambient-ticker" title="クリックで次の傍受ログを表示">
+        <div style="display:flex;align-items:center;gap:8px;min-width:0;overflow:hidden;">
+          <span class="base-ambient-dot"></span>
+          <span id="base-ambient-ticker-text" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">[HT-09] ARSENAL-2232 監視ログ待機中...</span>
+        </div>
+        <span style="font-size:9.5px;color:#5e7c9e;flex-shrink:0;">INTERCEPT // CLICK</span>
       </div>
     </div>
   </section>
@@ -4536,6 +5600,7 @@
             </div>
             <p id="result-stats" class="stats"></p>
           </div>
+          <div id="result-perf-row" class="result-perf-row hidden"></div>
 
           <div id="result-xp-box" class="result-xp-box">
             <div style="display:flex;justify-content:space-between;align-items:center;font-size:12px;font-weight:900;">
@@ -4801,6 +5866,52 @@
     </div>
   </div>
 
+  <!-- ARCHIVE 復号ログ閲覧モーダル -->
+  <div id="archive-modal" class="hidden">
+    <div class="archive-card">
+      <header class="if-header">
+        <div>
+          <div style="font-size:10px;font-weight:800;letter-spacing:0.18em;color:#93c5fd;">ARSENAL-2232 // DECRYPTED RECORD ARCHIVE</div>
+          <h2 style="font-size:18px;font-weight:900;letter-spacing:0.06em;color:#eff6ff;">📁 ARCHIVE // 記録アーカイブ＆図鑑</h2>
+        </div>
+        <div style="display:flex;gap:8px;align-items:center;">
+          <button type="button" class="st-btn" id="btn-archive-close">閉じる [Esc]</button>
+        </div>
+      </header>
+      <div class="archive-tabs-bar">
+        <div id="archive-tabs" class="archive-tab-group"></div>
+        <div class="archive-progress-wrap">
+          <span id="archive-progress-text" style="font-size:11px;color:#93c5fd;font-weight:800;white-space:nowrap;">記録 1 / 44 (2%)</span>
+          <div class="archive-progress-track"><div id="archive-bar-fill"></div></div>
+        </div>
+      </div>
+      <div class="archive-body">
+        <div id="archive-list" class="archive-list"></div>
+        <div id="archive-reader" class="archive-reader"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 非ブロッキング通信ログ端末バー -->
+  <div id="story-comm-bar" class="hidden">
+    <div class="comm-head">
+      <span id="story-comm-speaker" class="comm-speaker">HT-09</span>
+      <span class="comm-dismiss-hint">カーソルを乗せると一時停止 ／ クリックで閉じる</span>
+    </div>
+    <div id="story-comm-lines" class="comm-lines"></div>
+    <div class="comm-timer-track"><div id="story-comm-bar-fill"></div></div>
+  </div>
+
+  <!-- 小さなアーカイブ記録通知ポップアップ -->
+  <div id="archive-record-toast" class="hidden">
+    <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+      <span style="font-size:10px;font-weight:900;letter-spacing:0.14em;color:#6ef7ff;">📁 ARCHIVE RECORDED</span>
+      <span id="archive-toast-count" style="font-size:10px;font-weight:800;color:#93c5fd;">1 / 44</span>
+    </div>
+    <div id="archive-toast-title" style="font-size:12.5px;font-weight:800;color:#ffffff;">記録タイトル</div>
+    <div id="archive-toast-sub" style="font-size:10.5px;color:#9eb8da;">基地の ARCHIVE からいつでも読み返せます</div>
+  </div>
+
   <!-- スキルツリー用ツールチップ＆トースト＆汎用ホバーチップ -->
   <div id="st-tooltip" class="hidden"></div>
   <div id="ui-hover-tooltip" class="hidden"></div>
@@ -4865,6 +5976,8 @@
           </select>
           <button type="button" class="st-btn primary" id="btn-tm-gen-key">キー生成</button>
           <button type="button" class="st-btn" id="btn-tm-gen-key-set">M1/M9キー(I〜XVI)一括生成</button>
+          <button type="button" class="st-btn" id="btn-tm-gen-uber-key" style="border-color:#ff4d5a;color:#fef08a;">★ UBERキー生成</button>
+          <button type="button" class="st-btn" id="btn-tm-gen-uber-all" style="border-color:#fbbf24;color:#fde68a;">全7種UBERキー生成</button>
         </div>
         <div class="tm-inline-row">
           <select id="tm-ms-rank" class="tm-select"></select>
@@ -4872,12 +5985,27 @@
           <button type="button" class="st-btn primary" id="btn-tm-complete-all-16" style="border-color:#c084fc;">全ミッション Rank XVI までクリア</button>
           <button type="button" class="st-btn" id="btn-tm-grant-sg">スターゲイザーPt +1</button>
           <button type="button" class="st-btn" id="btn-tm-grant-patches" style="border-color:#f472b6;color:#fbcfe8;">パッチ全5種 +10</button>
+          <button type="button" class="st-btn" id="btn-tm-grant-shards" style="border-color:#c084fc;color:#e9d5ff;">❖ データシャード +500</button>
         </div>
       </div>
 
       <div>
         <div class="tm-section-title">STARGAZER MAX BUILD PRESETS // 各スターゲイザー最強構成セット（SP/SG制限無視・理想T1・武器+10・Lv100）</div>
         <div id="tm-sg-preset-grid" class="tm-inline-row" style="gap:6px;flex-wrap:wrap;"></div>
+      </div>
+
+      <div>
+        <div class="tm-section-title" style="color:#fde047;">★ UNIQUE EQUIPMENT TEST GENERATOR // ユニーク装備一式＆単体生成（コンセプト理想補正付き）</div>
+        <div class="tm-inline-row" style="gap:6px;flex-wrap:wrap;margin-bottom:6px;">
+          <button type="button" class="st-btn primary" id="btn-tm-gen-unique-all" style="border-color:#fbbf24;background:linear-gradient(135deg,#b45309,#f59e0b);color:#fffbeb;">
+            ★ 全24種ユニーク一式生成（コンセプト理想T1・武器+10・MOD12枠）
+          </button>
+        </div>
+        <div class="tm-inline-row" style="gap:6px;flex-wrap:wrap;">
+          <select id="tm-unique-select" class="tm-select" style="flex:1;min-width:240px;"></select>
+          <button type="button" class="st-btn" id="btn-tm-gen-unique-one" style="border-color:#fbbf24;color:#fef08a;">コンセプト理想生成</button>
+          <button type="button" class="st-btn" id="btn-tm-gen-unique-rand" style="border-color:#d97706;color:#fde68a;">ランダムロール生成</button>
+        </div>
       </div>
 
       <div>
@@ -4972,12 +6100,13 @@
         <button type="button" class="shop-tab-btn active" data-shop-tab="buy">武器購入</button>
         <button type="button" class="shop-tab-btn hidden" data-shop-tab="enhance" id="btn-shop-tab-enhance">武器強化</button>
         <button type="button" class="shop-tab-btn hidden" data-shop-tab="mods" id="btn-shop-tab-mods">MOD販売</button>
+        <button type="button" class="shop-tab-btn hidden" data-shop-tab="irregular" id="btn-shop-tab-irregular">⚡ イレギュラーMOD</button>
       </div>
       <div id="shop-tab-content" class="equip-list" style="overflow-y:auto;padding-right:4px;"></div>
     </div>
   </div>
 
-  <!-- ガレージモーダル（PoE風5スロット装備画面 ＋ 所持一覧 ＋ 一括売却 ＋ ロードアウト ＋ 機体テスト） -->
+  <!-- ガレージモーダル（5スロット装備画面 ＋ 所持一覧 ＋ 一括売却 ＋ ロードアウト ＋ 機体テスト） -->
   <div id="garage-modal" class="base-modal-backdrop hidden">
     <div class="base-modal-card garage-poe-card">
       <div class="tm-header">
@@ -5067,7 +6196,10 @@
           <div class="tm-kicker" style="color:#c084fc">ENDGAME KEYS // ミッションキー管理</div>
           <h2 class="tm-title">MISSION KEYS // キー選択・挿入（消費されません）</h2>
         </div>
-        <button type="button" class="st-btn" id="btn-key-modal-close">閉じる [Esc]</button>
+        <div style="display:flex;gap:8px;align-items:center;">
+          <button type="button" class="st-btn" id="btn-open-key-tutorial" data-tip="ミッションキーの仕様・ドロップルールを確認します。">? キー解説</button>
+          <button type="button" class="st-btn" id="btn-key-modal-close">閉じる [Esc]</button>
+        </div>
       </div>
       <div class="mod-filter-bar">
         <select id="key-filter-mission" class="mod-filter-select">
@@ -5169,15 +6301,61 @@
       </div>
 
       <div style="display:flex;flex-direction:column;gap:6px;">
-        <div class="tm-section-title">SETTINGS // 設定</div>
-        <div class="pause-setting-row">
+        <div class="tm-section-title">AUDIO // サウンド</div>
+        <div class="pause-slider-row">
+          <span>マスター音量</span>
+          <div class="pause-slider-ctrl">
+            <input type="range" id="range-pause-master-vol" class="pause-range" min="0" max="100" value="85" />
+            <span id="val-pause-master-vol" class="pause-val-pill">85%</span>
+          </div>
+        </div>
+        <div class="pause-slider-row">
           <span>効果音 (SE)</span>
-          <button type="button" class="st-btn primary" id="btn-pause-toggle-se" style="min-width:74px;">ON</button>
+          <div class="pause-slider-ctrl">
+            <button type="button" class="st-btn primary" id="btn-pause-toggle-se" style="min-width:54px;padding:3px 8px;font-size:11px;">ON</button>
+            <input type="range" id="range-pause-sfx-vol" class="pause-range" min="0" max="100" value="85" />
+            <span id="val-pause-sfx-vol" class="pause-val-pill">85%</span>
+          </div>
+        </div>
+        <div class="pause-slider-row">
+          <span>BGM</span>
+          <div class="pause-slider-ctrl">
+            <button type="button" class="st-btn primary" id="btn-pause-toggle-bgm" style="min-width:54px;padding:3px 8px;font-size:11px;">ON</button>
+            <input type="range" id="range-pause-bgm-vol" class="pause-range" min="0" max="100" value="70" />
+            <span id="val-pause-bgm-vol" class="pause-val-pill">70%</span>
+          </div>
+        </div>
+
+        <div class="tm-section-title" style="margin-top:4px;">VISIBILITY &amp; CAMERA // 視認性・カメラ</div>
+        <div class="pause-slider-row">
+          <span>味方エフェクト透明度</span>
+          <div class="pause-slider-ctrl">
+            <input type="range" id="range-pause-ally-alpha" class="pause-range" min="25" max="100" step="5" value="100" />
+            <span id="val-pause-ally-alpha" class="pause-val-pill">100%</span>
+          </div>
+        </div>
+        <div class="pause-setting-row">
+          <span>敵弾の高コントラスト強調</span>
+          <button type="button" class="st-btn" id="btn-pause-toggle-hc-bullets" style="min-width:74px;">OFF</button>
+        </div>
+        <div class="pause-setting-row">
+          <span>ダメージ数値表示</span>
+          <button type="button" class="st-btn primary" id="btn-pause-toggle-dmg-mode" style="min-width:74px;">全表示</button>
+        </div>
+        <div class="pause-setting-row">
+          <span>フラッシュ軽減</span>
+          <button type="button" class="st-btn" id="btn-pause-toggle-reduce-flash" style="min-width:74px;">OFF</button>
         </div>
         <div class="pause-setting-row">
           <span>画面シェイク</span>
           <button type="button" class="st-btn" id="btn-pause-toggle-shake" style="min-width:74px;">OFF</button>
         </div>
+        <div class="pause-setting-row">
+          <span>カメラ演出（酔い軽減）</span>
+          <button type="button" class="st-btn primary" id="btn-pause-toggle-camera" style="min-width:74px;" title="固定：床完全固定＆決め所のみ軽い反動 ／ 控えめ：極小追従 ／ 標準：フルG追従＋視差">固定</button>
+        </div>
+
+        <div class="tm-section-title" style="margin-top:4px;">MOD &amp; CONTROLS // 整理・操作</div>
         <div class="pause-setting-row">
           <span>同種・同形状MOD自動売却</span>
           <button type="button" class="st-btn" id="btn-pause-toggle-autosell-mod" style="min-width:74px;">OFF</button>
@@ -5185,15 +6363,19 @@
         <div class="pause-setting-row" style="gap:8px;">
           <span style="font-size:11.5px;color:#9bb6d9;">重複MOD保持数</span>
           <div style="display:flex;align-items:center;gap:5px;">
-            <input type="number" id="input-pause-autosell-mod-keep" min="1" max="99" value="2" style="width:52px;padding:3px 6px;border-radius:6px;border:1px solid #2b456d;background:#0a1324;color:#eaf4ff;font-size:12px;font-weight:700;text-align:center;" />
+            <input type="number" id="input-pause-autosell-mod-keep" min="1" max="99" value="3" style="width:52px;padding:3px 6px;border-radius:6px;border:1px solid #2b456d;background:#0a1324;color:#eaf4ff;font-size:12px;font-weight:700;text-align:center;" />
             <span style="font-size:11px;color:#8aa5c9;">個超過で売却</span>
             <button type="button" class="st-btn" id="btn-pause-run-autosell-mod" style="padding:3px 8px;font-size:11px;">今すぐ整理</button>
           </div>
         </div>
+        <div class="pause-setting-row">
+          <span>キーボード／パッド操作変更</span>
+          <button type="button" class="st-btn primary" id="btn-pause-open-keybind" style="min-width:110px;">⌨ キーコンフィグ</button>
+        </div>
       </div>
 
       <div style="display:flex;gap:8px;flex-wrap:wrap;">
-        <button type="button" class="st-btn primary" id="btn-pause-open-controls" style="flex:1;">📖 操作ガイド（図解）</button>
+        <button type="button" class="st-btn primary" id="btn-pause-open-controls" style="flex:1;">📖 操作ガイド</button>
         <a href="./glossary.html" target="_blank" rel="noopener" class="st-btn" style="flex:1;text-align:center;text-decoration:none;">用語集</a>
         <button type="button" class="st-btn" id="btn-pause-open-test" style="flex:1;">テストモード</button>
       </div>
@@ -5205,7 +6387,7 @@
     <div class="base-modal-card controls-modal-card">
       <div class="tm-header">
         <div>
-          <div class="tm-kicker" style="color:#38d9ff">VISUAL CONTROLS GUIDE // 図解操作ガイド</div>
+          <div class="tm-kicker" style="color:#38d9ff">CONTROLS GUIDE // 操作ガイド</div>
           <h2 class="tm-title">CONTROLS // 操作方法</h2>
         </div>
         <button type="button" class="st-btn primary" id="btn-controls-close">閉じる [Esc]</button>
@@ -5500,9 +6682,103 @@
     </div>
   </div>
 
+  <!-- RECORDS // 戦績レコードモーダル -->
+  <div id="records-modal" class="base-modal-backdrop hidden">
+    <div class="base-modal-card records-modal-card">
+      <div class="tm-header">
+        <div>
+          <div class="tm-kicker" style="color:#38d9ff">ARSENAL-2232 // COMBAT TELEMETRY</div>
+          <h2 class="tm-title">RECORDS // 戦績レコード</h2>
+        </div>
+        <div style="display:flex;gap:8px;align-items:center;">
+          <button type="button" class="st-btn hidden" id="btn-records-replay-credits" style="border-color:#fbbf24;color:#fde68a;">★ スタッフロール再視聴</button>
+          <button type="button" class="st-btn primary" id="btn-records-close">閉じる [Esc]</button>
+        </div>
+      </div>
+      <div id="records-modal-body" class="records-scroll-body"></div>
+    </div>
+  </div>
+
+  <!-- COLLECTION // コレクションモーダル -->
+  <div id="collection-modal" class="base-modal-backdrop hidden">
+    <div class="base-modal-card collection-modal-card">
+      <div class="tm-header">
+        <div>
+          <div class="tm-kicker" style="color:#fbbf24">ARSENAL-2232 // COMPENDIUM</div>
+          <h2 class="tm-title">COLLECTION // コレクション</h2>
+        </div>
+        <button type="button" class="st-btn primary" id="btn-collection-close">閉じる [Esc]</button>
+      </div>
+      <div style="display:flex;gap:8px;align-items:center;justify-content:space-between;flex-wrap:wrap;">
+        <div style="display:flex;gap:6px;">
+          <button type="button" class="shop-tab-btn active" id="btn-col-tab-uniques">★ 黄金ユニーク図鑑</button>
+          <button type="button" class="shop-tab-btn" id="btn-col-tab-bosses">☠ 試験官ファイル</button>
+        </div>
+        <span id="collection-progress-text" style="font-size:12px;font-weight:800;color:#fde68a;font-family:Consolas,monospace;">0 / 0</span>
+      </div>
+      <div id="collection-modal-body" class="collection-scroll-body"></div>
+    </div>
+  </div>
+
+  <!-- KEY CONFIG // キーコンフィグモーダル -->
+  <div id="keybind-modal" class="base-modal-backdrop hidden">
+    <div class="base-modal-card keybind-modal-card">
+      <div class="tm-header">
+        <div>
+          <div class="tm-kicker" style="color:#38d9ff">INPUT MAPPING // 操作設定</div>
+          <h2 class="tm-title">KEY CONFIG // キーコンフィグ</h2>
+        </div>
+        <button type="button" class="st-btn primary" id="btn-keybind-close">閉じる [Esc]</button>
+      </div>
+      <div style="font-size:11.5px;color:#9bb6d9;line-height:1.5;">
+        変更したい項目のボタンをクリックし、割り当てたいキー（またはパッドのボタン）を押してください。<br>
+        ※ マウス左クリック（攻撃）／右クリック（防御・パリィ）は常に併用可能です。
+      </div>
+      <div style="display:flex;gap:6px;">
+        <button type="button" class="shop-tab-btn active" id="btn-kb-tab-keyboard">⌨ キーボード</button>
+        <button type="button" class="shop-tab-btn" id="btn-kb-tab-gamepad">🎮 ゲームパッド</button>
+      </div>
+      <div id="keybind-list" class="keybind-list"></div>
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding-top:4px;border-top:1px solid #1d3150;">
+        <button type="button" class="st-btn danger" id="btn-keybind-reset">初期設定に戻す</button>
+        <span id="keybind-hint-text" style="font-size:11px;color:#8aa5c9;">Esc で入力待ちキャンセル</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- 節目ログ演出モーダル（キャンペーンクリア / 最終ログ後UBER導線） -->
+  <div id="cinematic-log-modal" class="hidden">
+    <div class="cinematic-log-card">
+      <div>
+        <div id="cinematic-log-kicker" class="tm-kicker" style="color:#fbbf24;">ARSENAL-2232 // LOG</div>
+        <h2 id="cinematic-log-title" class="tm-title" style="margin-top:4px;">SYSTEM REPORT</h2>
+      </div>
+      <div id="cinematic-log-body" class="cinematic-log-body"></div>
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">
+        <span id="cinematic-log-footer" style="font-size:11px;font-weight:800;letter-spacing:0.12em;color:#7fa3cf;">ARSENAL-2232</span>
+        <div style="display:flex;gap:8px;">
+          <button type="button" class="st-btn" id="btn-cinematic-skip">すべて表示 / スキップ</button>
+          <button type="button" class="st-btn primary" id="btn-cinematic-continue">次へ進む ▶ [Enter]</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 全UBER制覇スタッフロール -->
+  <div id="credits-modal" class="hidden">
+    <div class="credits-viewport">
+      <div id="credits-track" class="credits-track"></div>
+    </div>
+    <div class="credits-footer-bar">
+      <button type="button" class="st-btn" id="btn-credits-speed">速度: 1x</button>
+      <button type="button" class="st-btn primary" id="btn-credits-close">閉じる [Esc]</button>
+    </div>
+  </div>
+
   <script src="./src/effects.js"></script>
   <script src="./src/bullet.js"></script>
   <script src="./src/data/skillTreeData.js"></script>
+  <script src="./src/data/storyData.js"></script>
   <script src="./src/skillSystem.js"></script>
   <script src="./src/modSystem.js"></script>
   <script src="./src/progression.js"></script>

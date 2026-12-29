@@ -19,6 +19,8 @@ const {
   MobMissile,
   DestructibleTarget,
   TrainingDummy,
+  BugElite,
+  ErrorElite,
   Bullet,
   MISSILE_CONFIG,
   PlayerGunBullet,
@@ -132,6 +134,8 @@ const ui = {
   btnMission9: document.getElementById('btn-mission-9'),
   btnMission10: document.getElementById('btn-mission-10'),
   btnMission11: document.getElementById('btn-mission-11'),
+  btnMission12: document.getElementById('btn-mission-12'),
+  endlessBestWaveBadge: document.getElementById('endless-best-wave-badge'),
   btnOpenSkillTree: document.getElementById('btn-open-skill-tree'),
   btnOpenShop: document.getElementById('btn-open-shop'),
   btnOpenGarage: document.getElementById('btn-open-garage'),
@@ -196,6 +200,7 @@ const ui = {
   resultEquipsList: document.getElementById('result-equips-list'),
   resultKeysTitle: document.getElementById('result-keys-title'),
   resultKeysList: document.getElementById('result-keys-list'),
+  resultPerfRow: document.getElementById('result-perf-row'),
 
   pauseMenuModal: document.getElementById('pause-menu-modal'),
   pauseMenuKicker: document.getElementById('pause-menu-kicker'),
@@ -204,12 +209,59 @@ const ui = {
   btnPauseResume: document.getElementById('btn-pause-resume'),
   btnPauseRetry: document.getElementById('btn-pause-retry'),
   btnPauseBase: document.getElementById('btn-pause-base'),
+  rangePauseMasterVol: document.getElementById('range-pause-master-vol'),
+  valPauseMasterVol: document.getElementById('val-pause-master-vol'),
   btnPauseToggleSe: document.getElementById('btn-pause-toggle-se'),
+  rangePauseSfxVol: document.getElementById('range-pause-sfx-vol'),
+  valPauseSfxVol: document.getElementById('val-pause-sfx-vol'),
+  btnPauseToggleBgm: document.getElementById('btn-pause-toggle-bgm'),
+  rangePauseBgmVol: document.getElementById('range-pause-bgm-vol'),
+  valPauseBgmVol: document.getElementById('val-pause-bgm-vol'),
+  rangePauseAllyAlpha: document.getElementById('range-pause-ally-alpha'),
+  valPauseAllyAlpha: document.getElementById('val-pause-ally-alpha'),
+  btnPauseToggleHcBullets: document.getElementById('btn-pause-toggle-hc-bullets'),
+  btnPauseToggleDmgMode: document.getElementById('btn-pause-toggle-dmg-mode'),
+  btnPauseToggleReduceFlash: document.getElementById('btn-pause-toggle-reduce-flash'),
   btnPauseToggleShake: document.getElementById('btn-pause-toggle-shake'),
+  btnPauseToggleCamera: document.getElementById('btn-pause-toggle-camera'),
   btnPauseToggleAutoSellMod: document.getElementById('btn-pause-toggle-autosell-mod'),
   inputPauseAutoSellModKeep: document.getElementById('input-pause-autosell-mod-keep'),
   btnPauseRunAutoSellMod: document.getElementById('btn-pause-run-autosell-mod'),
+  btnPauseOpenKeybind: document.getElementById('btn-pause-open-keybind'),
   btnPauseOpenTest: document.getElementById('btn-pause-open-test'),
+
+  btnOpenRecords: document.getElementById('btn-open-records'),
+  btnOpenCollection: document.getElementById('btn-open-collection'),
+  facilitySubRecords: document.getElementById('facility-sub-records'),
+  facilitySubCollection: document.getElementById('facility-sub-collection'),
+  recordsModal: document.getElementById('records-modal'),
+  recordsModalBody: document.getElementById('records-modal-body'),
+  btnRecordsClose: document.getElementById('btn-records-close'),
+  btnRecordsReplayCredits: document.getElementById('btn-records-replay-credits'),
+  collectionModal: document.getElementById('collection-modal'),
+  collectionModalBody: document.getElementById('collection-modal-body'),
+  collectionProgressText: document.getElementById('collection-progress-text'),
+  btnCollectionClose: document.getElementById('btn-collection-close'),
+  btnColTabUniques: document.getElementById('btn-col-tab-uniques'),
+  btnColTabBosses: document.getElementById('btn-col-tab-bosses'),
+  keybindModal: document.getElementById('keybind-modal'),
+  keybindList: document.getElementById('keybind-list'),
+  btnKeybindClose: document.getElementById('btn-keybind-close'),
+  btnKeybindReset: document.getElementById('btn-keybind-reset'),
+  btnKbTabKeyboard: document.getElementById('btn-kb-tab-keyboard'),
+  btnKbTabGamepad: document.getElementById('btn-kb-tab-gamepad'),
+  keybindHintText: document.getElementById('keybind-hint-text'),
+  cinematicLogModal: document.getElementById('cinematic-log-modal'),
+  cinematicLogKicker: document.getElementById('cinematic-log-kicker'),
+  cinematicLogTitle: document.getElementById('cinematic-log-title'),
+  cinematicLogBody: document.getElementById('cinematic-log-body'),
+  cinematicLogFooter: document.getElementById('cinematic-log-footer'),
+  btnCinematicSkip: document.getElementById('btn-cinematic-skip'),
+  btnCinematicContinue: document.getElementById('btn-cinematic-continue'),
+  creditsModal: document.getElementById('credits-modal'),
+  creditsTrack: document.getElementById('credits-track'),
+  btnCreditsSpeed: document.getElementById('btn-credits-speed'),
+  btnCreditsClose: document.getElementById('btn-credits-close'),
 
   subweaponHud: document.getElementById('subweapon-hud'),
   masterChargeHud: document.getElementById('master-charge-hud'),
@@ -289,40 +341,147 @@ let activeMissionKey = null;
 let isTrainingMode = false;
 let isPauseMenuOpen = false;
 let isControlsModalOpen = false;
+let isRecordsModalOpen = false;
+let isCollectionModalOpen = false;
+let isKeybindModalOpen = false;
+let isCinematicLogOpen = false;
+let isCreditsOpen = false;
+let collectionActiveTab = 'uniques';
+let keybindActiveTab = 'keyboard';
+let keybindListeningAction = null;
 let pendingKeyTutorialOnBase = false;
 let pendingPatchTutorialOnBase = false;
 let modSellMode = false;
 let modSelectedSellUids = new Set();
 
+const DEFAULT_KEYBINDS = {
+  moveUp: 'KeyW',
+  moveDown: 'KeyS',
+  moveLeft: 'KeyA',
+  moveRight: 'KeyD',
+  dodge: 'Space',
+  heal: 'KeyR',
+  subWeapon: 'KeyQ',
+  subWeaponAlt: 'KeyF',
+  focus: 'KeyT',
+  attackKey: '',
+  guardKey: '',
+};
+
+const DEFAULT_PADBINDS = {
+  dodge: 0,
+  saber: 2,
+  saberAlt: 5,
+  shield: 4,
+  shieldAlt: 6,
+  heal: 3,
+  subWeapon: 7,
+  focus: 11,
+};
+
 const SETTINGS_SAVE_KEY = 'danmaku_proto_settings_v1';
 const userSettings = {
   autoSellDupModEnabled: false,
-  autoSellDupModKeep: 2,
+  autoSellDupModKeep: 3,
+  cameraMode: 'fixed', // 'fixed'（固定・酔い軽減デフォルト） | 'subtle'（控えめ） | 'full'（標準）
+  masterVolume: 0.85,
+  sfxVolume: 0.85,
+  bgmVolume: 0.7,
+  sfxEnabled: true,
+  bgmEnabled: true,
+  allyEffectAlpha: 1.0,
+  highContrastBullets: false,
+  damageNumberMode: 'all', // 'all' | 'crit' | 'off'
+  reduceFlash: false,
+  keybinds: { ...DEFAULT_KEYBINDS },
+  padBinds: { ...DEFAULT_PADBINDS },
 };
+
+function applyUserSettingsToRuntime() {
+  if (effects && effects.audio) {
+    effects.audio.sfxEnabled = Boolean(userSettings.sfxEnabled);
+    effects.audio.bgmEnabled = Boolean(userSettings.bgmEnabled);
+    effects.audio.enabled = Boolean(userSettings.sfxEnabled || userSettings.bgmEnabled);
+    effects.audio.masterVol = Math.max(0, Math.min(1, Number(userSettings.masterVolume) ?? 0.85));
+    effects.audio.sfxVol = Math.max(0, Math.min(1, Number(userSettings.sfxVolume) ?? 0.85));
+    effects.audio.bgmVol = Math.max(0, Math.min(1, Number(userSettings.bgmVolume) ?? 0.7));
+    if (typeof effects.audio.syncAudioGains === 'function') effects.audio.syncAudioGains();
+  }
+  if (NS.EFFECT_CONFIG) {
+    NS.EFFECT_CONFIG.cameraMode = userSettings.cameraMode || 'fixed';
+    NS.EFFECT_CONFIG.allyEffectAlpha = Math.max(0.25, Math.min(1, Number(userSettings.allyEffectAlpha) || 1));
+    NS.EFFECT_CONFIG.highContrastBullets = Boolean(userSettings.highContrastBullets);
+    NS.EFFECT_CONFIG.damageNumberMode = ['all', 'crit', 'off'].includes(userSettings.damageNumberMode)
+      ? userSettings.damageNumberMode
+      : 'all';
+    NS.EFFECT_CONFIG.reduceFlash = Boolean(userSettings.reduceFlash);
+  }
+}
+
 function loadUserSettings() {
   try {
     const raw = localStorage.getItem(SETTINGS_SAVE_KEY);
-    if (!raw) return;
+    if (!raw) {
+      applyUserSettingsToRuntime();
+      return;
+    }
     const s = JSON.parse(raw);
-    if (typeof s.audioEnabled === 'boolean') effects.audio.enabled = s.audioEnabled;
+    if (typeof s.sfxEnabled === 'boolean') userSettings.sfxEnabled = s.sfxEnabled;
+    else if (typeof s.audioEnabled === 'boolean') userSettings.sfxEnabled = s.audioEnabled;
+    if (typeof s.bgmEnabled === 'boolean') userSettings.bgmEnabled = s.bgmEnabled;
+    else if (typeof s.audioEnabled === 'boolean') userSettings.bgmEnabled = s.audioEnabled;
+    if (Number.isFinite(Number(s.masterVolume))) userSettings.masterVolume = Math.max(0, Math.min(1, Number(s.masterVolume)));
+    if (Number.isFinite(Number(s.sfxVolume))) userSettings.sfxVolume = Math.max(0, Math.min(1, Number(s.sfxVolume)));
+    if (Number.isFinite(Number(s.bgmVolume))) userSettings.bgmVolume = Math.max(0, Math.min(1, Number(s.bgmVolume)));
     if (typeof s.shakeEnabled === 'boolean' && NS.EFFECT_CONFIG) NS.EFFECT_CONFIG.shakeEnabled = s.shakeEnabled;
+    if (s.cameraMode === 'fixed' || s.cameraMode === 'subtle' || s.cameraMode === 'full') {
+      userSettings.cameraMode = s.cameraMode;
+    }
+    if (Number.isFinite(Number(s.allyEffectAlpha))) {
+      userSettings.allyEffectAlpha = Math.max(0.25, Math.min(1, Number(s.allyEffectAlpha)));
+    }
+    if (typeof s.highContrastBullets === 'boolean') userSettings.highContrastBullets = s.highContrastBullets;
+    if (s.damageNumberMode === 'all' || s.damageNumberMode === 'crit' || s.damageNumberMode === 'off') {
+      userSettings.damageNumberMode = s.damageNumberMode;
+    }
+    if (typeof s.reduceFlash === 'boolean') userSettings.reduceFlash = s.reduceFlash;
     if (typeof s.autoSellDupModEnabled === 'boolean') userSettings.autoSellDupModEnabled = s.autoSellDupModEnabled;
     if (Number.isFinite(Number(s.autoSellDupModKeep))) {
       userSettings.autoSellDupModKeep = Math.max(1, Math.min(99, Math.floor(Number(s.autoSellDupModKeep))));
     }
+    if (s.keybinds && typeof s.keybinds === 'object') {
+      userSettings.keybinds = { ...DEFAULT_KEYBINDS, ...s.keybinds };
+    }
+    if (s.padBinds && typeof s.padBinds === 'object') {
+      userSettings.padBinds = { ...DEFAULT_PADBINDS, ...s.padBinds };
+    }
+    applyUserSettingsToRuntime();
   } catch {
-    // ignore
+    applyUserSettingsToRuntime();
   }
 }
 function saveUserSettings() {
+  applyUserSettingsToRuntime();
   try {
     localStorage.setItem(
       SETTINGS_SAVE_KEY,
       JSON.stringify({
-        audioEnabled: Boolean(effects.audio.enabled),
+        audioEnabled: Boolean(userSettings.sfxEnabled || userSettings.bgmEnabled),
+        sfxEnabled: Boolean(userSettings.sfxEnabled),
+        bgmEnabled: Boolean(userSettings.bgmEnabled),
+        masterVolume: userSettings.masterVolume,
+        sfxVolume: userSettings.sfxVolume,
+        bgmVolume: userSettings.bgmVolume,
         shakeEnabled: Boolean(NS.EFFECT_CONFIG && NS.EFFECT_CONFIG.shakeEnabled),
+        cameraMode: userSettings.cameraMode || 'fixed',
+        allyEffectAlpha: userSettings.allyEffectAlpha,
+        highContrastBullets: Boolean(userSettings.highContrastBullets),
+        damageNumberMode: userSettings.damageNumberMode,
+        reduceFlash: Boolean(userSettings.reduceFlash),
         autoSellDupModEnabled: Boolean(userSettings.autoSellDupModEnabled),
-        autoSellDupModKeep: Math.max(1, Math.min(99, Math.floor(Number(userSettings.autoSellDupModKeep) || 2))),
+        autoSellDupModKeep: Math.max(1, Math.min(99, Math.floor(Number(userSettings.autoSellDupModKeep) || 3))),
+        keybinds: userSettings.keybinds,
+        padBinds: userSettings.padBinds,
       })
     );
   } catch {
@@ -346,22 +505,27 @@ function getActiveWeaponSpecs() {
   const noGun = Boolean(activeSkillStats && activeSkillStats.noGunAllowed);
   const w1Item = endgame.getEquippedItem('weapon1');
   const w2Item = endgame.getEquippedItem('weapon2');
+  const w2IsGunSlotSaber = Boolean(w2Item && typeof NS.isGunSlotSaberItem === 'function' && NS.isGunSlotSaberItem(w2Item));
 
   if (isDualGun) {
-    if (noGun) return { mainSpec: SABER_SPEC, subSpec1: null, subSpec2: null };
+    if (noGun) return { mainSpec: SABER_SPEC, subSpec1: null, subSpec2: null, dualSaberSpec: null };
     const gun1 = w1Item && w1Item.slot === 'weapon2' ? endgame.getEffectiveWeaponSpec(w1Item) : null;
     const gun2 = w2Item && w2Item.slot === 'weapon2' ? endgame.getEffectiveWeaponSpec(w2Item) : null;
-    if (gun1 && gun2) return { mainSpec: SABER_SPEC, subSpec1: gun1, subSpec2: gun2 };
-    return { mainSpec: SABER_SPEC, subSpec1: gun1 || gun2 || null, subSpec2: null };
+    if (gun1 && gun2) return { mainSpec: SABER_SPEC, subSpec1: gun1, subSpec2: gun2, dualSaberSpec: null };
+    return { mainSpec: SABER_SPEC, subSpec1: gun1 || gun2 || null, subSpec2: null, dualSaberSpec: null };
   }
 
   const mainSpec =
     w1Item && w1Item.slot === 'weapon1'
       ? endgame.getEffectiveWeaponSpec(w1Item)
       : endgame.getEffectiveWeaponSpec('saber');
+  if (w2IsGunSlotSaber) {
+    const dualSaberSpec = endgame.getEffectiveWeaponSpec(w2Item);
+    return { mainSpec, subSpec1: null, subSpec2: null, dualSaberSpec };
+  }
   const subSpec1 =
     !noGun && w2Item && w2Item.slot === 'weapon2' ? endgame.getEffectiveWeaponSpec(w2Item) : null;
-  return { mainSpec, subSpec1, subSpec2: null };
+  return { mainSpec, subSpec1, subSpec2: null, dualSaberSpec: null };
 }
 
 function getMainModStats() {
@@ -380,6 +544,11 @@ function getSubModStats2() {
   return subSpec2 ? modManager.computeWeaponModStats(subSpec2.equipUid || subSpec2.id) : NS.createEmptyModStats();
 }
 
+function getDualSaberModStats() {
+  const { dualSaberSpec } = getActiveWeaponSpecs();
+  return dualSaberSpec ? modManager.computeWeaponModStats(dualSaberSpec.equipUid || dualSaberSpec.id) : NS.createEmptyModStats();
+}
+
 let runStartLevel = 1;
 let runStartXp = 0;
 let runStartXpToNext = 220;
@@ -393,6 +562,59 @@ let runLoot = {
   milestones: [],
   facilities: [],
   unlockedMission: null,
+  autoSoldCount: 0,
+  autoSoldGold: 0,
+};
+
+// 1ミッション中の戦闘パフォーマンス計測（平均DPS・瞬間DPS・連続パリィ・被弾）
+const runPerf = {
+  totalDamage: 0,
+  damageSamples: [], // [{ t, dmg }]
+  peakDps: 0,
+  parryChain: 0,
+  maxParryChain: 0,
+  hitsTaken: 0,
+  lastRecordResult: null,
+};
+
+function resetRunPerf() {
+  runPerf.totalDamage = 0;
+  runPerf.damageSamples = [];
+  runPerf.peakDps = 0;
+  runPerf.parryChain = 0;
+  runPerf.maxParryChain = 0;
+  runPerf.hitsTaken = 0;
+  runPerf.lastRecordResult = null;
+}
+
+effects.onDamageDealt = (dmg) => {
+  if (gameState !== 'playing' || isTrainingMode) return;
+  const val = Number(dmg) || 0;
+  if (val <= 0) return;
+  runPerf.totalDamage += val;
+  const nowT = elapsedTime;
+  runPerf.damageSamples.push({ t: nowT, dmg: val });
+  const winSec = 1.5;
+  while (runPerf.damageSamples.length > 0 && nowT - runPerf.damageSamples[0].t > winSec) {
+    runPerf.damageSamples.shift();
+  }
+  let sum = 0;
+  for (let i = 0; i < runPerf.damageSamples.length; i++) sum += runPerf.damageSamples[i].dmg;
+  const span = Math.max(0.5, Math.min(winSec, nowT));
+  const instDps = sum / span;
+  if (instDps > runPerf.peakDps) runPerf.peakDps = instDps;
+};
+
+effects.onParrySuccess = () => {
+  if (gameState !== 'playing' || isTrainingMode) return;
+  runPerf.parryChain += 1;
+  if (runPerf.parryChain > runPerf.maxParryChain) runPerf.maxParryChain = runPerf.parryChain;
+};
+
+effects.onPlayerDamaged = () => {
+  if (gameState !== 'playing' || isTrainingMode) return;
+  runPerf.hitsTaken += 1;
+  runPerf.parryChain = 0;
 };
 
 const player = new Player(GAME_CONFIG.playerStartX, GAME_CONFIG.playerStartY);
@@ -439,15 +661,28 @@ function createThrottledWaveEffects(maxBreakFx = 0, maxDefeatFx = 2) {
 
 NS.onEnemyBroken = (brokenEntity = null) => {
   player.triggerBreakEnergyRegen(effects);
+  // ボスブレイク瞬間：0.18秒スロー＋極小ズームパンチ＋指向性キック＋HT-09コール＆試験官リアルタイム字幕
+  if (brokenEntity && isBossEntity(brokenEntity) && !isTrainingMode) {
+    tacticalState.breakSlowTimer = 0.18;
+    tacticalState.breakSlowMax = 0.18;
+    triggerZoomPunch(0.048, 0.44, brokenEntity.x, brokenEntity.y);
+    const kickAngle = Math.atan2(player.y - brokenEntity.y, player.x - brokenEntity.x);
+    effects.addDirectionalKick(kickAngle, 6.0);
+    pushCockpitCall('HT-09 // POSTURE BROKEN — ENGAGE', '#ffe066', 'break');
+    if (!triggerBossCombatRadio('broken', 2, 5.0)) {
+      triggerHt09Subtitle('bossBreak', null, 1, 4.6);
+    }
+  }
   // SM-191: 敵をブレイクさせたとき、その敵に現在与えている熱ダメージの2秒分を即座に爆発ダメージとして与える
   if (
     brokenEntity &&
     activeSkillStats &&
     activeSkillStats.breakHeatDetonateSec > 0 &&
     brokenEntity.heatBurn &&
-    brokenEntity.heatBurn.dps > 0.5
+    (brokenEntity.heatBurn.effectiveDps || brokenEntity.heatBurn.dps) > 0.5
   ) {
-    const burstDmg = brokenEntity.heatBurn.dps * activeSkillStats.breakHeatDetonateSec;
+    const curHeatDps = brokenEntity.heatBurn.effectiveDps || brokenEntity.heatBurn.dps;
+    const burstDmg = curHeatDps * activeSkillStats.breakHeatDetonateSec;
     const isBoss = isBossEntity(brokenEntity);
     const res = NS.enemyHelpers.applySmoothDotDamage(brokenEntity, burstDmg, 0, effects, isBoss);
     effects.spawnRing(brokenEntity.x, brokenEntity.y, 12, (brokenEntity.radius || 24) + 84, '#ff7b3b', 5, 0.28);
@@ -522,7 +757,8 @@ let novaHeatAreas = []; // SM-47: チャージノヴァ熱エリア（2秒間・
 let shadowVisuals = []; // CL-60-06: シャドウ同時斬撃ビジュアル
 let breakAssaultState = null; // CL-58-01: ブレイク突撃シーケンス状態
 let delayedPulses = [];
-let mirages = []; // CL-57-03: 回避ミラージュ（最大2体・4秒持続・ダメージ60%低下）
+let mirages = []; // CL-57-03: 回避ミラージュ（最大2体＋ユニーク追加・4秒持続・ダメージ60%低下）
+let parryBarriers = []; // ユニーク翼「アエギスヴェール」：Uターン時に2秒間設置されるパリィ判定バリア
 let destructibleTarget = null;
 let targetsDestroyed = 0;
 const TARGETS_GOAL = 5;
@@ -564,7 +800,11 @@ let modFilterCategory = 'all';
 let modFilterSize = 0; // 0 = all, 1..6
 let modSortMode = 'newest';
 
-const TOTAL_MISSIONS = 11;
+const TOTAL_MISSIONS = 12;
+const ENDLESS_MISSION_ID = 12;
+const ENDLESS_BOSS_POOL = [2, 3, 5, 6, 8, 10, 11];
+const ENDLESS_WAVE_INTERVAL = 15.0;
+
 function isAnnihilationMission(id) {
   return id === 1;
 }
@@ -577,31 +817,471 @@ function isSurvivalMission(id) {
 function isCaptureMission(id) {
   return id === 9;
 }
+function isEndlessMission(id) {
+  return id === ENDLESS_MISSION_ID;
+}
 function isBossMission(id) {
-  return !isAnnihilationMission(id) && !isDestructionMission(id) && !isSurvivalMission(id) && !isCaptureMission(id);
+  return (
+    !isAnnihilationMission(id) &&
+    !isDestructionMission(id) &&
+    !isSurvivalMission(id) &&
+    !isCaptureMission(id) &&
+    !isEndlessMission(id)
+  );
+}
+function isMissionSelectable(id) {
+  if (isEndlessMission(id)) {
+    return endgame.isEndlessUnlocked(progression);
+  }
+  return progression.isMissionUnlocked(id);
 }
 
-function createBossForMission(missionId) {
+/**
+ * M12 エンドレスモード「無限試験」ボス群コントローラ
+ * ・開始時にRank XVI相当のランダムボス1体が飛来
+ * ・15秒経過、または場上の全ボスを撃破すると次ウェーブが開始し新たなボスが飛来
+ * ・Wave 1〜39：ウェーブごとに強化され、Wave 39でUBERボスと同等の体力水準へ到達
+ * ・Wave 20〜：毎ウェーブ2体ずつ飛来
+ * ・Wave 40〜：強化を一旦リセットし素のUBERボスが出現（Wave 41+から再度終わりなく強化）
+ */
+class EndlessBossController {
+  constructor() {
+    this.isEndless = true;
+    this.bossName = 'ENDLESS ARSENAL';
+    this.radius = 52;
+    this.wave = 0;
+    this.clearedWaves = 0;
+    this.bossKills = 0;
+    this.uberBossKills = 0;
+    this.waveTimer = ENDLESS_WAVE_INTERVAL;
+    this.clearSpawnDelay = 0;
+    this.entries = []; // [{ id, missionId, wave, isUber, boss, alive }]
+    this.waveRemainingCount = new Map(); // wave -> remaining bosses count
+    this.lastSpawnedMissions = [];
+    this.nextEntryId = 1;
+    this.isUber = false;
+  }
+
+  _applyWaveStatsToBoss(b, cfg) {
+    const scaleUnit = (u, isTwinUnit = false) => {
+      const unitBaseHp = isTwinUnit
+        ? 480
+        : (u.cfg && u.cfg.maxHp) ||
+          (u instanceof MissileMan ? MISSILE_MAN_CONFIG.maxHp : ENEMY_CONFIG.maxHp);
+      const unitBasePosture = isTwinUnit
+        ? 75
+        : (u.cfg && u.cfg.maxPosture) ||
+          (u instanceof MissileMan ? MISSILE_MAN_CONFIG.maxPosture : ENEMY_CONFIG.maxPosture);
+
+      if (cfg.isUber) {
+        const targetHp = isTwinUnit ? Math.round(cfg.uberTargetHp * 0.5) : cfg.uberTargetHp;
+        u.maxHp = Math.max(1, targetHp);
+        u.hp = u.maxHp;
+      } else {
+        const startHp = Math.round(unitBaseHp * cfg.baseHpMult);
+        const targetAt39 = isTwinUnit ? Math.round(cfg.uberTargetHp * 0.5) : cfg.uberTargetHp;
+        u.maxHp = Math.max(1, Math.round(startHp + (targetAt39 - startHp) * cfg.hpProgress));
+        u.hp = u.maxHp;
+      }
+      u.maxPosture = Math.max(10, Math.round(unitBasePosture * cfg.postureMult));
+      u.posture = u.maxPosture;
+      u.damageMult = cfg.damageMult;
+    };
+
+    if (Array.isArray(b.units) && b.units.length > 0) {
+      for (const u of b.units) scaleUnit(u, true);
+    } else {
+      scaleUnit(b, false);
+    }
+  }
+
+  _pickBossMissionIds(count) {
+    const picked = [];
+    const pool = ENDLESS_BOSS_POOL.slice();
+    for (let i = 0; i < count; i++) {
+      let cands = pool.filter((m) => !picked.includes(m) && !this.lastSpawnedMissions.includes(m));
+      if (cands.length === 0) cands = pool.filter((m) => !picked.includes(m));
+      if (cands.length === 0) cands = pool;
+      const chosen = cands[Math.floor(Math.random() * cands.length)];
+      picked.push(chosen);
+    }
+    this.lastSpawnedMissions = picked.slice();
+    return picked;
+  }
+
+  startNextWave(effects, arenaW, arenaH) {
+    this.wave += 1;
+    const cfg = NS.getEndlessWaveConfig(this.wave);
+    this.isUber = Boolean(cfg.isUber);
+    this.waveTimer = ENDLESS_WAVE_INTERVAL;
+    this.clearSpawnDelay = 0;
+
+    // 戦闘全体の敵速度＆UBER軽減貫通を現在ウェーブ基準へ同期（Wave 40で素のUBER基準へ切替）
+    if (activeDiffScaling) {
+      activeDiffScaling.enemySpeedMult = cfg.enemySpeedMult;
+      activeDiffScaling.enemyDrPenPct = cfg.enemyDrPenPct;
+      activeDiffScaling.isUber = Boolean(cfg.isUber);
+    }
+
+    const pickedMissions = this._pickBossMissionIds(cfg.spawnCount);
+    this.waveRemainingCount.set(this.wave, pickedMissions.length);
+
+    const spawnedNames = [];
+    for (let idx = 0; idx < pickedMissions.length; idx++) {
+      const mId = pickedMissions[idx];
+      const b = createBossForMission(mId, cfg.isUber);
+      const entryOff = Math.max(140, (b.radius || 52) + 80);
+      const laneY =
+        pickedMissions.length === 1
+          ? arenaH * (0.38 + Math.random() * 0.24)
+          : idx === 0
+            ? arenaH * 0.27
+            : arenaH * 0.73;
+      const targetX = arenaW * (0.68 + (idx % 2) * 0.08 + (Math.random() - 0.5) * 0.06);
+      const startFromLeft = pickedMissions.length >= 2 && idx === 1 && Math.random() < 0.35;
+      const startX = startFromLeft ? -entryOff : arenaW + entryOff;
+      const destX = startFromLeft ? arenaW * 0.26 : targetX;
+
+      b.startEntrance(startX, laneY, destX, laneY);
+      if (cfg.isUber && typeof b.enableUberMode === 'function') {
+        b.enableUberMode();
+      }
+      this._applyWaveStatsToBoss(b, cfg);
+      b._endlessWave = this.wave;
+      b._endlessMissionId = mId;
+
+      this.entries.push({
+        id: this.nextEntryId++,
+        missionId: mId,
+        wave: this.wave,
+        isUber: cfg.isUber,
+        boss: b,
+        alive: true,
+      });
+      spawnedNames.push(b.bossName || `M${mId}`);
+    }
+
+    if (effects) {
+      if (this.wave === 60) {
+        effects.playBossWarning();
+        eventBanners.push({
+          title: '★ WAVE 60 // DUAL UBER ASSAULT ★',
+          sub: 'これより毎ウェーブ2体のUBERボスが同時飛来する！報酬ティア最大強化！',
+          color: '#fde047',
+          timer: 4.8,
+          maxTimer: 4.8,
+        });
+        pushCockpitCall('WAVE 60 // DUAL UBER BOSSES INCOMING!', '#fde047', 'warn');
+      } else if (this.wave === 40) {
+        effects.playBossWarning();
+        eventBanners.push({
+          title: '★ WAVE 40 // UBER PROTOCOL ENGAGED ★',
+          sub: 'ウェーブ強化リセット ── 素のUBERボス（1体）が出現！',
+          color: '#e879f9',
+          timer: 4.5,
+          maxTimer: 4.5,
+        });
+        pushCockpitCall('WAVE 40 // UBER BOSS DEPLOYED!', '#e879f9', 'warn');
+      } else if (this.wave === 20) {
+        effects.playBossWarning();
+        eventBanners.push({
+          title: '⚡ WAVE 20 // DUAL BOSS ASSAULT ⚡',
+          sub: 'これより毎ウェーブ2体の試験官が同時飛来する！',
+          color: '#fde047',
+          timer: 4.2,
+          maxTimer: 4.2,
+        });
+        pushCockpitCall('WAVE 20 // DUAL BOSSES INCOMING!', '#fde047', 'warn');
+      } else {
+        if (effects.audio && typeof effects.audio.playLockOnConfirm === 'function') {
+          effects.audio.playLockOnConfirm();
+        }
+        pushCockpitCall(
+          `${cfg.isUber ? '★ UBER ' : ''}WAVE ${this.wave} // ${spawnedNames.join(' & ')}`,
+          cfg.isUber ? '#c084fc' : '#5cf2ff',
+          cfg.isUber ? 'warn' : 'info'
+        );
+      }
+    }
+  }
+
+  getAliveBossCount() {
+    let n = 0;
+    for (const e of this.entries) {
+      if (e.alive && e.boss && e.boss.hp > 0) n += 1;
+    }
+    return n;
+  }
+
+  getSubEntities() {
+    const out = [];
+    for (const e of this.entries) {
+      if (!e.alive || !e.boss || e.boss.hp <= 0) continue;
+      if (typeof e.boss.getSubEntities === 'function') {
+        for (const sub of e.boss.getSubEntities()) {
+          if (sub && sub.hp > 0) out.push(sub);
+        }
+      } else {
+        out.push(e.boss);
+      }
+    }
+    return out;
+  }
+
+  hasEntity(entity) {
+    if (!entity) return false;
+    if (entity === this) return true;
+    for (const e of this.entries) {
+      if (!e.boss) continue;
+      if (e.boss === entity) return true;
+      if (Array.isArray(e.boss.units) && e.boss.units.includes(entity)) return true;
+    }
+    return false;
+  }
+
+  getAllMines() {
+    const out = [];
+    for (const e of this.entries) {
+      if (e.alive && e.boss && Array.isArray(e.boss.mines)) {
+        for (const m of e.boss.mines) out.push(m);
+      }
+    }
+    return out;
+  }
+
+  getActiveMeleeAttacks() {
+    const out = [];
+    for (const e of this.entries) {
+      if (!e.alive || !e.boss || e.boss.hp <= 0) continue;
+      if (typeof e.boss.getActiveMeleeAttacks === 'function') {
+        for (const item of e.boss.getActiveMeleeAttacks()) {
+          if (item && item.melee) out.push(item);
+        }
+      } else if (typeof e.boss.getActiveMeleeAttack === 'function') {
+        const m = e.boss.getActiveMeleeAttack();
+        if (m) out.push({ attacker: e.boss, melee: m });
+      }
+    }
+    return out;
+  }
+
+  _getFocusUnit() {
+    const units = this.getSubEntities();
+    if (units.length === 0) return null;
+    if (lockedTarget && units.includes(lockedTarget)) return lockedTarget;
+    let best = units[0];
+    let bestD = Infinity;
+    for (const u of units) {
+      const d = Math.hypot(u.x - player.x, u.y - player.y);
+      if (d < bestD) {
+        bestD = d;
+        best = u;
+      }
+    }
+    return best;
+  }
+
+  get hp() {
+    let sum = 0;
+    for (const e of this.entries) {
+      if (e.alive && e.boss && e.boss.hp > 0) sum += e.boss.hp;
+    }
+    return sum;
+  }
+
+  get maxHp() {
+    let sum = 0;
+    for (const e of this.entries) {
+      if (e.alive && e.boss && e.boss.hp > 0) sum += e.boss.maxHp;
+    }
+    return Math.max(1, sum);
+  }
+
+  get posture() {
+    const u = this._getFocusUnit();
+    return u ? u.posture : 0;
+  }
+
+  get maxPosture() {
+    const u = this._getFocusUnit();
+    return u ? Math.max(1, u.maxPosture) : 100;
+  }
+
+  get isBroken() {
+    const u = this._getFocusUnit();
+    return Boolean(u && u.isBroken);
+  }
+
+  get breakTimer() {
+    const u = this._getFocusUnit();
+    return u ? u.breakTimer || 0 : 0;
+  }
+
+  get currentBreakDuration() {
+    const u = this._getFocusUnit();
+    return u ? u.currentBreakDuration || 3.0 : 3.0;
+  }
+
+  get x() {
+    const u = this._getFocusUnit();
+    return u ? u.x : GAME_CONFIG.enemyStartX;
+  }
+
+  get y() {
+    const u = this._getFocusUnit();
+    return u ? u.y : GAME_CONFIG.enemyStartY;
+  }
+
+  update(dt, pl, arenaW, arenaH, bList, fx) {
+    // 生存中の全ボスを更新＆撃破チェック
+    for (let i = this.entries.length - 1; i >= 0; i--) {
+      const e = this.entries[i];
+      if (!e.alive || !e.boss) {
+        this.entries.splice(i, 1);
+        continue;
+      }
+      e.boss.update(dt, pl, arenaW, arenaH, bList, fx);
+      if (e.boss.hp <= 0) {
+        e.alive = false;
+        this.bossKills += 1;
+        if (e.isUber) this.uberBossKills += 1;
+        const bx = Number.isFinite(e.boss.x) ? e.boss.x : arenaW * 0.5;
+        const by = Number.isFinite(e.boss.y) ? e.boss.y : arenaH * 0.5;
+        if (fx) {
+          fx.playEnemyBreak(bx, by);
+          fx.spawnRing(bx, by, 18, (e.boss.radius || 46) * 2.2, e.isUber ? '#e879f9' : '#ffe066', 6, 0.35);
+          fx.spawnFloatingText(
+            bx,
+            by - 36,
+            e.isUber ? '★ UBER DOWN! ★' : 'BOSS DOWN!',
+            e.isUber ? '#e879f9' : '#ffe066',
+            1.25,
+            0.75
+          );
+        }
+        const rem = (this.waveRemainingCount.get(e.wave) || 1) - 1;
+        if (rem <= 0) {
+          this.waveRemainingCount.delete(e.wave);
+          this.clearedWaves += 1;
+          if (fx) {
+            fx.spawnFloatingText(
+              pl.x,
+              pl.y - 58,
+              `WAVE ${e.wave} CLEAR! (計${this.clearedWaves})`,
+              '#6ee7b7',
+              1.05,
+              0.75
+            );
+          }
+        } else {
+          this.waveRemainingCount.set(e.wave, rem);
+        }
+        this.entries.splice(i, 1);
+      }
+    }
+
+    // 場上の全ボスを倒したら短い間のあとに即次ウェーブ開始
+    const aliveCount = this.getAliveBossCount();
+    if (aliveCount === 0) {
+      if (this.clearSpawnDelay <= 0) {
+        this.clearSpawnDelay = 0.45;
+      } else {
+        this.clearSpawnDelay -= dt;
+        if (this.clearSpawnDelay <= 0) {
+          this.startNextWave(fx, arenaW, arenaH);
+        }
+      }
+      return;
+    }
+
+    // 15秒経過で次のウェーブへ進行し新たなボスが飛来（安全上限8体未満のとき）
+    this.waveTimer -= dt;
+    if (this.waveTimer <= 0) {
+      if (aliveCount < 8) {
+        this.startNextWave(fx, arenaW, arenaH);
+      } else {
+        this.waveTimer = 0;
+      }
+    }
+  }
+
+  drawTelegraph(ctx) {
+    for (const e of this.entries) {
+      if (e.alive && e.boss && e.boss.hp > 0 && typeof e.boss.drawTelegraph === 'function') {
+        e.boss.drawTelegraph(ctx);
+      }
+    }
+  }
+
+  draw(ctx) {
+    for (const e of this.entries) {
+      if (!e.alive || !e.boss || e.boss.hp <= 0) continue;
+      e.boss.draw(ctx);
+      // 複数ボス戦でも各ボスの残りライフ＆ウェーブが一目で分かる頭上ミニバー
+      if (!Array.isArray(e.boss.units)) {
+        const b = e.boss;
+        const barW = Math.max(74, (b.radius || 44) * 1.65);
+        const barY = b.y - (b.radius || 44) - 24;
+        const hpRatio = Math.max(0, Math.min(1, b.hp / Math.max(1, b.maxHp)));
+        ctx.save();
+        ctx.fillStyle = 'rgba(5, 9, 18, 0.86)';
+        ctx.fillRect(b.x - barW / 2 - 1, barY - 1, barW + 2, 8);
+        ctx.fillStyle = e.isUber ? '#c084fc' : '#ff4757';
+        ctx.fillRect(b.x - barW / 2, barY, barW * hpRatio, 6);
+        ctx.strokeStyle = e.isUber ? 'rgba(253, 224, 71, 0.8)' : 'rgba(255, 255, 255, 0.35)';
+        ctx.lineWidth = 1;
+        ctx.strokeRect(b.x - barW / 2 - 1, barY - 1, barW + 2, 8);
+        ctx.font = '800 9.5px "Segoe UI", system-ui, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillStyle = e.isUber ? '#fde047' : '#dbeafe';
+        ctx.fillText(`W${e.wave} ${b.bossName || ''}`, b.x, barY - 4);
+        ctx.restore();
+      }
+    }
+  }
+}
+
+function createBossForMission(missionId, isUber = false) {
   const bx = GAME_CONFIG.enemyStartX;
   const by = GAME_CONFIG.enemyStartY;
+  let b;
   switch (missionId) {
     case 2:
-      return new Enemy(bx, by);
+      b = new Enemy(bx, by);
+      break;
     case 3:
-      return new MissileMan(bx, by);
+      b = new MissileMan(bx, by);
+      break;
     case 5:
-      return new HeaterBoss(bx, by);
+      b = new HeaterBoss(bx, by);
+      break;
     case 6:
-      return new SteelBoss(bx, by);
+      b = new SteelBoss(bx, by);
+      break;
     case 8:
-      return new TwinBossController(bx, by);
+      b = new TwinBossController(bx, by);
+      break;
     case 10:
-      return new CompressorBoss(bx, by);
+      b = new CompressorBoss(bx, by);
+      break;
     case 11:
-      return new ShootingStarBoss(bx, by);
+      b = new ShootingStarBoss(bx, by);
+      break;
     default:
-      return new Enemy(bx, by);
+      b = new Enemy(bx, by);
+      break;
   }
+  if (isUber && b) {
+    if (typeof b.enableUberMode === 'function') {
+      b.enableUberMode();
+    } else {
+      b.isUber = true;
+      if (b.bossName && !b.bossName.includes('UBER')) {
+        b.bossName = `★ UBER ${b.bossName}`;
+      }
+    }
+  }
+  return b;
 }
 
 function getBossUnits() {
@@ -614,6 +1294,7 @@ function getBossUnits() {
 
 function isBossEntity(entity) {
   if (!entity || !boss) return false;
+  if (typeof boss.hasEntity === 'function') return boss.hasEntity(entity);
   if (entity === boss) return true;
   if (Array.isArray(boss.units) && boss.units.includes(entity)) return true;
   return false;
@@ -630,6 +1311,46 @@ const skillTreeUI = new NS.SkillTreeUI(skillManager, {
   getMoney: () => progression.money,
   spendMoney: (amt) => progression.spendMoney(amt),
   getEffectiveStats: () => computeCombinedStats(gameState === 'playing' ? activeMissionKey : null),
+  evaluateNodeDpsDelta: (nodeId) => {
+    if (typeof NS.computeBuildEffectiveDps !== 'function' || !nodeId) return null;
+    const calcForAlloc = (allocSet, sgOverride) => {
+      const raw = skillManager.computeStats(allocSet, sgOverride);
+      const combined = endgame.applyEquipmentAndKeyBonusesToStats(raw, null);
+      const isDual = Boolean(combined && combined.dualGunOnly);
+      const noGun = Boolean(combined && combined.noGunAllowed);
+      const w1Item = endgame.getEquippedItem('weapon1');
+      const w2Item = endgame.getEquippedItem('weapon2');
+      const w1Spec = isDual
+        ? w1Item && w1Item.slot === 'weapon2'
+          ? endgame.getEffectiveWeaponSpec(w1Item)
+          : null
+        : w1Item
+          ? endgame.getEffectiveWeaponSpec(w1Item)
+          : SABER_SPEC;
+      const w2Spec = noGun ? null : w2Item ? endgame.getEffectiveWeaponSpec(w2Item) : null;
+      const w1Mod = w1Item ? modManager.computeWeaponModStats(w1Item.uid) : null;
+      const w2Mod = w2Item ? modManager.computeWeaponModStats(w2Item.uid) : null;
+      return NS.computeBuildEffectiveDps({
+        skillStats: combined,
+        weapon1Spec: w1Spec,
+        weapon2Spec: w2Spec,
+        weapon1ModStats: w1Mod,
+        weapon2ModStats: w2Mod,
+        levelHpBonus: progression.getLevelHpBonus(),
+      });
+    };
+    const isAllocated = skillManager.isAllocated(nodeId);
+    const baseRes = calcForAlloc(null, undefined);
+    const nextSet = new Set(skillManager.allocatedIds);
+    if (isAllocated) nextSet.delete(nodeId);
+    else nextSet.add(nodeId);
+    const nextRes = calcForAlloc(nextSet, undefined);
+    const baseDps = baseRes.totalDps || 0;
+    const nextDps = nextRes.totalDps || 0;
+    const diff = nextDps - baseDps;
+    const pct = baseDps > 0.01 ? (diff / baseDps) * 100 : 0;
+    return { isAllocated, baseDps, nextDps, diff, pct };
+  },
   isSkillTreeUnlocked: () => progression.isSkillTreeUnlocked(),
   onOpenTestModal: () => {
     if (endgameUI) endgameUI.renderTestEditors();
@@ -726,10 +1447,11 @@ function syncStatsAndUI() {
     const hpRatio = player.maxHp > 0 ? player.hp / player.maxHp : 1;
     const enRatio = player.maxEnergy > 0 ? player.energy / player.maxEnergy : 1;
     player._applySkillStats(activeSkillStats, progression.getLevelHpBonus());
-    const { mainSpec, subSpec1, subSpec2 } = getActiveWeaponSpecs();
+    const { mainSpec, subSpec1, subSpec2, dualSaberSpec } = getActiveWeaponSpecs();
     player.setEquippedMainWeapon(mainSpec);
     player.setEquippedWeapon(subSpec1);
     player.setEquippedWeapon2(allowDual ? subSpec2 : null);
+    player.setDualSaberWeapon(dualSaberSpec, getDualSaberModStats());
     player.setWeaponModStats(getMainModStats(), getSubModStats(), getSubModStats2());
     player.hp = Math.min(player.maxHp, Math.max(1, Math.round(player.maxHp * hpRatio)));
     if (!player.bloodMagic) {
@@ -739,23 +1461,54 @@ function syncStatsAndUI() {
   refreshBaseProgressionUI();
   if (skillTreeUI.isOpen || skillTreeUI.isTestModalOpen) skillTreeUI.refreshUI();
   if (isGarageOpen && endgameUI) endgameUI.renderGarageModal();
-  if (endgameUI && endgameUI.isPatchModalOpen) endgameUI.renderPatchModal();
+  if (endgameUI && endgameUI.isPatchModalOpen && !endgameUI._suppressExternalPatchRender) {
+    endgameUI.renderPatchModal();
+  }
 }
 
-skillManager.onChange(() => syncStatsAndUI());
-endgame.onChange(() => syncStatsAndUI());
+let _syncRafId = null;
+function scheduleSyncStatsAndUI() {
+  if (gameState === 'playing') {
+    syncStatsAndUI();
+    return;
+  }
+  if (_syncRafId !== null) return;
+  const raf = typeof requestAnimationFrame === 'function' ? requestAnimationFrame : (fn) => setTimeout(fn, 0);
+  _syncRafId = raf(() => {
+    _syncRafId = null;
+    syncStatsAndUI();
+  });
+}
+
+skillManager.onChange(() => {
+  scheduleSyncStatsAndUI();
+  if (gameState !== 'title') {
+    const newProtos = endgame.syncSkillArchiveUnlocks(skillManager);
+    for (const ent of newProtos) {
+      queueArchiveRecordPopup(ent.title, '設計図・星見記録がアーカイブへ追加されました');
+    }
+  }
+});
+endgame.onChange(() => scheduleSyncStatsAndUI());
 progression.onChange(() => {
-  refreshBaseProgressionUI();
+  scheduleSyncStatsAndUI();
 });
 modManager.onChange(() => {
   if (gameState === 'playing') {
+    const { dualSaberSpec } = getActiveWeaponSpecs();
+    player.setDualSaberWeapon(dualSaberSpec, getDualSaberModStats());
     player.setWeaponModStats(getMainModStats(), getSubModStats(), getSubModStats2());
   }
-  refreshBaseProgressionUI();
+  scheduleSyncStatsAndUI();
   if (isModModalOpen) renderModModal();
-  if (isGarageOpen) renderGarageModal();
 });
-let gameState = 'base'; // 'base' | 'playing' | 'victory' | 'defeat'
+let gameState = 'title'; // 'title' | 'base' | 'playing' | 'victory' | 'defeat'
+let titleSelection = 0;
+let storyCommState = null; // { timer, maxTimer, eventId, hovered }
+const archiveToastQueue = [];
+let archiveToastState = null; // { timer }
+let ambientTickerIdx = Math.floor(Math.random() * 16);
+let ambientTickerTimer = 0;
 let currentMission = 1; // 1 | 2 | 3 | 4
 let baseSelection = 1; // 1..4 missions
 let stagePhase = 'mobs'; // 'mobs' | 'boss_warning' | 'boss_entering' | 'boss_fight' | 'boss_dying'
@@ -779,6 +1532,469 @@ let endScreenStartMs = 0;
 let elapsedTime = 0;
 let enemyHpLagRatio = 1;
 let playerHpLagRatio = 1;
+
+// 戦術コックピット緊張演出ステート（カメラG追従・ブレイクスロー・ズームパンチ・警戒照明・HT-09コール）
+const tacticalState = {
+  camX: 0,
+  camY: 0,
+  zoomPunchTimer: 0,
+  zoomPunchMax: 0.35,
+  zoomPunchAmt: 0,
+  zoomFocusX: GAME_CONFIG.arenaWidth * 0.5,
+  zoomFocusY: GAME_CONFIG.arenaHeight * 0.5,
+  breakSlowTimer: 0,
+  breakSlowMax: 0.18,
+  arenaAlertLevel: 0,
+  bossPhase2Triggered: false,
+  phase2ShiftTimer: 0,
+  phase2ShiftDone: false,
+  bossSmokeTimer: 0,
+  breakReachSparkTimer: 0,
+  apCriticalActive: false,
+  apAlertCooldown: 0,
+  enAlertCooldown: 0,
+  parryStreak: 0,
+  parryStreakTimer: 0,
+  cockpitCalls: [],
+  // 戦闘中リアルタイム字幕無線（ウィンドウなし・画面下部に文字のみ）
+  combatSubtitle: null, // { speaker, text, color, timer, maxTimer, priority }
+  radioCooldowns: {},
+};
+
+// 極暗パララックス背景用・固定シード軌道ダスト（弾幕視認性を邪魔しない極微細粒子）
+const PARALLAX_DUST_SEEDS = Array.from({ length: 38 }, (_, i) => {
+  const h1 = Math.sin(i * 127.1 + 31.7) * 43758.5453;
+  const h2 = Math.sin(i * 269.5 + 183.3) * 43758.5453;
+  const h3 = Math.sin(i * 419.2 + 71.9) * 43758.5453;
+  return {
+    nx: h1 - Math.floor(h1),
+    ny: h2 - Math.floor(h2),
+    r: 0.9 + (h3 - Math.floor(h3)) * 1.4,
+    speed: 6 + (h3 - Math.floor(h3)) * 12,
+    alpha: 0.06 + (h1 - Math.floor(h1)) * 0.1,
+  };
+});
+
+function resetTacticalTensionState() {
+  tacticalState.camX = 0;
+  tacticalState.camY = 0;
+  tacticalState.zoomPunchTimer = 0;
+  tacticalState.zoomPunchAmt = 0;
+  tacticalState.breakSlowTimer = 0;
+  tacticalState.arenaAlertLevel = 0;
+  tacticalState.bossPhase2Triggered = false;
+  tacticalState.phase2ShiftTimer = 0;
+  tacticalState.phase2ShiftDone = false;
+  tacticalState.bossSmokeTimer = 0;
+  tacticalState.breakReachSparkTimer = 0;
+  tacticalState.apCriticalActive = false;
+  tacticalState.apAlertCooldown = 0;
+  tacticalState.enAlertCooldown = 0;
+  tacticalState.parryStreak = 0;
+  tacticalState.parryStreakTimer = 0;
+  tacticalState.cockpitCalls = [];
+  tacticalState.combatSubtitle = null;
+  tacticalState.radioCooldowns = {};
+  if (effects && effects.audio) {
+    effects.audio.setAudioMuffle(false);
+  }
+}
+
+function pushCombatSubtitle(speaker, text, color = '#6ef7ff', duration = 5.2, priority = 1, isBoss = true) {
+  if (!text || isTrainingMode) return false;
+  const cur = tacticalState.combatSubtitle;
+  if (cur && cur.priority > priority && cur.timer > 1.2) {
+    return false;
+  }
+  tacticalState.combatSubtitle = {
+    speaker: speaker || 'HT-09',
+    text,
+    color,
+    timer: duration,
+    maxTimer: duration,
+    priority,
+  };
+  if (effects && effects.audio && typeof effects.audio.playRadioChirp === 'function') {
+    effects.audio.playRadioChirp(isBoss);
+  }
+  return true;
+}
+
+function isCurrentFightUber() {
+  return Boolean((activeMissionKey && activeMissionKey.isUber) || (boss && boss.isUber));
+}
+
+function triggerBossCombatRadio(mode, priority = 1, duration = 5.2) {
+  if (isTrainingMode || gameState !== 'playing') return false;
+  const isUberFight = isCurrentFightUber();
+  const cfg = isUberFight
+    ? NS.UBER_BOSS_BATTLE_LINES && NS.UBER_BOSS_BATTLE_LINES[currentMission]
+    : NS.BOSS_BATTLE_LINES && NS.BOSS_BATTLE_LINES[currentMission];
+  if (!cfg) return false;
+  const pool = cfg[mode];
+  if (!Array.isArray(pool) || pool.length === 0) return false;
+
+  const cdMap = tacticalState.radioCooldowns;
+  const minCd = mode === 'phase2' ? 0 : mode === 'broken' ? 7.5 : mode === 'playerHeal' ? 6.5 : 9.0;
+  if (minCd > 0 && (cdMap[`boss_${mode}`] || 0) > 0) return false;
+
+  const picked = pool[Math.floor(Math.random() * pool.length)];
+  // 戦闘中に表示された全パターンをアーカイブへ自動保存（既存エントリへのセリフ追記のみならNEW通知なし）
+  if (isUberFight) {
+    endgame.recordSeenUberBossLine(currentMission, picked);
+  } else {
+    endgame.recordSeenBossLine(currentMission, picked);
+  }
+  const shortSpeaker = (cfg.speaker || cfg.name || 'EXAMINER').replace(/（[^）]*）/g, '').trim();
+  const shown = pushCombatSubtitle(shortSpeaker, picked, cfg.accent || '#5cf2ff', duration, priority, true);
+  if (shown && minCd > 0) {
+    cdMap[`boss_${mode}`] = minCd;
+  }
+  return shown;
+}
+
+function triggerHt09Subtitle(key, arg = null, priority = 1, duration = 4.8) {
+  if (isTrainingMode || gameState !== 'playing') return false;
+  const table = NS.HT09_COMBAT_SUBTITLES;
+  if (!table || !table[key]) return false;
+  const cdMap = tacticalState.radioCooldowns;
+  const minCd = key === 'heal' ? 4.5 : key === 'apCritical' ? 12.0 : 8.0;
+  if ((cdMap[`ht09_${key}`] || 0) > 0) return false;
+
+  const entry = table[key];
+  const text =
+    typeof entry === 'function'
+      ? entry(arg)
+      : Array.isArray(entry)
+        ? entry[Math.floor(Math.random() * entry.length)]
+        : String(entry);
+  const color = key === 'apCritical' ? '#ff6b7a' : key === 'bossBreak' ? '#ffe066' : '#6ef7ff';
+  const shown = pushCombatSubtitle('HT-09 // 管制AI', text, color, duration, priority, false);
+  if (shown) {
+    cdMap[`ht09_${key}`] = minCd;
+  }
+  return shown;
+}
+
+NS.onPlayerHealed = (healsRemaining) => {
+  if (isTrainingMode || gameState !== 'playing') return;
+  // ボス戦中は試験官の反応かHT-09修復コールを画面下部字幕で表示
+  if (stagePhase === 'boss_fight' && Math.random() < 0.65) {
+    if (triggerBossCombatRadio('playerHeal', 1, 4.8)) return;
+  }
+  triggerHt09Subtitle('heal', healsRemaining, 1, 4.6);
+};
+
+function triggerZoomPunch(amt = 0.03, duration = 0.32, focusX = GAME_CONFIG.arenaWidth * 0.5, focusY = GAME_CONFIG.arenaHeight * 0.5) {
+  const mode = userSettings.cameraMode || 'fixed';
+  const zoomScale = mode === 'fixed' ? 0.52 : mode === 'subtle' ? 0.72 : 1.0;
+  const scaledAmt = amt * zoomScale;
+  if (scaledAmt >= tacticalState.zoomPunchAmt || tacticalState.zoomPunchTimer <= 0.04) {
+    tacticalState.zoomPunchAmt = scaledAmt;
+    tacticalState.zoomPunchMax = Math.max(0.1, duration);
+    tacticalState.zoomPunchTimer = tacticalState.zoomPunchMax;
+    tacticalState.zoomFocusX = focusX;
+    tacticalState.zoomFocusY = focusY;
+  }
+}
+
+function pushCockpitCall(text, color = '#6ef7ff', severity = 'info') {
+  if (!text) return;
+  // 直前と同一文言の連発を防止
+  if (tacticalState.cockpitCalls.some((c) => c.text === text && c.timer > 0.4)) return;
+  if (tacticalState.cockpitCalls.length >= 2) tacticalState.cockpitCalls.shift();
+  tacticalState.cockpitCalls.push({
+    text,
+    color,
+    timer: 1.35,
+    maxTimer: 1.35,
+  });
+  if (effects && effects.audio) {
+    effects.audio.playSystemCall(severity);
+  }
+}
+
+function getBossCombinedHpRatio() {
+  const units = getBossUnits();
+  if (units.length === 0) return 1;
+  let cur = 0;
+  let max = 0;
+  for (const u of units) {
+    cur += Math.max(0, u.hp || 0);
+    max += Math.max(1, u.maxHp || 1);
+  }
+  return max > 0 ? cur / max : 1;
+}
+
+function isBossUnitHeavyTelegraph(u) {
+  if (!u || u.isBroken || u.hp <= 0) return null;
+  const st = u.state || '';
+  const ph = u.phase || '';
+  if (st === 'lunge_slash' && ph === 'telegraph') return { key: 'lunge', urgency: 2, color: '#ff3b5c' };
+  if (st === 'dash_slash' && ph === 'telegraph') return { key: 'dash_slash', urgency: 2, color: '#ff3b5c' };
+  if (st === 'missile_barrage' && ph === 'telegraph') return { key: 'm_barrage', urgency: 1, color: '#ff9f43' };
+  if ((st === 'melee_sweep' || st === 'melee_combo') && ph === 'telegraph') return { key: `${st}_${u.comboStep || 0}`, urgency: 1, color: '#ff3b5c' };
+  if (st === 'beam' && (ph === 'telegraph' || ph === 'charge')) return { key: 'beam', urgency: 2, color: '#ff3b5c' };
+  if (st === 'melee' && ph === 'telegraph') return { key: `melee_${u.comboStep || 0}`, urgency: 1, color: '#ff3b5c' };
+  if (st === 'missiles' && ph === 'telegraph') return { key: 'missiles', urgency: 1, color: '#ff9f43' };
+  if ((st === 'combo4' || st === 'single_slash') && ph === 'telegraph') return { key: `${st}_${u.comboStep || 0}`, urgency: 1, color: '#ff3b5c' };
+  if (st === 'dual_dash' && ph === 'aim') return { key: 'dual_dash', urgency: 2, color: '#ff3b5c' };
+  if (st === 'main1_seq' && (ph === 'beam_charge' || ph === 'missiles' || ph === 'pulses')) return { key: `ss_${ph}`, urgency: ph === 'beam_charge' ? 2 : 1, color: '#ff3b5c' };
+  if (st === 'main2_combo' && ph === 'telegraph') return { key: `ss_c_${u.comboStep || 0}`, urgency: 2, color: '#ff3b5c' };
+  return null;
+}
+
+function computeNearestDangerInfo() {
+  if (gameState !== 'playing') return null;
+  let best = null;
+  // 1. ボス強攻撃テレグラフ中なら最優先で方向を示す
+  if (stagePhase === 'boss_fight' && !isTrainingMode) {
+    for (const u of getBossUnits()) {
+      const warn = isBossUnitHeavyTelegraph(u);
+      if (warn) {
+        const d = Math.hypot(u.x - player.x, u.y - player.y);
+        if (!best || warn.urgency > best.urgency || (warn.urgency === best.urgency && d < best.dist)) {
+          best = { angle: Math.atan2(u.y - player.y, u.x - player.x), urgency: warn.urgency, dist: d };
+        }
+      }
+    }
+  }
+  if (best) return best;
+  // 2. 近接ミサイル（240px以内）を検知して警告シェブロンを表示
+  for (let i = 0; i < bullets.length; i++) {
+    const b = bullets[i];
+    if (!b || !b.alive || !b.isMissile || b.reflected) continue;
+    const d = Math.hypot(b.x - player.x, b.y - player.y);
+    if (d <= 240 && (!best || d < best.dist)) {
+      best = { angle: Math.atan2(b.y - player.y, b.x - player.x), urgency: d < 125 ? 2 : 1, dist: d };
+    }
+  }
+  return best;
+}
+
+function updateTacticalTension(realDt, isCombatRunning) {
+  // 1. 動的BGMモード更新（ボス登場着地時は一瞬の静寂を作り、戦闘開始ロックオンで一気に立ち上げる）
+  let desiredBgm = 'silent';
+  if (isCombatRunning && !isTrainingMode) {
+    if (stagePhase === 'boss_dying' || stagePhase === 'boss_entering') {
+      desiredBgm = 'silent';
+    } else if (stagePhase === 'boss_fight') {
+      const hpRatio = getBossCombinedHpRatio();
+      const anyBroken = getBossUnits().some((u) => u && u.isBroken);
+      desiredBgm = (hpRatio <= 0.5 && tacticalState.phase2ShiftDone) || anyBroken ? 'boss_phase2' : 'boss';
+    } else {
+      desiredBgm = 'mobs';
+    }
+  }
+  effects.audio.setBgmMode(desiredBgm);
+  effects.audio.updateBgm(realDt);
+
+  // HT-09システムコール＆戦闘中リアルタイム字幕タイマー
+  for (let i = tacticalState.cockpitCalls.length - 1; i >= 0; i--) {
+    tacticalState.cockpitCalls[i].timer -= realDt;
+    if (tacticalState.cockpitCalls[i].timer <= 0) {
+      tacticalState.cockpitCalls.splice(i, 1);
+    }
+  }
+  if (tacticalState.combatSubtitle) {
+    tacticalState.combatSubtitle.timer -= realDt;
+    if (tacticalState.combatSubtitle.timer <= 0) {
+      tacticalState.combatSubtitle = null;
+    }
+  }
+  for (const k of Object.keys(tacticalState.radioCooldowns)) {
+    tacticalState.radioCooldowns[k] = Math.max(0, tacticalState.radioCooldowns[k] - realDt);
+  }
+
+  if (!isCombatRunning) {
+    effects.audio.setAudioMuffle(false);
+    return;
+  }
+
+  if (tacticalState.apAlertCooldown > 0) tacticalState.apAlertCooldown = Math.max(0, tacticalState.apAlertCooldown - realDt);
+  if (tacticalState.enAlertCooldown > 0) tacticalState.enAlertCooldown = Math.max(0, tacticalState.enAlertCooldown - realDt);
+  if (tacticalState.parryStreakTimer > 0) {
+    tacticalState.parryStreakTimer = Math.max(0, tacticalState.parryStreakTimer - realDt);
+    if (tacticalState.parryStreakTimer <= 0) tacticalState.parryStreak = 0;
+  }
+  if (tacticalState.zoomPunchTimer > 0) {
+    tacticalState.zoomPunchTimer = Math.max(0, tacticalState.zoomPunchTimer - realDt);
+  }
+  if (tacticalState.breakSlowTimer > 0) {
+    tacticalState.breakSlowTimer = Math.max(0, tacticalState.breakSlowTimer - realDt);
+  }
+
+  // 2. カメラ追従（fixed: 床完全固定で酔い防止 / subtle: ±3.5px / full: ±14pxのG追従）
+  const camMode = userSettings.cameraMode || 'fixed';
+  let targetCamX = 0;
+  let targetCamY = 0;
+  if (camMode !== 'fixed') {
+    const maxCam = camMode === 'subtle' ? 3.5 : 14;
+    const velScale = camMode === 'subtle' ? 0.007 : player.dodgeTimer > 0 ? 0.022 : 0.026;
+    targetCamX = Math.max(-maxCam, Math.min(maxCam, (player.vx || 0) * velScale));
+    targetCamY = Math.max(-maxCam, Math.min(maxCam, (player.vy || 0) * velScale));
+    if (stagePhase === 'boss_fight' && boss && !isTrainingMode) {
+      const bx = boss.x ?? GAME_CONFIG.arenaWidth * 0.5;
+      const by = boss.y ?? GAME_CONFIG.arenaHeight * 0.5;
+      const bossPull = camMode === 'subtle' ? 1.2 : 4;
+      targetCamX += Math.max(-bossPull, Math.min(bossPull, (bx - player.x) * (camMode === 'subtle' ? 0.0025 : 0.008)));
+      targetCamY += Math.max(-bossPull, Math.min(bossPull, (by - player.y) * (camMode === 'subtle' ? 0.0025 : 0.008)));
+    }
+    targetCamX = Math.max(-maxCam, Math.min(maxCam, targetCamX));
+    targetCamY = Math.max(-maxCam, Math.min(maxCam, targetCamY));
+  }
+  const camLerp = 1 - Math.exp(-9 * realDt);
+  tacticalState.camX += (targetCamX - tacticalState.camX) * camLerp;
+  tacticalState.camY += (targetCamY - tacticalState.camY) * camLerp;
+  if (camMode === 'fixed' && Math.hypot(tacticalState.camX, tacticalState.camY) < 0.05) {
+    tacticalState.camX = 0;
+    tacticalState.camY = 0;
+  }
+
+  // 3. 自機AP30%以下・EN枯渇時のコックピット警告＆音のこもり
+  const hpRatio = player.maxHp > 0 ? player.hp / player.maxHp : 1;
+  const isApCrit = player.hp > 0 && hpRatio <= 0.3;
+  effects.audio.setAudioMuffle(isApCrit);
+  if (isApCrit && !tacticalState.apCriticalActive && tacticalState.apAlertCooldown <= 0) {
+    tacticalState.apAlertCooldown = 8.0;
+    pushCockpitCall('HT-09 // FRAME INTEGRITY < 30%', '#ff3b5c', 'warn');
+    triggerHt09Subtitle('apCritical', null, 1, 4.8);
+  }
+  tacticalState.apCriticalActive = isApCrit;
+
+  if (player.lowEnergyFlashTimer > 0.25 && tacticalState.enAlertCooldown <= 0 && !player.bloodMagic) {
+    tacticalState.enAlertCooldown = 5.5;
+    pushCockpitCall('HT-09 // EN DEPLETED', '#fbbf24', 'warn');
+  }
+
+  // 4. ボス強攻撃の「ピピッ！」警告＋体幹残25%以下リーチスパーク＋HP50%戦局転換の呼吸
+  const isBossBattle = stagePhase === 'boss_fight' && !isTrainingMode;
+  let targetAlert = 0;
+  if (isBossBattle) {
+    const units = getBossUnits();
+    let anyBreakReach = false;
+    for (const u of units) {
+      if (u && !u.isBroken && u.hp > 0 && u.maxPosture > 0 && u.posture > 0 && u.posture / u.maxPosture <= 0.25) {
+        anyBreakReach = true;
+      }
+      const warn = isBossUnitHeavyTelegraph(u);
+      const sig = warn ? `${u.state}:${u.phase}:${warn.key}` : '';
+      if (warn && u._lastTacticalWarnSig !== sig) {
+        u._lastTacticalWarnSig = sig;
+        effects.spawnLockOnWarning(
+          u.x,
+          u.y,
+          (u.radius || 50) + 16,
+          0.42,
+          warn.color,
+          true,
+          warn.urgency
+        );
+      } else if (!warn) {
+        u._lastTacticalWarnSig = '';
+      }
+    }
+
+    // 体幹残25%以下（ブレイク・リーチ）：不安定な琥珀スパークが漏れ続ける
+    if (anyBreakReach) {
+      tacticalState.breakReachSparkTimer -= realDt;
+      if (tacticalState.breakReachSparkTimer <= 0) {
+        tacticalState.breakReachSparkTimer = 0.11 + Math.random() * 0.08;
+        for (const u of units) {
+          if (u && !u.isBroken && u.hp > 0 && u.maxPosture > 0 && u.posture > 0 && u.posture / u.maxPosture <= 0.25) {
+            effects.spawnBreakReachSpark(u.x, u.y, u.radius || 48);
+          }
+        }
+      }
+    }
+
+    // COMPRESSOR のマイン起爆カウント開始時にも軽い警告ビープ（エンドレス複数体対応）
+    const activeMines =
+      boss && typeof boss.getAllMines === 'function'
+        ? boss.getAllMines()
+        : boss && Array.isArray(boss.mines)
+          ? boss.mines
+          : [];
+    for (const m of activeMines) {
+      if (m.alive && m.triggered && !m._warnedBeep) {
+        m._warnedBeep = true;
+        effects.spawnLockOnWarning(m.x, m.y, (m.radius || 22) + 14, 0.36, '#38d9ff', true, 1);
+      }
+    }
+
+    const bossHpRatio = getBossCombinedHpRatio();
+    if (bossHpRatio <= 0.5) {
+      targetAlert = tacticalState.phase2ShiftDone ? 1 : 0.45;
+      if (!tacticalState.bossPhase2Triggered) {
+        // 第1段階：0.32秒の収束の呼吸（静寂ダッキング＋エネルギー吸引）
+        tacticalState.bossPhase2Triggered = true;
+        tacticalState.phase2ShiftTimer = 0.32;
+        tacticalState.phase2ShiftDone = false;
+        const focusU = units.find((u) => u && u.hp > 0) || boss;
+        if (focusU) {
+          effects.spawnGatherParticles(focusU.x, focusU.y, 26, {
+            color: '#ff6b4a',
+            secondaryColor: '#ffe066',
+            radiusMin: 56,
+            radiusMax: 145,
+            lifeMin: 0.22,
+            lifeMax: 0.34,
+            size: 3.4,
+          });
+        }
+        effects.audio.playPhaseShiftCharge();
+        pushCockpitCall('HT-09 // TARGET OUTPUT SPIKE', '#ff6b4a', 'warn');
+      } else if (!tacticalState.phase2ShiftDone) {
+        tacticalState.phase2ShiftTimer -= realDt;
+        if (tacticalState.phase2ShiftTimer <= 0) {
+          // 第2段階：非ダメージ衝撃波で周囲の敵弾を優しく吹き消し、一呼吸置いてフェーズ2へ！
+          tacticalState.phase2ShiftDone = true;
+          const focusU = units.find((u) => u && u.hp > 0) || boss;
+          const fx = focusU ? focusU.x : GAME_CONFIG.arenaWidth * 0.5;
+          const fy = focusU ? focusU.y : GAME_CONFIG.arenaHeight * 0.5;
+          effects.spawnRing(fx, fy, 18, 290, '#ff6b4a', 6.5, 0.38);
+          effects.spawnRing(fx, fy, 12, 210, '#ffe066', 3.5, 0.28);
+          effects.addFlash('#ff4757', 0.16, 0.24);
+          effects.addDirectionalKick(Math.atan2(player.y - fy, player.x - fx), 6.2);
+          triggerZoomPunch(0.036, 0.34, fx, fy);
+          effects.audio.playPhaseShiftWave();
+          // 敵弾・ミサイルを非ダメージ衝撃波で綺麗に散らす（視認性リセット＆難易度上昇ゼロ）
+          for (let bi = bullets.length - 1; bi >= 0; bi--) {
+            const eb = bullets[bi];
+            if (eb && eb.owner === 'enemy' && eb.alive) {
+              effects.spawnSparks(eb.x, eb.y, 3, {
+                color: '#ffb347',
+                secondaryColor: '#ffffff',
+                speedMin: 80,
+                speedMax: 200,
+                lifeMin: 0.08,
+                lifeMax: 0.16,
+                length: 8,
+                width: 1.8,
+              });
+              bullets.splice(bi, 1);
+            }
+          }
+          if (!triggerBossCombatRadio('phase2', 3, 5.8)) {
+            triggerHt09Subtitle('phase2', null, 2, 5.0);
+          }
+        }
+      }
+      // ボスHP50%以下：断続的な黒煙＆電気スパーク（床の焦げ跡はなし）
+      tacticalState.bossSmokeTimer -= realDt;
+      if (tacticalState.bossSmokeTimer <= 0) {
+        tacticalState.bossSmokeTimer = 0.16 + Math.random() * 0.14;
+        for (const u of units) {
+          if (u && u.hp > 0 && u.hp / Math.max(1, u.maxHp) <= 0.55) {
+            effects.spawnBossDamageSmoke(u.x, u.y, u.radius || 48);
+          }
+        }
+      }
+    }
+  }
+  const alertLerp = 1 - Math.exp(-3.2 * realDt);
+  tacticalState.arenaAlertLevel += (targetAlert - tacticalState.arenaAlertLevel) * alertLerp;
+}
 
 const stats = {
   mobsDefeated: 0,
@@ -857,6 +2073,9 @@ function clientToArena(clientX, clientY) {
 // ============================================================
 function isTargetAlive(target) {
   if (!target) return false;
+  if (target.isAnomalyElite) {
+    return target === randomEventState.anomalyElite && target.alive === true && target.hp > 0;
+  }
   if (isBossEntity(target)) {
     return (stagePhase === 'boss_entering' || stagePhase === 'boss_fight') && target.hp > 0 && target.alive !== false;
   }
@@ -867,17 +2086,625 @@ function isTargetAlive(target) {
 }
 
 function getTargetableEnemies() {
+  const list = [];
   if (stagePhase === 'mobs') {
-    const list = mobs.filter((m) => m.alive);
+    for (const m of mobs) {
+      if (m.alive) list.push(m);
+    }
     if (currentMission === 4 && destructibleTarget && destructibleTarget.alive) {
       list.push(destructibleTarget);
     }
-    return list;
+  } else if (stagePhase === 'boss_entering' || stagePhase === 'boss_fight') {
+    for (const bu of getBossUnits()) {
+      list.push(bu);
+    }
   }
-  if (stagePhase === 'boss_entering' || stagePhase === 'boss_fight') {
-    return getBossUnits();
+  if (randomEventState.anomalyElite && randomEventState.anomalyElite.alive) {
+    list.push(randomEventState.anomalyElite);
   }
-  return [];
+  return list;
+}
+
+// ============================================================
+// ランクI以降 戦闘中ランダムイベント（マイルストーン達成で種類と数が段階解放）
+// ============================================================
+const randomEventState = {
+  overdriveActive: false,
+  overdriveStacks: 0,
+  beacon: null, // { x, y, radius, charge, chargeTime, life, maxLife, pulse }
+  beaconRemainingPlanned: 0,
+  beaconNextTime: 8.5,
+  beaconNextProgress: 30,
+  anomalyElite: null,
+  anomalyTimer: 0,
+  anomalyMaxTimer: 20.0,
+  anomalyRemainingPlanned: 0,
+  anomalyNextTime: 11.5,
+  anomalyNextProgress: 42,
+  anomalyCooldown: 0,
+  anomalyAllowedKinds: [],
+  anomalyForcedKind: null,
+};
+
+function resetRandomEvents(rank = 0) {
+  randomEventState.overdriveActive = false;
+  randomEventState.overdriveStacks = 0;
+  randomEventState.beacon = null;
+  randomEventState.beaconRemainingPlanned = 0;
+  randomEventState.anomalyElite = null;
+  randomEventState.anomalyTimer = 0;
+  randomEventState.anomalyRemainingPlanned = 0;
+  randomEventState.anomalyCooldown = 0;
+  randomEventState.anomalyAllowedKinds = [];
+  randomEventState.anomalyForcedKind = null;
+
+  const eligible = rank >= 1 && !isTrainingMode;
+  if (!eligible) return;
+
+  // マイルストーン達成度に応じてランダムイベントの種類と出現数を段階解放（低頻度・高リターン：従来の約1/3の出現率）
+  const msBonus = endgame.getMilestoneBonuses();
+  const maxBeacons = msBonus.overdriveMaxCount || 0;
+  if (maxBeacons > 0) {
+    let planned = 0;
+    for (let i = 0; i < maxBeacons; i++) {
+      if (Math.random() < (i === 0 ? 0.21 : 0.16)) planned += 1;
+    }
+    randomEventState.beaconRemainingPlanned = planned;
+  }
+
+  const allowedKinds = [];
+  if (msBonus.anomalyBugUnlocked) allowedKinds.push('bug');
+  if (msBonus.anomalyErrorUnlocked) allowedKinds.push('error');
+  randomEventState.anomalyAllowedKinds = allowedKinds;
+  const maxAnomalies = allowedKinds.length > 0 ? Math.max(1, msBonus.anomalyMaxCount || 1) : 0;
+  if (maxAnomalies > 0) {
+    let planned = 0;
+    for (let i = 0; i < maxAnomalies; i++) {
+      if (Math.random() < (i === 0 ? 0.21 : i === 1 ? 0.17 : 0.15)) planned += 1;
+    }
+    randomEventState.anomalyRemainingPlanned = planned;
+  }
+
+  randomEventState.beaconNextProgress = 24 + Math.random() * 20;
+  randomEventState.beaconNextTime = isSurvivalMission(currentMission) ? 5.5 + Math.random() * 3.5 : 6.5 + Math.random() * 4.5;
+  randomEventState.anomalyNextProgress = 34 + Math.random() * 20;
+  randomEventState.anomalyNextTime = isSurvivalMission(currentMission) ? 6.0 + Math.random() * 2.5 : 9.0 + Math.random() * 5.0;
+  if (randomEventState.beaconRemainingPlanned > 0 && randomEventState.anomalyRemainingPlanned > 0) {
+    if (Math.abs(randomEventState.anomalyNextTime - randomEventState.beaconNextTime) < 4.5) {
+      randomEventState.anomalyNextTime = randomEventState.beaconNextTime + 5.0;
+    }
+  }
+}
+
+function pickSafeEventPosition(minDistFromPlayer = 200) {
+  const w = GAME_CONFIG.arenaWidth;
+  const h = GAME_CONFIG.arenaHeight;
+  let tx = 160 + Math.random() * (w - 320);
+  let ty = 130 + Math.random() * (h - 260);
+  for (let tries = 0; tries < 14; tries++) {
+    const cx = 150 + Math.random() * (w - 300);
+    const cy = 120 + Math.random() * (h - 240);
+    if (Math.hypot(cx - player.x, cy - player.y) >= minDistFromPlayer) {
+      tx = cx;
+      ty = cy;
+      break;
+    }
+  }
+  return { x: tx, y: ty };
+}
+
+function spawnOverdriveBeacon() {
+  if (randomEventState.beacon || isTrainingMode) return false;
+  const pos = pickSafeEventPosition(185);
+  randomEventState.beacon = {
+    x: pos.x,
+    y: pos.y,
+    radius: 86,
+    charge: 0,
+    chargeTime: 0.8,
+    life: 24.0,
+    maxLife: 24.0,
+    pulse: 0,
+  };
+  effects.spawnRing(pos.x, pos.y, 12, 112, '#f97316', 4.5, 0.34);
+  effects.audio.playBeaconAppear();
+  pushCockpitCall('HT-09 // OVERDRIVE BEACON DETECTED', '#f97316', 'info');
+  pushCombatSubtitle(
+    'HT-09 // 管制AI',
+    'オーバードライブ・ビーコンを検知。接近・起動で敵機狂暴化と引き換えに装備・パッチ・キードロップ率が大幅に増幅する。',
+    '#fb923c',
+    5.6,
+    2,
+    false
+  );
+  pushEventBanner('⚡ OVERDRIVE BEACON 出現', '範囲内に0.8秒留まると任意起動', '#f97316');
+  return true;
+}
+
+function activateOverdrive() {
+  const bx = randomEventState.beacon ? randomEventState.beacon.x : player.x;
+  const by = randomEventState.beacon ? randomEventState.beacon.y : player.y;
+  randomEventState.overdriveActive = true;
+  randomEventState.overdriveStacks += 1;
+  const stacks = randomEventState.overdriveStacks;
+  randomEventState.beacon = null;
+
+  // 以降のスポーン＆ドロップ倍率を狂暴化＋高リターンへ更新（出現率1/3に伴い報酬ボーナスを3倍相当へ引き上げ・2基目でさらに重ね掛け）
+  const hpMul = stacks === 1 ? 1.3 : 1.24;
+  const dmgMul = stacks === 1 ? 1.25 : 1.2;
+  const posMul = stacks === 1 ? 1.25 : 1.2;
+  const eqMul = stacks === 1 ? 4.0 : 2.0;
+  const paMul = stacks === 1 ? 5.0 : 2.2;
+  if (activeDiffScaling) {
+    activeDiffScaling = {
+      ...activeDiffScaling,
+      hpMult: (activeDiffScaling.hpMult || 1) * hpMul,
+      damageMult: (activeDiffScaling.damageMult || 1) * dmgMul,
+      postureMult: (activeDiffScaling.postureMult || 1) * posMul,
+      equipDropMult: (activeDiffScaling.equipDropMult || 1) * eqMul,
+      patchDropMult: (activeDiffScaling.patchDropMult || 1) * paMul,
+      overdriveActive: true,
+      overdriveStacks: stacks,
+    };
+  }
+
+  // すでに場に出現済みの雑魚・ボスにも狂暴化（HP/攻撃/体幹UP）を即座に適用
+  const boostUnit = (u) => {
+    if (!u || (u._overdriveBoostLevel || 0) >= stacks) return;
+    u._overdriveBoostLevel = stacks;
+    if (Number.isFinite(u.maxHp) && u.maxHp > 0) {
+      u.maxHp = Math.round(u.maxHp * hpMul);
+      if (Number.isFinite(u.hp) && u.hp > 0) u.hp = Math.round(u.hp * hpMul);
+    }
+    if (Number.isFinite(u.damageMult)) {
+      u.damageMult *= dmgMul;
+    }
+    if (Number.isFinite(u.maxPosture) && u.maxPosture > 0) {
+      u.maxPosture = Math.round(u.maxPosture * posMul);
+      if (Number.isFinite(u.posture) && !u.isBroken) u.posture = Math.round(u.posture * posMul);
+    }
+  };
+  for (const m of mobs) boostUnit(m);
+  if (boss) {
+    boostUnit(boss);
+    for (const bu of getBossUnits()) boostUnit(bu);
+  }
+  if (randomEventState.anomalyElite) boostUnit(randomEventState.anomalyElite);
+
+  effects.spawnRing(bx, by, 14, 240, '#f97316', 7, 0.42);
+  effects.spawnRing(bx, by, 10, 175, '#ffe066', 4, 0.3);
+  effects.addFlash('#f97316', 0.2, 0.24);
+  effects.addDirectionalKick(Math.atan2(player.y - by, player.x - bx), 5.6);
+  effects.audio.playOverdriveActivate();
+  const stackTag = stacks > 1 ? ` x${stacks}` : '';
+  pushCockpitCall(`HT-09 // OVERDRIVE${stackTag} ACTIVE — HOSTILES ENRAGED`, '#f97316', 'warn');
+  pushCombatSubtitle(
+    'HT-09 // 管制AI',
+    stacks > 1
+      ? `オーバードライブ第${stacks}段階へ突入！ 敵機の狂暴化がさらに加速――報酬抽出率が極限領域へ到達する。`
+      : 'オーバードライブ起動。全敵機の出力・速度・耐久が暴走状態へ移行――装備・パッチ・キードロップ抽出率を最大化する。',
+    '#f97316',
+    5.4,
+    2,
+    false
+  );
+  pushEventBanner(`⚡ OVERDRIVE${stackTag} ACTIVE!`, '敵狂暴化（速度・攻撃・耐久UP） ／ 装備・パッチ・キードロップ率大幅UP!', '#f97316');
+}
+
+function spawnAnomalyElite(forceKind = null) {
+  if (randomEventState.anomalyElite || isTrainingMode) return false;
+  const pos = pickSafeEventPosition(230);
+  const pool =
+    randomEventState.anomalyAllowedKinds.length > 0
+      ? randomEventState.anomalyAllowedKinds
+      : ['bug', 'error'];
+  const kind = forceKind || pool[Math.floor(Math.random() * pool.length)];
+  const elite = kind === 'error' ? new ErrorElite(pos.x, pos.y) : new BugElite(pos.x, pos.y);
+  randomEventState.anomalyElite = elite;
+  randomEventState.anomalyTimer = 20.0;
+  randomEventState.anomalyMaxTimer = 20.0;
+
+  effects.spawnRing(pos.x, pos.y, 14, 130, elite.accent, 5.5, 0.36);
+  effects.spawnSparks(pos.x, pos.y, 24, {
+    color: elite.accent,
+    secondaryColor: '#ffffff',
+    speedMin: 140,
+    speedMax: 420,
+    spread: Math.PI * 2,
+    lifeMin: 0.14,
+    lifeMax: 0.32,
+    length: 14,
+    width: 2.5,
+  });
+  effects.addFlash(elite.accent, 0.16, 0.22);
+  effects.audio.playAnomalyWarning();
+  pushCockpitCall(`HT-09 // ANOMALY INTRUSION: ${elite.displayName}`, elite.accent, 'warn');
+  pushCombatSubtitle(
+    'HT-09 // ANOMALY ALERT',
+    kind === 'error'
+      ? '致命的エラー機「ERR-500」が乱入！ 20秒以内に排除せよ――大規模パルス後の空間転移に警戒。'
+      : '異常グリッチ機「BUG-404」が乱入！ 20秒以内に排除せよ――散弾と距離離脱に警戒。',
+    elite.accent,
+    5.6,
+    3,
+    false
+  );
+  pushEventBanner(`⚠ ANOMALY INTRUSION // ${elite.displayName}`, '20秒以内に撃破でパッチ確定＋高額ゴールド＋高ティア装備複数！', elite.accent);
+  return true;
+}
+
+function onAnomalyEliteDefeated(elite) {
+  if (!elite || elite._purgedHandled) return;
+  elite._purgedHandled = true;
+  elite.alive = false;
+  if (randomEventState.anomalyElite === elite) {
+    randomEventState.anomalyElite = null;
+    randomEventState.anomalyCooldown = 6.5;
+  }
+
+  const x = elite.x;
+  const y = elite.y;
+  const activeRank = Math.max(1, activeMissionKey ? activeMissionKey.rank : 1);
+  const msBonus = endgame.getMilestoneBonuses();
+  const rMult = activeDiffScaling ? activeDiffScaling.rewardMult : 1;
+  const goldMult = (activeDiffScaling?.goldGainMult || 1) * (1 + (msBonus.goldGainPct || 0) / 100);
+
+  // 高額ゴールド（低頻度・3倍報酬バランス）
+  const bonusGold = Math.max(1050, Math.round((1260 + activeRank * 420) * rMult * goldMult));
+  progression.addMoney(bonusGold);
+  stats.moneyGained += bonusGold;
+  runLoot.moneyGained += bonusGold;
+
+  // パッチ確定＋高ティア装備複数（報酬率に応じてスケール・従来の3倍量）
+  const dropRes = endgame.rollAnomalyPurgeDrops(activeRank, activeDiffScaling);
+  let keptEquips = 0;
+  let soldEquipsGold = 0;
+  const keptEquipNames = [];
+  dropRes.equips.forEach((eq) => {
+    const sold = endgame.tryAutoSellDroppedEquipment(eq, progression);
+    if (sold.sold) {
+      soldEquipsGold += sold.gold;
+      stats.moneyGained += sold.gold;
+      runLoot.moneyGained += sold.gold;
+      return;
+    }
+    keptEquips += 1;
+    runLoot.equips.push(eq);
+    keptEquipNames.push(endgame.getEquipmentDisplayName(eq));
+  });
+  keptEquipNames.slice(0, 4).forEach((disp, idx) => {
+    effects.spawnFloatingText(x, y - 52 - idx * 18, `★ ${disp}`, '#fbbf24', 1.08, 1.25);
+  });
+  if (keptEquipNames.length > 4) {
+    effects.spawnFloatingText(x, y - 52 - 4 * 18, `★ ほか高ティア装備 +${keptEquipNames.length - 4}`, '#fde047', 1.08, 1.25);
+  }
+  const patchCounts = new Map();
+  dropRes.patches.forEach((pId) => {
+    runLoot.patches.push(pId);
+    patchCounts.set(pId, (patchCounts.get(pId) || 0) + 1);
+  });
+  let pRow = 0;
+  patchCounts.forEach((cnt, pId) => {
+    const pDef = NS.PATCH_CATALOG && NS.PATCH_CATALOG[pId];
+    if (pDef) {
+      effects.spawnFloatingText(x + 28, y - 34 - pRow * 17, `${pDef.icon} ${pDef.name}${cnt > 1 ? ` ×${cnt}` : ''}`, pDef.color, 1.05, 1.2);
+      pRow += 1;
+    }
+  });
+
+  // 浄化エフェクト＆SE＆バナー
+  effects.spawnRing(x, y, 16, 170, '#ffe066', 7, 0.42);
+  effects.spawnRing(x, y, 10, 120, elite.accent || '#e879f9', 4.5, 0.3);
+  effects.spawnSparks(x, y, 36, {
+    color: '#ffe066',
+    secondaryColor: elite.accent || '#e879f9',
+    speedMin: 160,
+    speedMax: 580,
+    spread: Math.PI * 2,
+    lifeMin: 0.18,
+    lifeMax: 0.45,
+    length: 18,
+    width: 3.0,
+  });
+  effects.addFlash('#ffe066', 0.22, 0.24);
+  effects.addDirectionalKick(Math.atan2(player.y - y, player.x - x), 5.8);
+  effects.audio.playAnomalyPurge();
+  triggerHitstop(0.085);
+
+  const equipText =
+    keptEquips > 0 && soldEquipsGold > 0
+      ? `高ティア装備×${keptEquips}（フィルター売却+$${soldEquipsGold.toLocaleString()}）`
+      : keptEquips > 0
+        ? `高ティア装備×${keptEquips}`
+        : `高ティア装備（全自動売却 +$${soldEquipsGold.toLocaleString()}）`;
+  pushEventBanner(
+    `★ ANOMALY PURGED // ${elite.displayName} 排除！`,
+    `+$${bonusGold.toLocaleString()} ／ パッチ×${dropRes.patches.length} ／ ${equipText}`,
+    '#ffe066'
+  );
+  pushCockpitCall('HT-09 // ANOMALY PURGED — BOUNTY SECURED', '#ffe066', 'break');
+}
+
+function updateRandomEvents(dt, enemyDt) {
+  if (isTrainingMode || gameState !== 'playing') return;
+  // UBERミッションではランダムイベントは発生しない
+  if (activeMissionKey && activeMissionKey.isUber) return;
+  const activeRank = activeMissionKey ? activeMissionKey.rank : 0;
+  if (activeRank < 1) return;
+
+  const isFightPhase = stagePhase === 'mobs' || stagePhase === 'boss_fight';
+  const progressMet = (thrProgress, thrTime) => {
+    if (stagePhase === 'boss_fight' && currentMission === 11) {
+      return getBossCombinedHpRatio() <= (thrProgress > 40 ? 0.72 : 0.85) || elapsedTime >= thrTime;
+    }
+    if (isSurvivalMission(currentMission)) {
+      return survivalElapsed >= thrTime;
+    }
+    if (isDestructionMission(currentMission)) {
+      return targetsDestroyed >= 2 || elapsedTime >= thrTime;
+    }
+    if (isCaptureMission(currentMission)) {
+      return zonesCaptured >= 1 || elapsedTime >= thrTime;
+    }
+    return stageProgress >= thrProgress || elapsedTime >= thrTime;
+  };
+
+  // 1. オーバードライブ・ビーコン出現＆起動進行（マイルストーンで最大2基まで段階拡張）
+  if (
+    isFightPhase &&
+    randomEventState.beaconRemainingPlanned > 0 &&
+    !randomEventState.beacon &&
+    progressMet(randomEventState.beaconNextProgress, randomEventState.beaconNextTime)
+  ) {
+    if (spawnOverdriveBeacon()) {
+      randomEventState.beaconRemainingPlanned -= 1;
+      randomEventState.beaconNextTime = elapsedTime + 11.0 + Math.random() * 5.0;
+      randomEventState.beaconNextProgress = Math.min(95, stageProgress + 28);
+    }
+  }
+
+  if (randomEventState.beacon) {
+    const b = randomEventState.beacon;
+    b.pulse += dt * 4.5;
+    const dist = Math.hypot(player.x - b.x, player.y - b.y);
+    if (dist <= b.radius) {
+      b.charge += dt;
+      if (b.charge >= b.chargeTime) {
+        activateOverdrive();
+      }
+    } else {
+      b.charge = Math.max(0, b.charge - dt * 0.45);
+      b.life -= dt;
+      if (b.life <= 0) {
+        effects.spawnRing(b.x, b.y, b.radius * 0.5, 6, '#94a3b8', 2.5, 0.24);
+        randomEventState.beacon = null;
+      }
+    }
+  }
+
+  // 2. 異常フレーム乱入（BUG-404 / ERR-500）出現＆20秒タイムリミット更新（マイルストーンで種類＆最大3体まで拡張）
+  if (randomEventState.anomalyCooldown > 0) {
+    randomEventState.anomalyCooldown = Math.max(0, randomEventState.anomalyCooldown - dt);
+  }
+  if (
+    isFightPhase &&
+    randomEventState.anomalyRemainingPlanned > 0 &&
+    !randomEventState.anomalyElite &&
+    randomEventState.anomalyCooldown <= 0 &&
+    progressMet(randomEventState.anomalyNextProgress, randomEventState.anomalyNextTime)
+  ) {
+    if (spawnAnomalyElite(randomEventState.anomalyForcedKind)) {
+      randomEventState.anomalyRemainingPlanned -= 1;
+      randomEventState.anomalyNextTime = elapsedTime + 12.0 + Math.random() * 5.0;
+      randomEventState.anomalyNextProgress = Math.min(95, stageProgress + 24);
+    }
+  }
+
+  if (randomEventState.anomalyElite) {
+    const elite = randomEventState.anomalyElite;
+    if (!elite.alive || elite.hp <= 0) {
+      onAnomalyEliteDefeated(elite);
+      return;
+    }
+    randomEventState.anomalyTimer -= dt;
+    if (randomEventState.anomalyTimer <= 0) {
+      // 20秒経過で撤退（ペナルティなし）
+      effects.spawnRing(elite.x, elite.y, elite.radius + 18, 6, elite.accent, 3.5, 0.28);
+      effects.spawnSparks(elite.x, elite.y, 14, {
+        color: elite.accent,
+        secondaryColor: '#94a3b8',
+        speedMin: 80,
+        speedMax: 240,
+        spread: Math.PI * 2,
+        lifeMin: 0.12,
+        lifeMax: 0.26,
+        length: 10,
+        width: 2.0,
+      });
+      effects.audio.playAnomalyEscape();
+      pushCockpitCall(`HT-09 // ${elite.displayName} SIGNAL LOST`, '#94a3b8', 'info');
+      pushEventBanner(`ANOMALY ESCAPED // ${elite.displayName} 撤退`, '時間切れにより異常フレームが空間離脱', '#94a3b8');
+      elite.alive = false;
+      randomEventState.anomalyElite = null;
+      randomEventState.anomalyCooldown = 6.5;
+      return;
+    }
+
+    elite.update(enemyDt, player, GAME_CONFIG.arenaWidth, GAME_CONFIG.arenaHeight, bullets, effects);
+    tickEntityBodyBump(elite, dt, true);
+    resolveBodySeparationWith(elite, true);
+
+    // ERR-500 大規模電磁パルス判定（パリィ・ガード・回避無敵・距離離脱で対処可能）
+    if (typeof elite.consumePendingPulse === 'function') {
+      const pulse = elite.consumePendingPulse();
+      if (pulse && player.hp > 0) {
+        const d = Math.hypot(player.x - pulse.x, player.y - pulse.y);
+        if (d <= pulse.radius + player.radius) {
+          const res = player.resolveIncomingAttack(
+            pulse.x,
+            pulse.y,
+            pulse.damage,
+            'bullet',
+            effects,
+            null,
+            true
+          );
+          if (res.outcome === 'parry') {
+            effects.playParryBullet(res.contactX, res.contactY, res.attackAngle);
+            stats.bulletDeflects += 1;
+            triggerHitstop(GAME_CONFIG.hitstopParryBullet);
+            elite.applyPostureDamage(24, effects);
+          } else if (res.outcome === 'guard') {
+            effects.playGuardBlock(res.contactX, res.contactY, res.attackAngle, true);
+          } else if (res.outcome === 'guard_break') {
+            triggerHitstop(GAME_CONFIG.hitstopGuardBreak);
+          } else if (res.outcome === 'hit') {
+            effects.playHitPlayer(player.x, player.y, Math.atan2(player.y - pulse.y, player.x - pulse.x));
+            triggerHitstop(GAME_CONFIG.hitstopPlayerHit);
+          }
+        }
+      }
+    }
+  }
+}
+
+function drawOverdriveBeacon(ctx) {
+  const b = randomEventState.beacon;
+  if (!b) return;
+  const chargeRatio = Math.max(0, Math.min(1, b.charge / b.chargeTime));
+  const inside = Math.hypot(player.x - b.x, player.y - b.y) <= b.radius;
+  const pulse = 0.72 + 0.28 * Math.sin(b.pulse);
+
+  ctx.save();
+  ctx.translate(b.x, b.y);
+
+  // 起動エリア円
+  ctx.fillStyle = inside ? `rgba(249, 115, 22, ${0.14 + chargeRatio * 0.16})` : `rgba(249, 115, 22, ${0.07 * pulse})`;
+  ctx.beginPath();
+  ctx.arc(0, 0, b.radius, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.strokeStyle = inside ? '#fbbf24' : `rgba(249, 115, 22, ${0.65 * pulse})`;
+  ctx.lineWidth = inside ? 2.8 : 2.0;
+  ctx.setLineDash([10, 7]);
+  ctx.beginPath();
+  ctx.arc(0, 0, b.radius, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.setLineDash([]);
+
+  // チャージ進捗リング
+  if (chargeRatio > 0.01) {
+    ctx.strokeStyle = '#ffe066';
+    ctx.lineWidth = 4.5;
+    ctx.beginPath();
+    ctx.arc(0, 0, b.radius - 4, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * chargeRatio);
+    ctx.stroke();
+  }
+
+  // 中心の戦術ビーコン端末
+  ctx.save();
+  ctx.rotate(b.pulse * 0.45);
+  ctx.fillStyle = '#2a1208';
+  ctx.strokeStyle = inside ? '#ffe066' : '#f97316';
+  ctx.lineWidth = 2.4;
+  ctx.beginPath();
+  ctx.moveTo(0, -15);
+  ctx.lineTo(13, 0);
+  ctx.lineTo(0, 15);
+  ctx.lineTo(-13, 0);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+  ctx.restore();
+
+  ctx.fillStyle = inside ? '#ffffff' : '#fb923c';
+  ctx.beginPath();
+  ctx.arc(0, 0, 4.5, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.font = '900 10px Consolas, "Segoe UI", monospace';
+  ctx.textAlign = 'center';
+  ctx.fillStyle = inside ? '#ffe066' : '#fdba74';
+  ctx.fillText(
+    inside ? `OVERDRIVE CHARGING ${Math.round(chargeRatio * 100)}%` : '⚡ OVERDRIVE BEACON',
+    0,
+    -b.radius - 10
+  );
+  ctx.restore();
+}
+
+function drawRandomEventHudOverlay() {
+  if (gameState !== 'playing') return;
+  const w = GAME_CONFIG.arenaWidth;
+
+  // 1. オーバードライブ発動中バッジ（画面右上）
+  if (randomEventState.overdriveActive) {
+    const pulse = 0.72 + 0.28 * Math.sin(elapsedTime * 7);
+    ctx.save();
+    const bw = 186;
+    const bh = 24;
+    const bx = w - bw - 18;
+    const by = 40;
+    ctx.fillStyle = 'rgba(28, 10, 6, 0.84)';
+    ctx.fillRect(bx, by, bw, bh);
+    ctx.strokeStyle = `rgba(249, 115, 22, ${0.7 + 0.3 * pulse})`;
+    ctx.lineWidth = 1.6;
+    ctx.strokeRect(bx, by, bw, bh);
+    ctx.fillStyle = '#fb923c';
+    ctx.font = '900 11px Consolas, "Segoe UI", monospace';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(
+      `⚡ OVERDRIVE${randomEventState.overdriveStacks > 1 ? ` x${randomEventState.overdriveStacks}` : ''} // DROP UP`,
+      bx + bw * 0.5,
+      by + bh * 0.5 + 0.5
+    );
+    ctx.restore();
+  }
+
+  // 2. 異常フレーム乱入20秒カウントダウン＆HPバー（上部中央）
+  const elite = randomEventState.anomalyElite;
+  if (elite && elite.alive) {
+    const bw = 310;
+    const bh = 36;
+    const bx = (w - bw) * 0.5;
+    const by = stagePhase === 'boss_fight' ? 62 : 20;
+    const timeR = Math.max(0, Math.min(1, randomEventState.anomalyTimer / Math.max(1, randomEventState.anomalyMaxTimer)));
+    const hpR = Math.max(0, Math.min(1, elite.hp / Math.max(1, elite.maxHp)));
+    const urgent = randomEventState.anomalyTimer <= 5.0;
+
+    ctx.save();
+    ctx.fillStyle = 'rgba(12, 10, 22, 0.86)';
+    ctx.fillRect(bx, by, bw, bh);
+    ctx.strokeStyle = urgent ? '#ff4757' : elite.accent;
+    ctx.lineWidth = 1.6;
+    ctx.strokeRect(bx, by, bw, bh);
+
+    ctx.font = '900 11px Consolas, "Segoe UI", monospace';
+    ctx.textBaseline = 'middle';
+    ctx.textAlign = 'left';
+    ctx.fillStyle = elite.accent;
+    ctx.fillText(`⚠ ${elite.displayName}`, bx + 10, by + 11);
+
+    ctx.textAlign = 'right';
+    ctx.fillStyle = urgent ? '#ff6b7a' : '#ffe066';
+    ctx.fillText(`${Math.max(0, randomEventState.anomalyTimer).toFixed(1)}s`, bx + bw - 10, by + 11);
+
+    // HPバー
+    const barX = bx + 10;
+    const barW = bw - 20;
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.12)';
+    ctx.fillRect(barX, by + 20, barW, 5);
+    ctx.fillStyle = elite.accent;
+    ctx.fillRect(barX, by + 20, barW * hpR, 5);
+
+    // 残り時間バー
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.1)';
+    ctx.fillRect(barX, by + 28, barW, 3);
+    ctx.fillStyle = urgent ? '#ff4757' : '#ffe066';
+    ctx.fillRect(barX, by + 28, barW * timeR, 3);
+    ctx.restore();
+  }
 }
 
 function findNearestEnemy() {
@@ -1306,10 +3133,12 @@ function grantDefeatRewards(rewardType, x, y) {
       progression.addMoney(pruneRes.totalGold);
       stats.moneyGained += pruneRes.totalGold;
       runLoot.moneyGained += pruneRes.totalGold;
+      runLoot.autoSoldCount += pruneRes.soldCount;
+      runLoot.autoSoldGold += pruneRes.totalGold;
       effects.spawnFloatingText(
         x,
         y - 34,
-        `+$${pruneRes.totalGold}`,
+        pruneRes.totalShards > 0 ? `+$${pruneRes.totalGold} / +❖${pruneRes.totalShards}` : `+$${pruneRes.totalGold}`,
         '#fcd34d',
         0.95,
         0.85
@@ -1323,7 +3152,10 @@ function grantDefeatRewards(rewardType, x, y) {
     if (modFilterSold.sold) {
       stats.moneyGained += modFilterSold.gold;
       runLoot.moneyGained += modFilterSold.gold;
-      effects.spawnFloatingText(x, y - 34 - idx * 14, `FILTER +$${modFilterSold.gold}`, '#fcd34d', 0.85, 0.75);
+      runLoot.autoSoldCount += 1;
+      runLoot.autoSoldGold += modFilterSold.gold;
+      const shardTag = modFilterSold.shards > 0 ? ` +❖${modFilterSold.shards}` : '';
+      effects.spawnFloatingText(x, y - 34 - idx * 14, `FILTER +$${modFilterSold.gold}${shardTag}`, '#fcd34d', 0.85, 0.75);
       return;
     }
     const def = MOD_CATALOG[mod.typeId];
@@ -1340,7 +3172,7 @@ function grantDefeatRewards(rewardType, x, y) {
         1.1,
         1.15
       );
-      pushEventBanner(`★ MOD: ${dispName} (${mod.cellCount}マス)`, '', '#e879f9');
+      pushEventBanner(`★ MOD: ${dispName}`, '', '#e879f9');
       effects.playFocusToggle(true);
     }
   });
@@ -1355,34 +3187,56 @@ function grantDefeatRewards(rewardType, x, y) {
       if (eqFilterSold.sold) {
         stats.moneyGained += eqFilterSold.gold;
         runLoot.moneyGained += eqFilterSold.gold;
+        runLoot.autoSoldCount += 1;
+        runLoot.autoSoldGold += eqFilterSold.gold;
         effects.spawnFloatingText(x, y - 48 - idx * 14, `FILTER +$${eqFilterSold.gold}`, '#fcd34d', 0.85, 0.75);
         return;
       }
       runLoot.equips.push(eq);
       const disp = endgame.getEquipmentDisplayName(eq);
-      const isUltra = (eq.affixes?.length || 0) >= 6;
-      const col = isUltra ? '#fbbf24' : '#38d9ff';
-      effects.spawnRing(x, y, 12, 90, col, 5, 0.45);
-      effects.spawnFloatingText(x, y - 56 - idx * 20, `${isUltra ? '★★ ' : ''}EQUIP: ${disp}`, col, 1.15, 1.2);
-      pushEventBanner(`${isUltra ? '★★ 6補正 ' : '★ 装備: '}${disp}`, '', col);
-      effects.playFocusToggle(true);
+      if (eq.isUnique) {
+        if (typeof effects.spawnUniqueDropPillar === 'function') {
+          effects.spawnUniqueDropPillar(x + (idx % 3 - 1) * 38, y, `★ UNIQUE: ${disp}`);
+        } else {
+          effects.spawnRing(x, y, 16, 160, '#fbbf24', 7, 0.55);
+          effects.spawnFloatingText(x, y - 68 - idx * 22, `★ UNIQUE: ${disp}`, '#fef08a', 1.32, 1.8);
+        }
+        pushEventBanner(`★ UNIQUE DROP: ${disp}`, '黄金ユニーク装備を獲得！（ARCHIVE図鑑へ記録）', '#fbbf24');
+      } else {
+        const isUltra = (eq.affixes?.length || 0) >= 6;
+        const col = isUltra ? '#fbbf24' : '#38d9ff';
+        effects.spawnRing(x, y, 12, 90, col, 5, 0.45);
+        effects.spawnFloatingText(x, y - 56 - idx * 20, `${isUltra ? '★★ ' : ''}EQUIP: ${disp}`, col, 1.15, 1.2);
+        pushEventBanner(`${isUltra ? '★★ 6補正 ' : '★ 装備: '}${disp}`, '', col);
+        effects.playFocusToggle(true);
+      }
     });
 
-    const droppedKeys = endgame.rollKeyDrop(rewardType, currentMission, activeRank);
+    const droppedKeys = endgame.rollKeyDrop(rewardType, currentMission, activeRank, activeDiffScaling);
     droppedKeys.forEach((k, idx) => {
       const keyFilterSold = endgame.tryAutoSellDroppedKey(k, progression);
       if (keyFilterSold.sold) {
         stats.moneyGained += keyFilterSold.gold;
         runLoot.moneyGained += keyFilterSold.gold;
+        runLoot.autoSoldCount += 1;
+        runLoot.autoSoldGold += keyFilterSold.gold;
         effects.spawnFloatingText(x, y - 62 - idx * 14, `KEY SELL +$${keyFilterSold.gold}`, '#fcd34d', 0.85, 0.75);
         return;
       }
       runLoot.keys.push(k);
       const disp = endgame.getKeyDisplayName(k);
-      effects.spawnRing(x, y, 14, 96, '#c084fc', 5, 0.45);
-      effects.spawnFloatingText(x, y - 74 - idx * 20, `🔑 ${disp}`, '#e9d5ff', 1.15, 1.25);
-      pushEventBanner(`🔑 KEY: ${disp}`, '', '#c084fc');
-      effects.playFocusToggle(true);
+      if (k.isUber) {
+        effects.spawnRing(x, y, 16, 150, '#fbbf24', 7, 0.55);
+        effects.spawnRing(x, y, 10, 110, '#ff4d5a', 5, 0.45);
+        effects.spawnFloatingText(x, y - 78 - idx * 20, `★ ${disp} !!`, '#fef08a', 1.35, 1.6);
+        pushEventBanner(`★ UBER KEY DROPPED: ${disp}`, '消費型・雑魚戦省略・UBERボス直行', '#fbbf24');
+        effects.playFocusToggle(true);
+      } else {
+        effects.spawnRing(x, y, 14, 96, '#c084fc', 5, 0.45);
+        effects.spawnFloatingText(x, y - 74 - idx * 20, `🔑 ${disp}`, '#e9d5ff', 1.15, 1.25);
+        pushEventBanner(`🔑 KEY: ${disp}`, '', '#c084fc');
+        effects.playFocusToggle(true);
+      }
     });
   }
 
@@ -1503,7 +3357,8 @@ function updateBaseUnlocksAndGuide() {
   }
 
   // 2. ミッションカード：未アンロックは非表示、解放済みはミッションごとにキー挿入＆Rank I表記＋ホバー詳細
-  const highestUnlocked = progression.getHighestUnlockedMission();
+  const endlessUnlocked = endgame.isEndlessUnlocked(progression);
+  const highestUnlocked = endlessUnlocked ? TOTAL_MISSIONS : progression.getHighestUnlockedMission();
   if (baseSelection > highestUnlocked) {
     baseSelection = highestUnlocked;
   }
@@ -1518,13 +3373,58 @@ function updateBaseUnlocksAndGuide() {
   for (let i = 1; i <= TOTAL_MISSIONS; i++) {
     const btn = ui[`btnMission${i}`];
     if (!btn) continue;
-    const unlocked = progression.isMissionUnlocked(i);
+    const unlocked = isMissionSelectable(i);
     btn.classList.toggle('hidden', !unlocked);
     if (!unlocked) continue;
 
+    // M12 エンドレスモード専用カード（キー不要・最高クリアウェーブ表示）
+    if (isEndlessMission(i)) {
+      const bestW = endgame.endlessBestWave || 0;
+      const bestK = endgame.endlessBestBossKills || 0;
+      if (ui.endlessBestWaveBadge) {
+        ui.endlessBestWaveBadge.textContent = `BEST WAVE ${bestW}`;
+      }
+      const baseDesc = btn.dataset.missionDesc || '';
+      const tipHtml =
+        `<div class="tip-title" style="color:#e9d5ff;">∞ M12 無限試験 // ENDLESS PROVING</div>` +
+        `<div class="tip-sub" style="color:#fde047;">キー不要 / Rank XVI 相当スタート / 最高記録: WAVE ${bestW} (撃破 ${bestK}体)</div>` +
+        `<div style="font-size:11.5px;line-height:1.55;">${baseDesc}</div>` +
+        `<div class="tip-sep"></div>` +
+        `<div style="font-size:11px;color:#6ee7b7;">` +
+        `・Wave 1〜19：通常ボス1体 ／ Wave 20〜39：通常ボス2体（W39でUBER同等体力）<br>` +
+        `・Wave 40〜59：強化リセット＆UBERボス1体（少しずつ強化）<br>` +
+        `・Wave 60〜：UBERボス2体同時飛来 ／ 20・40・60の区切りで報酬量大幅UP！` +
+        `</div>`;
+      btn.setAttribute('data-tip-html', tipHtml);
+      continue;
+    }
+
     const cleared = progression.clearedMissions.has(i);
-    const mKey = endgame.getInsertedKeyForMission(i);
-    btn.classList.toggle('has-inserted-key', Boolean(mKey));
+    const normalKey = endgame.getInsertedKeyForMission(i);
+    const uberKey = endgame.getInsertedUberKeyForMission(i);
+    const uberCount = endgame.getUberKeyCountForMission(i);
+    const isUberActive = Boolean(uberKey);
+    const activeKeyForCard = uberKey || normalKey;
+    btn.classList.toggle('has-inserted-key', Boolean(normalKey) && !isUberActive);
+    if (normalKey && !isUberActive && Number.isFinite(Number(normalKey.rank))) {
+      // ランクI(白) → ランクX(黄) → ランクXVI(赤) へ滑らかに背景色を変化
+      const r = Math.max(1, Math.min(16, Number(normalKey.rank)));
+      let cR, cG, cB;
+      if (r <= 10) {
+        const t = (r - 1) / 9;
+        cR = Math.round(235 + (250 - 235) * t);
+        cG = Math.round(242 + (204 - 242) * t);
+        cB = Math.round(252 + (21 - 252) * t);
+      } else {
+        const t = (r - 10) / 6;
+        cR = Math.round(250 + (239 - 250) * t);
+        cG = Math.round(204 + (68 - 204) * t);
+        cB = Math.round(21 + (68 - 21) * t);
+      }
+      btn.style.setProperty('--key-rank-rgb', `${cR}, ${cG}, ${cB}`);
+    } else {
+      btn.style.removeProperty('--key-rank-rgb');
+    }
 
     // ミッションカードのホバーツールチップ（概要＋ミッション段階倍率＋挿入キー詳細）
     const baseDesc = btn.dataset.missionDesc || '';
@@ -1533,23 +3433,63 @@ function updateBaseUnlocksAndGuide() {
       `<div class="tip-title">${(NS.MISSION_NAMES && NS.MISSION_NAMES[i]) || `M${i}`}</div>` +
       `<div>${baseDesc}</div>` +
       `<div class="tip-sub" style="margin-top:4px;margin-bottom:0;">ミッション基礎倍率: HP x${mScale.hpMult.toFixed(2)} / 攻撃 x${mScale.damageMult.toFixed(2)} / 体幹 x${mScale.postureMult.toFixed(2)} / 報酬 x${mScale.rewardMult.toFixed(2)}</div>`;
-    if (mKey && endgameUI) {
-      tipHtml += `<div class="tip-sep"></div>${endgameUI.buildKeyTooltipHtml(mKey)}`;
+    if (activeKeyForCard && endgameUI) {
+      tipHtml += `<div class="tip-sep"></div>${endgameUI.buildKeyTooltipHtml(activeKeyForCard)}`;
     }
     btn.setAttribute('data-tip-html', tipHtml);
 
-    const launchEl = btn.querySelector('.mission-launch');
-    if (launchEl) {
-      if (mKey) launchEl.textContent = `Rank ${NS.toRoman(mKey.rank)} 出撃`;
-      else launchEl.textContent = i === 11 ? '最終出撃' : '出撃';
+    btn.classList.toggle('has-uber-key', isUberActive);
+    // ミッション名の右側：通常キー補正表示（UBERボタンがONのときはキー補正表示を消して紫色ゆらめきのみにする）
+    const modsInlineEl = btn.querySelector(`[data-mission-key-mods="${i}"]`);
+    if (modsInlineEl) {
+      if (isUberActive) {
+        modsInlineEl.innerHTML = '';
+        modsInlineEl.classList.add('hidden');
+      } else if (normalKey && Array.isArray(normalKey.mods) && normalKey.mods.length > 0) {
+        const downChips = [];
+        const upChips = [];
+        for (const pair of normalKey.mods) {
+          if (pair && pair.downside && typeof NS.formatKeyDownside === 'function') {
+            downChips.push(`<span class="mkm-chip down">▼ ${escAttr(NS.formatKeyDownside(pair.downside))}</span>`);
+          }
+          if (pair && pair.upside && typeof NS.formatKeyUpside === 'function') {
+            upChips.push(`<span class="mkm-chip up">▲ ${escAttr(NS.formatKeyUpside(pair.upside))}</span>`);
+          }
+        }
+        modsInlineEl.innerHTML =
+          (downChips.length > 0 ? `<div class="mkm-row">${downChips.join('')}</div>` : '') +
+          (upChips.length > 0 ? `<div class="mkm-row">${upChips.join('')}</div>` : '');
+        modsInlineEl.classList.remove('hidden');
+      } else {
+        modsInlineEl.innerHTML = '';
+        modsInlineEl.classList.add('hidden');
+      }
     }
 
-    // ミッション別のキー挿入ボタン（大きく＆挿入中がひと目でわかるデザイン）
+    // ミッション別のキー挿入ボタン（通常キー枠＋左側にUBER別枠トグルボタン）
     const holder = btn.querySelector(`[data-mission-key-holder="${i}"]`);
     if (holder) {
       if (endgameUnlocked) {
-        const keyTip = mKey && endgameUI ? escAttr(endgameUI.buildKeyTooltipHtml(mKey)) : 'クリックしてこのミッションにキーを挿入・変更';
-        holder.innerHTML = `<span class="mission-key-chip-btn ${mKey ? 'has-key' : ''}" data-open-mission-key="${i}" data-tip-html="${keyTip}">${mKey ? `🔑 Rank ${NS.toRoman(mKey.rank)}` : '＋ キー挿入'}</span>`;
+        const keyTip = normalKey && endgameUI ? escAttr(endgameUI.buildKeyTooltipHtml(normalKey)) : 'クリックしてこのミッションに通常キーを挿入・変更';
+        const chipCls = `mission-key-chip-btn ${normalKey ? 'has-key' : ''}`;
+        const chipLabel = normalKey ? `🔑 Rank ${NS.toRoman(normalKey.rank)}` : '＋ キー挿入';
+        const showUberBtn = uberCount > 0 || isUberActive;
+        const uberTip =
+          uberKey && endgameUI
+            ? escAttr(endgameUI.buildKeyTooltipHtml(uberKey))
+            : escAttr(`クリックでUBERキーを別枠挿入/解除（所持: ${uberCount}個 / 通常キーは外れません）`);
+        const uberBtnHtml = showUberBtn
+          ? `<span class="mission-uber-toggle-btn ${isUberActive ? 'active' : ''}" data-toggle-uber-key="${i}" data-tip-html="${uberTip}">UBER${uberCount > 0 ? ` ×${uberCount}` : ''}</span>`
+          : '';
+        holder.innerHTML = `<div style="display:flex;align-items:center;gap:6px;">${uberBtnHtml}<span class="${chipCls}" data-open-mission-key="${i}" data-tip-html="${keyTip}">${chipLabel}</span></div>`;
+        const uberBtn = holder.querySelector('[data-toggle-uber-key]');
+        uberBtn?.addEventListener('click', (ev) => {
+          ev.stopPropagation();
+          effects.unlockAudio();
+          const res = endgame.toggleUberKeyForMission(i);
+          effects.playFocusToggle(Boolean(res && res.active));
+          refreshBaseProgressionUI();
+        });
         const chip = holder.querySelector('[data-open-mission-key]');
         chip?.addEventListener('click', (ev) => {
           ev.stopPropagation();
@@ -1569,7 +3509,7 @@ function updateBaseUnlocksAndGuide() {
         let pipsHtml = '';
         for (let r = 1; r <= NS.MAX_KEY_RANK; r++) {
           const isRankCleared = endgame.getRankClearedSet(r).has(i);
-          const isInsertedHere = Boolean(mKey && mKey.rank === r);
+          const isInsertedHere = Boolean(normalKey && normalKey.rank === r);
           const cls = [
             'mission-rank-pip',
             isRankCleared ? 'cleared' : '',
@@ -1713,6 +3653,16 @@ function refreshBaseProgressionUI() {
       ui.baseEquipBadge.textContent = `武器1: ${mainSpec ? mainSpec.displayName : 'なし'} / 武器2: ${subSpec1 ? subSpec1.displayName : 'なし'}`;
     }
   }
+  if (ui.facilitySubRecords) {
+    const rec = endgame.combatRecords || {};
+    const uberCnt = endgame.getClearedUberMissionIds ? endgame.getClearedUberMissionIds().length : 0;
+    ui.facilitySubRecords.textContent = uberCnt > 0 ? `CLEAR ${rec.totalClears || 0} / UBER ${uberCnt}/7` : `CLEAR ${rec.totalClears || 0}`;
+  }
+  if (ui.facilitySubCollection) {
+    const totalUniq = Array.isArray(NS.UNIQUE_EQUIPMENT_LIST) ? NS.UNIQUE_EQUIPMENT_LIST.length : 0;
+    const gotUniq = endgame.discoveredUniqueIds ? endgame.discoveredUniqueIds.size : 0;
+    ui.facilitySubCollection.textContent = `UNIQ ${gotUniq}/${totalUniq}`;
+  }
   updateBaseUnlocksAndGuide();
   renderDifficultySelector();
 }
@@ -1723,6 +3673,10 @@ function closeBaseModals() {
   isModModalOpen = false;
   isPauseMenuOpen = false;
   isControlsModalOpen = false;
+  isRecordsModalOpen = false;
+  isCollectionModalOpen = false;
+  isKeybindModalOpen = false;
+  keybindListeningAction = null;
   selectedModUid = null;
   selectedModShape = null;
   hoverBoardCell = null;
@@ -1733,6 +3687,9 @@ function closeBaseModals() {
   ui.modModal?.classList.add('hidden');
   ui.pauseMenuModal?.classList.add('hidden');
   ui.controlsModal?.classList.add('hidden');
+  ui.recordsModal?.classList.add('hidden');
+  ui.collectionModal?.classList.add('hidden');
+  ui.keybindModal?.classList.add('hidden');
   endgameUI?.closeModals();
 }
 
@@ -1761,15 +3718,62 @@ function renderPauseMenuState() {
     ui.btnPauseBase.classList.toggle('hidden', !inCombat);
     ui.btnPauseBase.textContent = isTrainingMode ? 'ガレージへ戻る' : '基地へ帰還';
   }
+  if (ui.rangePauseMasterVol) {
+    const pct = Math.round((userSettings.masterVolume ?? 0.85) * 100);
+    ui.rangePauseMasterVol.value = String(pct);
+    if (ui.valPauseMasterVol) ui.valPauseMasterVol.textContent = `${pct}%`;
+  }
   if (ui.btnPauseToggleSe) {
-    const on = Boolean(effects.audio.enabled);
+    const on = Boolean(userSettings.sfxEnabled);
     ui.btnPauseToggleSe.textContent = on ? 'ON' : 'OFF';
     ui.btnPauseToggleSe.classList.toggle('primary', on);
+  }
+  if (ui.rangePauseSfxVol) {
+    const pct = Math.round((userSettings.sfxVolume ?? 0.85) * 100);
+    ui.rangePauseSfxVol.value = String(pct);
+    if (ui.valPauseSfxVol) ui.valPauseSfxVol.textContent = `${pct}%`;
+  }
+  if (ui.btnPauseToggleBgm) {
+    const on = Boolean(userSettings.bgmEnabled);
+    ui.btnPauseToggleBgm.textContent = on ? 'ON' : 'OFF';
+    ui.btnPauseToggleBgm.classList.toggle('primary', on);
+  }
+  if (ui.rangePauseBgmVol) {
+    const pct = Math.round((userSettings.bgmVolume ?? 0.7) * 100);
+    ui.rangePauseBgmVol.value = String(pct);
+    if (ui.valPauseBgmVol) ui.valPauseBgmVol.textContent = `${pct}%`;
+  }
+  if (ui.rangePauseAllyAlpha) {
+    const pct = Math.round((userSettings.allyEffectAlpha ?? 1.0) * 100);
+    ui.rangePauseAllyAlpha.value = String(pct);
+    if (ui.valPauseAllyAlpha) ui.valPauseAllyAlpha.textContent = `${pct}%`;
+  }
+  if (ui.btnPauseToggleHcBullets) {
+    const on = Boolean(userSettings.highContrastBullets);
+    ui.btnPauseToggleHcBullets.textContent = on ? 'ON' : 'OFF';
+    ui.btnPauseToggleHcBullets.classList.toggle('primary', on);
+  }
+  if (ui.btnPauseToggleDmgMode) {
+    const m = userSettings.damageNumberMode || 'all';
+    const labels = { all: '全表示', crit: 'クリのみ', off: 'OFF' };
+    ui.btnPauseToggleDmgMode.textContent = labels[m] || '全表示';
+    ui.btnPauseToggleDmgMode.classList.toggle('primary', m !== 'off');
+  }
+  if (ui.btnPauseToggleReduceFlash) {
+    const on = Boolean(userSettings.reduceFlash);
+    ui.btnPauseToggleReduceFlash.textContent = on ? 'ON' : 'OFF';
+    ui.btnPauseToggleReduceFlash.classList.toggle('primary', on);
   }
   if (ui.btnPauseToggleShake) {
     const on = Boolean(NS.EFFECT_CONFIG && NS.EFFECT_CONFIG.shakeEnabled);
     ui.btnPauseToggleShake.textContent = on ? 'ON' : 'OFF';
     ui.btnPauseToggleShake.classList.toggle('primary', on);
+  }
+  if (ui.btnPauseToggleCamera) {
+    const mode = userSettings.cameraMode || 'fixed';
+    const labelMap = { fixed: '固定', subtle: '控えめ', full: '標準' };
+    ui.btnPauseToggleCamera.textContent = labelMap[mode] || '固定';
+    ui.btnPauseToggleCamera.classList.toggle('primary', mode !== 'fixed');
   }
   if (ui.btnPauseToggleAutoSellMod) {
     const on = Boolean(userSettings.autoSellDupModEnabled);
@@ -1777,7 +3781,7 @@ function renderPauseMenuState() {
     ui.btnPauseToggleAutoSellMod.classList.toggle('primary', on);
   }
   if (ui.inputPauseAutoSellModKeep) {
-    ui.inputPauseAutoSellModKeep.value = String(userSettings.autoSellDupModKeep || 2);
+    ui.inputPauseAutoSellModKeep.value = String(userSettings.autoSellDupModKeep || 3);
   }
 }
 
@@ -1965,7 +3969,12 @@ function renderModModal() {
         ]
           .filter(Boolean)
           .join(' ');
-        const style = def ? `background:${def.color};border-color:#ffffffbb;` : '';
+        const isIrr = Boolean(mod && mod.irregular);
+        const style = def
+          ? isIrr
+            ? 'background:linear-gradient(135deg,#c026d3,#7e22ce);border-color:#f5d0fe;box-shadow:0 0 10px rgba(217,70,239,0.55);'
+            : `background:${def.color};border-color:#ffffffbb;`
+          : '';
         const dispName = mod ? getModDisplayName(mod) : '';
         const isAnchor = anchorLabelMap.get(key) === uid;
         const inner = !unlocked
@@ -1976,7 +3985,7 @@ function renderModModal() {
         const title = !unlocked
           ? '未開放スロット（パッチターミナルで増設パッチを使用して開放）'
           : def
-            ? `${dispName} (${mod.cellCount}マス) - クリックで取り外し`
+            ? `${dispName}（${getModEffectSummary(mod)}） - クリックで取り外し`
             : '空きマス（選択中MODをクリックで装着）';
         boardHtml += `<div class="${cls}" data-board-r="${r}" data-board-c="${c}" data-occ-uid="${uid || ''}" style="${style}" title="${title}">${inner}</div>`;
       }
@@ -2059,13 +4068,13 @@ function renderModModal() {
       `<div class="garage-stat-row"><span>射程 / 範囲</span><b>${wsNow.rangeText} / ${wsNow.areaText}</b></div>`;
   }
 
-  // 発動中のMOD合計効果サマリー（乗算：上昇 / 低下 表記）
+  // 発動中のMOD合計効果サマリー
   if (ui.modActiveSummary) {
     const ms = modManager.computeWeaponModStats(modTargetWeaponId);
     const fmtMore = (mult, label) => {
       const pct = Math.round((mult - 1) * 100);
-      if (pct > 0) return `${label} ${pct}% 上昇 (x${mult.toFixed(2)})`;
-      if (pct < 0) return `${label} ${Math.abs(pct)}% 低下 (x${mult.toFixed(2)})`;
+      if (pct > 0) return `${label} ${pct}% 上昇`;
+      if (pct < 0) return `${label} ${Math.abs(pct)}% 低下`;
       return null;
     };
     const lines = [
@@ -2094,10 +4103,9 @@ function renderModModal() {
     if (ms.ailmentChanceAddPct > 0) lines.push(`状態異常付与確率 +${ms.ailmentChanceAddPct}%`);
     if (ms.extraProjectiles > 0) lines.push(`マルチショット：追加攻撃 +${ms.extraProjectiles}`);
     if (ms.splitCount > 0) lines.push(`スプリット：着弾時最大${ms.splitCount}体へ1/4威力小弾`);
-    if (ms.pierce) lines.push(`ピアース：貫通付与`);
 
     ui.modActiveSummary.innerHTML =
-      `<div style="font-size:10.5px;font-weight:800;color:#8ea6c7;letter-spacing:0.1em;">EQUIPPED MOD EFFECTS (${ms.equippedCount}個・乗算)</div>` +
+      `<div style="font-size:10.5px;font-weight:800;color:#8ea6c7;letter-spacing:0.1em;">EQUIPPED MOD EFFECTS (${ms.equippedCount}個)</div>` +
       (lines.length > 0
         ? lines.map((l) => `<div>・${l}</div>`).join('')
         : '<div class="st-empty-note">MOD未装着です。右の一覧から選択して左のMOD枠へ配置してください。</div>');
@@ -2145,7 +4153,8 @@ function renderModModal() {
   });
 
   if (ui.modInvCaption) {
-    ui.modInvCaption.textContent = `所持MOD一覧（表示：${filtered.length} / 未装着：${unequippedAll.length}個 ／ 全所持：${modManager.inventory.length}個）`;
+    const shards = modManager.dataShards || 0;
+    ui.modInvCaption.textContent = `所持MOD一覧（表示：${filtered.length} / 未装着：${unequippedAll.length}個 ／ 全所持：${modManager.inventory.length}個 ／ ❖シャード：${shards.toLocaleString()}）`;
   }
   if (ui.btnModToggleSell) {
     ui.btnModToggleSell.textContent = `売却モード: ${modSellMode ? 'ON' : 'OFF'}`;
@@ -2154,11 +4163,14 @@ function renderModModal() {
   if (ui.modBulkSellBar) {
     ui.modBulkSellBar.classList.toggle('hidden', !modSellMode);
     let sumGold = 0;
+    let sumShards = 0;
     for (const uid of modSelectedSellUids) {
-      sumGold += modManager.getModSellPrice(modManager.getModByUid(uid));
+      const mObj = modManager.getModByUid(uid);
+      sumGold += modManager.getModSellPrice(mObj);
+      sumShards += modManager.getModSellShards ? modManager.getModSellShards(mObj) : 0;
     }
     if (ui.modSellCountText) {
-      ui.modSellCountText.textContent = `選択中: ${modSelectedSellUids.size}個 (売却額 +$${sumGold.toLocaleString()})`;
+      ui.modSellCountText.textContent = `選択中: ${modSelectedSellUids.size}個 (+$${sumGold.toLocaleString()} / +❖${sumShards.toLocaleString()} シャード)`;
     }
   }
 
@@ -2181,23 +4193,27 @@ function renderModModal() {
           const isSellSel = modSellMode && modSelectedSellUids.has(mod.uid);
           const isDupFamily = !modSellMode && modManager.hasSameFamilyEquipped(modTargetWeaponId, mod.typeId);
           const sellPrice = modManager.getModSellPrice(mod);
+          const sellShards = modManager.getModSellShards ? modManager.getModSellShards(mod) : 0;
+          const isIrr = Boolean(mod.irregular);
+          const itemColor = isIrr ? '#e879f9' : def.color;
           const previewShape = isSel && selectedModShape ? selectedModShape : mod.shape;
           const effText = getModEffectSummary(mod);
-          const tipHtml = `<div class='tip-title' style='color:${def.color};'>${dispName} (${mod.cellCount}マス)</div><div>${effText}</div>${isDupFamily ? "<div style='color:#fca5a5;margin-top:4px;'>※ 同じ種類のMODは重複装備不可</div>" : ''}`.replace(/"/g, '&quot;');
+          const modFlavor = NS.MOD_FLAVORS && NS.MOD_FLAVORS[mod.typeId] ? NS.MOD_FLAVORS[mod.typeId] : '';
+          const tipHtml = `<div class='tip-title' style='color:${itemColor};'>${dispName}</div><div>${effText}</div>${isIrr ? `<div style='font-size:10px;color:#f5d0fe;margin-top:4px;'>⚡ イレギュラーMOD（自動売却保護）</div>` : ''}${modFlavor ? `<div style='font-size:10px;color:#8aa8cc;font-style:italic;margin-top:5px;'>${modFlavor}</div>` : ''}${isDupFamily ? "<div style='color:#fca5a5;margin-top:4px;'>※ 同じ種類のMODは重複装備不可</div>" : ''}`.replace(/"/g, '&quot;');
           return `
-            <div class="mod-inv-item ${isSel ? 'selected' : ''} ${isSellSel ? 'sell-selected' : ''}" style="${isDupFamily ? 'opacity:0.55;' : ''}" data-select-mod="${mod.uid}" data-tip-html="${tipHtml}">
+            <div class="mod-inv-item ${isIrr ? 'is-irregular' : ''} ${isSel ? 'selected' : ''} ${isSellSel ? 'sell-selected' : ''}" style="${isDupFamily ? 'opacity:0.55;' : ''}" data-select-mod="${mod.uid}" data-tip-html="${tipHtml}">
               <div class="mod-inv-top">
-                ${buildModShapePreviewHtml(previewShape, def.color)}
+                ${buildModShapePreviewHtml(previewShape, itemColor)}
                 <div class="mod-inv-info">
                   <div class="mod-inv-head">
-                    <span class="mod-inv-name" style="color:${def.color};">${dispName}</span>
+                    <span class="mod-inv-name" style="color:${itemColor};">${dispName}</span>
+                    ${isIrr ? '<span class="irregular-badge">⚡イレギュラー</span>' : ''}
                     ${mod.isNew ? '<span class="new-item-badge">NEW</span>' : ''}
                   </div>
                   <div style="display:flex;gap:4px;flex-wrap:wrap;">
-                    <span class="mod-size-pill">${mod.cellCount}マス</span>
                     ${isDupFamily ? '<span class="mod-size-pill" style="border-color:#f87171;color:#fca5a5;">同種装備中</span>' : ''}
                     ${isSel ? '<span class="mod-size-pill" style="border-color:#ffe066;color:#ffe066;">選択中</span>' : ''}
-                    ${modSellMode ? `<span class="mod-size-pill" style="border-color:#ff6b4a;color:#ffb4a2;">${isSellSel ? '✓ 売却' : `$${sellPrice}`}</span>` : ''}
+                    ${modSellMode ? `<span class="mod-size-pill" style="border-color:#ff6b4a;color:#ffb4a2;">${isSellSel ? '✓ 売却' : `$${sellPrice} / ❖${sellShards}`}</span>` : ''}
                   </div>
                 </div>
               </div>
@@ -2351,6 +4367,8 @@ function updateResultButtonHighlight() {
 function goToBase(reopenGarage = false) {
   gameState = 'base';
   isTrainingMode = false;
+  hideStoryComm();
+  resetTacticalTensionState();
   activeMissionKey = null;
   activeDiffScaling = NS.getKeyRankScaling(0, []);
   activeSkillStats = computeCombinedStats(null);
@@ -2384,6 +4402,7 @@ function goToBase(reopenGarage = false) {
   inputState.subWeaponHeld = false;
 
   closeBaseModals();
+  document.getElementById('title-screen')?.classList.add('hidden');
   ui.trainingHud?.classList.add('hidden');
   ui.overlay?.classList.add('hidden');
   ui.baseScreen?.classList.remove('hidden');
@@ -2397,19 +4416,411 @@ function goToBase(reopenGarage = false) {
     console.error('[goToBase UI refresh error]', err);
   }
 
+  // 初回基地到着時：HT-09 起動アナウンス（1度きり・操作非阻害）
+  if (!endgame.hasSeenStoryEvent('intro_boot')) {
+    showStoryComm('intro_boot');
+  }
+  refreshBaseAmbientTicker(false);
+
   if (pendingKeyTutorialOnBase) {
     pendingKeyTutorialOnBase = false;
     endgameUI?.openKeyTutorial();
   } else if (pendingPatchTutorialOnBase) {
     pendingPatchTutorialOnBase = false;
     endgameUI?.openPatchTutorial();
+  } else if (endgame.claimedMilestones.has('MS-16') && !endgame.hasSeenCinematic('final_log_uber_lead')) {
+    openCinematicLog('final_log_uber_lead');
   } else if (reopenGarage) {
     openGarageModal();
   }
 }
 
+// ============================================================
+// 仮タイトル画面 ＆ 非ブロッキング通信ログ演出 ＆ アーカイブ記録ポップアップ
+// ============================================================
+function queueArchiveRecordPopup(title, sub = '基地の ARCHIVE からいつでも読み返せます') {
+  if (!title) return;
+  archiveToastQueue.push({ title, sub });
+  if (!archiveToastState) {
+    _showNextArchiveRecordPopup();
+  }
+}
+
+function _showNextArchiveRecordPopup() {
+  const el = document.getElementById('archive-record-toast');
+  const titleEl = document.getElementById('archive-toast-title');
+  const subEl = document.getElementById('archive-toast-sub');
+  const cntEl = document.getElementById('archive-toast-count');
+  if (!el || archiveToastQueue.length === 0) {
+    archiveToastState = null;
+    el?.classList.add('hidden');
+    return;
+  }
+  const next = archiveToastQueue.shift();
+  const total = endgame.getAllArchiveEntriesList().length;
+  const unlocked = endgame.getUnlockedArchiveLogs(progression).length;
+  if (titleEl) titleEl.textContent = next.title;
+  if (subEl) subEl.textContent = next.sub;
+  if (cntEl) cntEl.textContent = `${unlocked} / ${total}`;
+  el.classList.remove('hidden');
+  archiveToastState = { timer: 3.6 };
+}
+
+function showStoryComm(eventId, force = false) {
+  const ev = NS.STORY_COMM_EVENTS && NS.STORY_COMM_EVENTS[eventId];
+  if (!ev) return false;
+  if (!force && endgame.hasSeenStoryEvent(eventId)) return false;
+  const newlyRecorded = endgame.markStoryEventSeen(eventId);
+
+  const bar = document.getElementById('story-comm-bar');
+  const spk = document.getElementById('story-comm-speaker');
+  const linesEl = document.getElementById('story-comm-lines');
+  const fillEl = document.getElementById('story-comm-bar-fill');
+  if (!bar || !spk || !linesEl) return false;
+
+  bar.style.setProperty('--comm-accent', ev.accent || '#4ce8ff');
+  spk.textContent = ev.speaker || 'HT-09';
+  linesEl.innerHTML = '';
+  for (const l of ev.lines || []) {
+    const row = document.createElement('div');
+    row.textContent = l;
+    linesEl.appendChild(row);
+  }
+  const dur = ev.duration || 15.0;
+  if (fillEl) fillEl.style.width = '100%';
+  bar.classList.remove('hidden');
+  storyCommState = { eventId, timer: dur, maxTimer: dur, hovered: false };
+  effects.playFocusToggle(true);
+  if (newlyRecorded) {
+    const isBossClear = String(eventId || '').startsWith('boss_clear_');
+    queueArchiveRecordPopup(
+      ev.archiveTitle || ev.speaker,
+      isBossClear
+        ? '討伐時通信が ARCHIVE に復号・追記されました'
+        : '通信ログが ARCHIVE に記録されました'
+    );
+  }
+  return true;
+}
+
+function hideStoryComm() {
+  storyCommState = null;
+  document.getElementById('story-comm-bar')?.classList.add('hidden');
+}
+
+function showTransientRadio(speaker, lines, accent = '#5cf2ff', duration = 7.0) {
+  const bar = document.getElementById('story-comm-bar');
+  const spk = document.getElementById('story-comm-speaker');
+  const linesEl = document.getElementById('story-comm-lines');
+  const fillEl = document.getElementById('story-comm-bar-fill');
+  if (!bar || !spk || !linesEl) return false;
+  const lineArr = Array.isArray(lines) ? lines : [String(lines || '')];
+  bar.style.setProperty('--comm-accent', accent);
+  spk.textContent = speaker || 'EXAMINER';
+  linesEl.innerHTML = '';
+  for (const l of lineArr) {
+    const row = document.createElement('div');
+    row.textContent = l;
+    linesEl.appendChild(row);
+  }
+  if (fillEl) fillEl.style.width = '100%';
+  bar.classList.remove('hidden');
+  storyCommState = { eventId: 'transient', timer: duration, maxTimer: duration, hovered: false };
+  return true;
+}
+
+function showBossBattleLine(missionId, mode = 'enter', duration = 7.0, forceUber = null) {
+  const isUberFight = forceUber === null ? isCurrentFightUber() : Boolean(forceUber);
+  const cfg = isUberFight
+    ? NS.UBER_BOSS_BATTLE_LINES && NS.UBER_BOSS_BATTLE_LINES[missionId]
+    : NS.BOSS_BATTLE_LINES && NS.BOSS_BATTLE_LINES[missionId];
+  if (!cfg) return false;
+  const pool = cfg[mode];
+  if (!Array.isArray(pool) || pool.length === 0) return false;
+  const picked = pool[Math.floor(Math.random() * pool.length)];
+  if (mode === 'enter') {
+    if (isUberFight) {
+      if (endgame.recordUberBossEncounterComm(missionId)) {
+        queueArchiveRecordPopup(
+          `UBER記録：${cfg.name || `M${missionId}`}`,
+          'UBER開戦時通信が ARCHIVE「Uber記録」に記録されました（撃破で討伐後記録を復号）'
+        );
+      }
+    } else if (endgame.recordBossEncounterComm(missionId)) {
+      queueArchiveRecordPopup(
+        `試験官通信：${cfg.name || `M${missionId}`}`,
+        '開戦時通信が ARCHIVE に記録されました（撃破で討伐後記録を復号）'
+      );
+    }
+  }
+  // 一度表示されたすべてのセリフパターンをアーカイブへ自動保存（追記のみならNEW通知なし）
+  if (isUberFight) {
+    endgame.recordSeenUberBossLine(missionId, picked);
+  } else {
+    endgame.recordSeenBossLine(missionId, picked);
+  }
+  // 戦闘中の無線はウィンドウを出さず、画面下部に文字だけで表示（戦いながら読める十分な時間）
+  if (gameState === 'playing') {
+    const shortSpeaker = (cfg.speaker || cfg.name || 'EXAMINER').replace(/（[^）]*）/g, '').trim();
+    return pushCombatSubtitle(shortSpeaker, picked, cfg.accent || '#5cf2ff', Math.max(5.5, duration), 2, true);
+  }
+  return showTransientRadio(cfg.speaker, [picked], cfg.accent || '#5cf2ff', duration);
+}
+
+function refreshBaseAmbientTicker(advance = false) {
+  const list = Array.isArray(NS.BASE_AMBIENT_TICKERS) ? NS.BASE_AMBIENT_TICKERS : [];
+  const el = document.getElementById('base-ambient-ticker-text');
+  if (!el || list.length === 0) return;
+  if (advance) {
+    ambientTickerIdx = (ambientTickerIdx + 1) % list.length;
+  } else {
+    ambientTickerIdx = ambientTickerIdx % list.length;
+  }
+  el.textContent = list[ambientTickerIdx];
+  ambientTickerTimer = 9.0;
+}
+
+document.getElementById('base-ambient-ticker')?.addEventListener('click', () => {
+  refreshBaseAmbientTicker(true);
+});
+
+function hasExistingSaveProgress() {
+  return (
+    progression.level > 1 ||
+    progression.money > 0 ||
+    progression.clearedMissions.size > 0 ||
+    skillManager.allocatedIds.size > 0 ||
+    endgame.keys.length > 0
+  );
+}
+
+function updateTitleMenuHighlight() {
+  const hasSave = hasExistingSaveProgress();
+  const btnStart = document.getElementById('btn-title-start');
+  const btnNew = document.getElementById('btn-title-new');
+  const statusEl = document.getElementById('title-save-status');
+  if (btnStart) {
+    btnStart.textContent = hasSave ? '▶ CONTINUE // 継続出撃' : '▶ BOOT FRAME // 起動';
+  }
+  if (btnNew) {
+    btnNew.classList.toggle('hidden', !hasSave);
+  }
+  if (statusEl) {
+    const stage = endgame.getProgressionStage ? endgame.getProgressionStage(progression) : 0;
+    const doneMs = NS.MILESTONE_DEFS.filter((m) => endgame.isMilestoneCompleted(m.stage)).length;
+    const sg = skillManager.getStargazerById(skillManager.selectedStargazerId);
+    const sgTxt = sg ? ` ｜ ★ ${sg.name}` : '';
+    const uberCnt = endgame.getClearedUberMissionIds ? endgame.getClearedUberMissionIds().length : 0;
+    if (hasSave) {
+      const stageTag =
+        stage >= 3
+          ? '★ ALL EXAMINERS LIBERATED // FREE FLIGHT'
+          : stage === 2
+            ? 'PROTOCOL ENDED // DEEP SIMULATION DETECTED'
+            : stage === 1
+              ? 'UNDELIVERED // CIPHER VERIFICATION ACTIVE'
+              : 'QUALIFICATION IN PROGRESS';
+      statusEl.textContent = `${stageTag}  —  LV.${progression.level} ｜ MS ${doneMs}/17${uberCnt > 0 ? ` ｜ UBER ${uberCnt}/7` : ''}${sgTxt}`;
+      statusEl.style.color = stage >= 3 ? '#fde68a' : stage === 2 ? '#e9d5ff' : stage === 1 ? '#fcd34d' : '';
+      statusEl.style.borderColor = stage >= 3 ? 'rgba(251,191,36,0.55)' : stage === 2 ? 'rgba(192,132,252,0.45)' : stage === 1 ? 'rgba(251,191,36,0.35)' : '';
+    } else {
+      statusEl.textContent = 'FRAME STATUS: READY FOR INITIAL BOOT // ARSENAL-2232';
+      statusEl.style.color = '';
+      statusEl.style.borderColor = '';
+    }
+  }
+
+  const maxIdx = hasSave ? 1 : 0;
+  if (titleSelection > maxIdx) titleSelection = 0;
+  if (titleSelection < 0) titleSelection = maxIdx;
+  btnStart?.classList.toggle('selected', titleSelection === 0);
+  btnNew?.classList.toggle('selected', hasSave && titleSelection === 1);
+}
+
+function goToTitle() {
+  gameState = 'title';
+  hideStoryComm();
+  closeBaseModals();
+  if (skillTreeUI.isOpen) skillTreeUI.closeSkillTree();
+  ui.baseScreen?.classList.add('hidden');
+  ui.overlay?.classList.add('hidden');
+  ui.trainingHud?.classList.add('hidden');
+  document.getElementById('title-screen')?.classList.remove('hidden');
+  canvas.classList.remove('hide-cursor', 'focus-active');
+  // タイトル背景の自機シルエットに現在のスターゲイザーを反映
+  activeSkillStats = computeCombinedStats(null);
+  player._applySkillStats(activeSkillStats, progression.getLevelHpBonus());
+  titleSelection = 0;
+  updateTitleMenuHighlight();
+}
+
+function triggerTitleAction(idx) {
+  effects.unlockAudio();
+  if (idx === 0) {
+    effects.playFocusToggle(true);
+    goToBase();
+  } else if (idx === 1 && hasExistingSaveProgress()) {
+    const ok = window.confirm('現在のセーブデータをすべて初期化し、最初から開始しますか？');
+    if (!ok) return;
+    progression.resetAllData();
+    modManager.resetAllData();
+    skillManager.resetAllData();
+    endgame.resetAllData();
+    effects.playFocusToggle(true);
+    goToBase();
+  }
+}
+
+function renderTitleBackground(nowMs) {
+  const tCanvas = document.getElementById('title-bg-canvas');
+  if (!tCanvas) return;
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const cw = Math.max(320, window.innerWidth);
+  const ch = Math.max(240, window.innerHeight);
+  const targetW = Math.round(cw * dpr);
+  const targetH = Math.round(ch * dpr);
+  if (tCanvas.width !== targetW || tCanvas.height !== targetH) {
+    tCanvas.width = targetW;
+    tCanvas.height = targetH;
+  }
+  const tctx = tCanvas.getContext('2d');
+  if (!tctx) return;
+
+  const t = nowMs * 0.001;
+  const stage = endgame.getProgressionStage ? endgame.getProgressionStage(progression) : 0;
+  tctx.save();
+  tctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  tctx.clearRect(0, 0, cw, ch);
+
+  // 進行度ステージに応じた背景オーラ（0:初期シアン / 1:キャンペーン済アンバー / 2:最終ログ済パープル＆星屑 / 3:全UBER制覇白金＆黄金解放）
+  if (stage >= 1) {
+    const bgGrad = tctx.createRadialGradient(cw * 0.5, ch * 0.46, 30, cw * 0.5, ch * 0.46, Math.max(cw, ch) * 0.7);
+    if (stage >= 3) {
+      bgGrad.addColorStop(0, 'rgba(253, 224, 71, 0.16)');
+      bgGrad.addColorStop(0.42, 'rgba(110, 247, 255, 0.11)');
+      bgGrad.addColorStop(1, 'rgba(5, 10, 22, 0)');
+    } else if (stage === 2) {
+      bgGrad.addColorStop(0, 'rgba(192, 132, 252, 0.15)');
+      bgGrad.addColorStop(0.48, 'rgba(251, 191, 36, 0.07)');
+      bgGrad.addColorStop(1, 'rgba(5, 10, 22, 0)');
+    } else {
+      bgGrad.addColorStop(0, 'rgba(251, 191, 36, 0.10)');
+      bgGrad.addColorStop(0.55, 'rgba(56, 217, 255, 0.05)');
+      bgGrad.addColorStop(1, 'rgba(5, 10, 22, 0)');
+    }
+    tctx.fillStyle = bgGrad;
+    tctx.fillRect(0, 0, cw, ch);
+  }
+
+  // 薄い戦術グリッド
+  const grid = 48;
+  tctx.strokeStyle =
+    stage >= 3
+      ? 'rgba(253, 224, 71, 0.065)'
+      : stage === 2
+        ? 'rgba(192, 132, 252, 0.065)'
+        : stage === 1
+          ? 'rgba(251, 191, 36, 0.055)'
+          : 'rgba(76, 232, 255, 0.055)';
+  tctx.lineWidth = 1;
+  tctx.beginPath();
+  for (let x = (t * 8) % grid; x < cw; x += grid) {
+    tctx.moveTo(x, 0);
+    tctx.lineTo(x, ch);
+  }
+  for (let y = (t * 4) % grid; y < ch; y += grid) {
+    tctx.moveTo(0, y);
+    tctx.lineTo(cw, y);
+  }
+  tctx.stroke();
+
+  // Stage 2以降：深宇宙の星屑＆解放パーティクル
+  if (stage >= 2) {
+    const count = stage >= 3 ? 68 : 42;
+    for (let i = 0; i < count; i++) {
+      const seed = (i * 197.37) % 1;
+      const sx = ((seed * cw + (stage >= 3 ? Math.sin(t * 0.2 + i) * 18 : 0)) % cw + cw) % cw;
+      const sy = (((i * 0.6180339) % 1) * ch - (stage >= 3 ? t * (10 + (i % 4) * 5) : 0) + ch * 10) % ch;
+      const tw = 0.25 + 0.55 * (0.5 + 0.5 * Math.sin(t * (1.4 + (i % 5) * 0.4) + i));
+      tctx.fillStyle =
+        stage >= 3
+          ? i % 3 === 0
+            ? `rgba(254, 240, 138, ${tw})`
+            : `rgba(186, 247, 255, ${tw * 0.85})`
+          : i % 4 === 0
+            ? `rgba(233, 213, 255, ${tw})`
+            : `rgba(203, 213, 225, ${tw * 0.7})`;
+      const sz = i % 5 === 0 ? 2.6 : 1.6;
+      tctx.fillRect(sx, sy, sz, sz);
+    }
+  }
+
+  // 中央軌道レーダーリング（進行度に応じてリング数・色・演出が進化）
+  const cx = cw * 0.5;
+  const cy = ch * 0.48;
+  const baseR = Math.min(cw, ch) * 0.32;
+  const ringCount = stage >= 3 ? 5 : stage >= 1 ? 4 : 3;
+  tctx.save();
+  tctx.translate(cx, cy);
+  for (let i = 0; i < ringCount; i++) {
+    const r = baseR * (0.52 + i * 0.28);
+    const colRgb =
+      stage >= 3
+        ? i % 2 === 0
+          ? '253, 224, 71'
+          : '110, 247, 255'
+        : stage === 2
+          ? i === 2
+            ? '192, 132, 252'
+            : i === 3
+              ? '251, 191, 36'
+              : '92, 242, 255'
+          : stage === 1 && i === 3
+            ? '251, 191, 36'
+            : '92, 242, 255';
+    tctx.strokeStyle = `rgba(${colRgb}, ${Math.max(0.04, 0.16 - i * 0.025)})`;
+    tctx.lineWidth = i === 0 ? 1.8 : 1.15;
+    tctx.setLineDash(i % 2 === 1 ? [10, 12] : []);
+    tctx.save();
+    tctx.rotate(t * (i % 2 === 0 ? 0.14 : -0.1) + i);
+    tctx.beginPath();
+    tctx.arc(0, 0, r, 0, Math.PI * 2);
+    tctx.stroke();
+    tctx.restore();
+  }
+  tctx.setLineDash([]);
+
+  // 現在の自機（トップダウン人型フレーム＆スターゲイザー反映）を大きく静かに浮遊表示
+  if (typeof player.drawMechaBody === 'function') {
+    tctx.save();
+    tctx.globalAlpha = stage >= 3 ? 0.34 : 0.24;
+    tctx.rotate(-Math.PI * 0.5 + Math.sin(t * 0.55) * 0.14);
+    player.drawMechaBody(tctx, { scale: Math.min(cw, ch) / 145 });
+    tctx.restore();
+  }
+  tctx.restore();
+  tctx.restore();
+}
+
+document.getElementById('btn-title-start')?.addEventListener('click', () => triggerTitleAction(0));
+document.getElementById('btn-title-new')?.addEventListener('click', () => triggerTitleAction(1));
+document.getElementById('btn-back-to-title')?.addEventListener('click', () => {
+  effects.unlockAudio();
+  effects.playFocusToggle(false);
+  goToTitle();
+});
+const storyCommBarEl = document.getElementById('story-comm-bar');
+storyCommBarEl?.addEventListener('click', () => hideStoryComm());
+storyCommBarEl?.addEventListener('mouseenter', () => {
+  if (storyCommState) storyCommState.hovered = true;
+});
+storyCommBarEl?.addEventListener('mouseleave', () => {
+  if (storyCommState) storyCommState.hovered = false;
+});
+
 function startTrainingMode() {
   effects.unlockAudio();
+  hideStoryComm();
   if (skillTreeUI.isOpen) skillTreeUI.closeSkillTree();
   closeBaseModals();
 
@@ -2417,7 +4828,7 @@ function startTrainingMode() {
   activeMissionKey = null;
   activeDiffScaling = NS.getKeyRankScaling(0, []);
   activeSkillStats = computeCombinedStats(null);
-  const { mainSpec, subSpec1, subSpec2 } = getActiveWeaponSpecs();
+  const { mainSpec, subSpec1, subSpec2, dualSaberSpec } = getActiveWeaponSpecs();
 
   player.reset(
     GAME_CONFIG.playerStartX,
@@ -2431,6 +4842,7 @@ function startTrainingMode() {
     subSpec2,
     getSubModStats2()
   );
+  player.setDualSaberWeapon(dualSaberSpec, getDualSaberModStats());
 
   boss = new TrainingDummy(GAME_CONFIG.enemyStartX, GAME_CONFIG.enemyStartY);
   mobs = [];
@@ -2443,6 +4855,7 @@ function startTrainingMode() {
   breakWaveCooldown = 0;
   delayedPulses = [];
   mirages = [];
+  parryBarriers = [];
   destructibleTarget = null;
   captureZone = null;
   eventBanners = [];
@@ -2454,6 +4867,8 @@ function startTrainingMode() {
   focusMode = false;
   lockedTarget = null;
   hitstopTimer = 0;
+  resetTacticalTensionState();
+  resetRandomEvents(activeMissionKey ? activeMissionKey.rank : 0);
   endScreenTimer = 0;
   elapsedTime = 0;
   enemyHpLagRatio = 1;
@@ -2474,12 +4889,17 @@ function startTrainingMode() {
 function startMission(missionId = currentMission) {
   effects.unlockAudio();
   const targetId = missionId >= 1 && missionId <= TOTAL_MISSIONS ? missionId : 1;
-  if (!progression.isMissionUnlocked(targetId)) {
+  if (!isMissionSelectable(targetId)) {
     effects.playLowEnergy();
-    skillTreeUI.showToast(`M${targetId} は M${targetId - 1} をクリアすると解放されます（Shift+Dで一括解放可）`, 'info');
+    if (isEndlessMission(targetId)) {
+      skillTreeUI.showToast('M12 無限試験は「ランク XVI マイルストーン全制覇」で解放されます', 'info');
+    } else {
+      skillTreeUI.showToast(`M${targetId} は M${targetId - 1} をクリアすると解放されます（Shift+Dで一括解放可）`, 'info');
+    }
     return;
   }
   if (skillTreeUI.isOpen) skillTreeUI.closeSkillTree();
+  hideStoryComm();
   closeBaseModals();
   isTrainingMode = false;
   ui.trainingHud?.classList.add('hidden');
@@ -2500,18 +4920,28 @@ function startMission(missionId = currentMission) {
   baseSelection = currentMission;
   updateBaseMissionHighlight();
 
-  // ミッション別の挿入中キーを取得（キーは消費されない・ミッション段階倍率と乗算）
-  const insertedKey = endgame.getInsertedKeyForMission(targetId);
-  if (insertedKey) {
-    activeMissionKey = insertedKey;
-    activeDiffScaling = NS.getKeyRankScaling(insertedKey.rank, insertedKey.mods, targetId);
+  // ミッション別の有効キーを取得（M12エンドレスはキー不要、UBER別枠がONならUBERキーを消費して出撃）
+  const isEndlessRun = isEndlessMission(targetId);
+  const insertedKey = isEndlessRun ? null : endgame.getEffectiveKeyForMission(targetId);
+  const isUberRun = Boolean(!isEndlessRun && insertedKey && insertedKey.isUber);
+  if (isEndlessRun) {
+    activeMissionKey = null;
+    activeDiffScaling = NS.getKeyRankScaling(NS.MAX_KEY_RANK, [], 11, false);
+  } else if (insertedKey) {
+    if (isUberRun) {
+      activeMissionKey = endgame.consumeKey(insertedKey.uid) || { ...insertedKey };
+      activeDiffScaling = NS.getKeyRankScaling(activeMissionKey.rank, [], targetId, true);
+    } else {
+      activeMissionKey = insertedKey;
+      activeDiffScaling = NS.getKeyRankScaling(insertedKey.rank, insertedKey.mods, targetId, false);
+    }
   } else {
     activeMissionKey = null;
-    activeDiffScaling = NS.getKeyRankScaling(0, [], targetId);
+    activeDiffScaling = NS.getKeyRankScaling(0, [], targetId, false);
   }
 
   activeSkillStats = computeCombinedStats(activeMissionKey);
-  const { mainSpec, subSpec1, subSpec2 } = getActiveWeaponSpecs();
+  const { mainSpec, subSpec1, subSpec2, dualSaberSpec } = getActiveWeaponSpecs();
 
   // リザルト画面のレベル進捗＆戦利品スナップショット初期化
   runStartLevel = progression.level;
@@ -2527,7 +4957,10 @@ function startMission(missionId = currentMission) {
     milestones: [],
     facilities: [],
     unlockedMission: null,
+    autoSoldCount: 0,
+    autoSoldGold: 0,
   };
+  resetRunPerf();
 
   player.reset(
     GAME_CONFIG.playerStartX,
@@ -2541,7 +4974,8 @@ function startMission(missionId = currentMission) {
     subSpec2,
     getSubModStats2()
   );
-  boss = createBossForMission(currentMission);
+  player.setDualSaberWeapon(dualSaberSpec, getDualSaberModStats());
+  boss = isEndlessRun ? new EndlessBossController() : createBossForMission(currentMission, isUberRun);
   mobs = [];
   bullets = [];
   playerProjectiles = [];
@@ -2552,6 +4986,7 @@ function startMission(missionId = currentMission) {
   breakWaveCooldown = 0;
   delayedPulses = [];
   mirages = [];
+  parryBarriers = [];
   destructibleTarget = null;
   targetsDestroyed = 0;
   targetRespawnTimer = 0;
@@ -2578,6 +5013,8 @@ function startMission(missionId = currentMission) {
   lockedTarget = null;
 
   hitstopTimer = 0;
+  resetTacticalTensionState();
+  resetRandomEvents(activeMissionKey ? activeMissionKey.rank : 0);
   endScreenTimer = 0;
   elapsedTime = 0;
   enemyHpLagRatio = 1;
@@ -2599,7 +5036,11 @@ function startMission(missionId = currentMission) {
   inputState.subWeaponPressed = false;
   inputState.subWeaponHeld = false;
 
-  const diffTag = activeMissionKey ? `[Rank ${NS.toRoman(activeMissionKey.rank)}]` : '[NORMAL]';
+  const diffTag = isUberRun
+    ? '[★ UBER]'
+    : activeMissionKey
+      ? `[Rank ${NS.toRoman(activeMissionKey.rank)}]`
+      : '[NORMAL]';
   if (ui.waveHudTitle) {
     const titles = {
       1: `MISSION 1 ${diffTag} // ANNIHILATION (殲滅)`,
@@ -2613,18 +5054,25 @@ function startMission(missionId = currentMission) {
       9: `MISSION 9 ${diffTag} // CAPTURE (占領 0/${CAPTURE_GOAL})`,
       10: `MISSION 10 ${diffTag} // COMPRESSOR VANGUARD`,
       11: `MISSION 11 ${diffTag} // ★ FINAL BOSS VANGUARD`,
+      12: `MISSION 12 [ENDLESS] // ∞ 無限試験`,
     };
     ui.waveHudTitle.textContent = titles[currentMission] || `MISSION ${currentMission} ${diffTag}`;
   }
   if (ui.bossHudTitle) {
-    ui.bossHudTitle.textContent =
-      currentMission === 11
-        ? `★ ${boss.bossName} ${diffTag} ★`
-        : `BOSS ${diffTag} // ${boss.bossName}`;
+    ui.bossHudTitle.textContent = isEndlessRun
+      ? '∞ ENDLESS  WAVE 1  │  NEXT 15.0s  │  CLEARED 0'
+      : isUberRun
+        ? `★ ${boss.bossName} // UBER EXAMINER ★`
+        : currentMission === 11
+          ? `★ ${boss.bossName} ${diffTag} ★`
+          : `BOSS ${diffTag} // ${boss.bossName}`;
   }
 
-  // 初期敵配置：M11は即ボス戦、M1殲滅は最初から大量湧き、他ミッション（破壊/占領/耐久/前哨戦）は控えめに開始
-  if (currentMission === 11) {
+  // 初期敵配置：M12エンドレスは即Wave 1飛来、UBER＆M11は序盤雑魚戦省略で即ボス戦
+  if (isEndlessRun) {
+    stagePhase = 'boss_fight';
+    boss.startNextWave(effects, GAME_CONFIG.arenaWidth, GAME_CONFIG.arenaHeight);
+  } else if (isUberRun || currentMission === 11) {
     triggerBossSequence();
   } else if (isAnnihilationMission(currentMission)) {
     const activeRank = activeMissionKey ? activeMissionKey.rank : 0;
@@ -2678,12 +5126,15 @@ function startMission(missionId = currentMission) {
     9: 'CAPTURE',
     10: 'COMPRESSOR VANGUARD',
     11: 'FINAL ASSAULT',
+    12: 'ENDLESS PROVING',
   };
-  const introAccent = activeMissionKey
-    ? activeMissionKey.rank >= 12
-      ? '#fbbf24'
-      : '#c084fc'
-    : '#4ce8ff';
+  const introAccent = isUberRun
+    ? '#ff4d5a'
+    : activeMissionKey
+      ? activeMissionKey.rank >= 12
+        ? '#fbbf24'
+        : '#c084fc'
+      : '#4ce8ff';
   missionStartIntro = {
     elapsed: 0,
     slideDuration: 0.22,
@@ -2694,8 +5145,10 @@ function startMission(missionId = currentMission) {
     landed: false,
     lastTrailAt: -1,
     accent: introAccent,
-    code: `SORTIE // MISSION ${currentMission}${activeMissionKey ? `  [RANK ${NS.toRoman(activeMissionKey.rank)}]` : ''}`,
-    title: missionSubLabels[currentMission] || 'DEPLOY',
+    code: isUberRun
+      ? `★ UBER SORTIE // MISSION ${currentMission}  [KEY CONSUMED]`
+      : `SORTIE // MISSION ${currentMission}${activeMissionKey ? `  [RANK ${NS.toRoman(activeMissionKey.rank)}]` : ''}`,
+    title: isUberRun ? `UBER ${missionSubLabels[currentMission] || 'BOSS'}` : (missionSubLabels[currentMission] || 'DEPLOY'),
   };
   player.x = missionStartIntro.startX;
   player.y = missionStartIntro.y;
@@ -2736,7 +5189,11 @@ function renderMissionResultScreen(result) {
 
   if (ui.resultMissionMeta) {
     const mName = (NS.MISSION_NAMES && NS.MISSION_NAMES[currentMission]) || `M${currentMission}`;
-    const keyTag = activeMissionKey ? ` // 🔑 ${endgame.getKeyDisplayName(activeMissionKey)}` : ' // NORMAL';
+    const keyTag = isEndlessMission(currentMission)
+      ? ' // ∞ ENDLESS (KEYLESS)'
+      : activeMissionKey
+        ? ` // 🔑 ${endgame.getKeyDisplayName(activeMissionKey)}`
+        : ' // NORMAL';
     ui.resultMissionMeta.textContent = `${mName}${keyTag}`;
   }
 
@@ -2778,7 +5235,7 @@ function renderMissionResultScreen(result) {
               <div style="display:flex;align-items:center;gap:8px;">
                 ${buildModShapePreviewHtml(mod.shape, def.color)}
                 <div>
-                  <div style="font-weight:900;color:${def.color};">${escHtml(getModDisplayName(mod))} <span class="mod-size-pill">${mod.cellCount}マス</span></div>
+                  <div style="font-weight:900;color:${def.color};">${escHtml(getModDisplayName(mod))}</div>
                   <div style="font-size:10.5px;color:#9bb6d9;margin-top:2px;">${escHtml(getModEffectSummary(mod))}</div>
                 </div>
               </div>
@@ -2800,18 +5257,33 @@ function renderMissionResultScreen(result) {
     } else {
       ui.resultEquipsList.innerHTML = runLoot.equips
         .map((eq) => {
+          const uniqueModsHtml =
+            eq.isUnique && Array.isArray(eq.uniqueMods)
+              ? eq.uniqueMods
+                  .map(
+                    (um) =>
+                      `<div class="affix-line unique-locked"><span class="tier-badge unique-lock">🔒固有</span><span>${escHtml(NS.formatUniqueMod(um, eq.uniqueId))}</span></div>`
+                  )
+                  .join('')
+              : '';
           const affixesHtml = (eq.affixes || [])
             .map(
               (a) =>
                 `<div class="affix-line ${NS.EQUIP_AFFIX_MAP[a.id]?.isLocal ? 'local' : ''}"><span class="tier-badge t${a.tier || 5}">T${a.tier || 5}</span><span>${escHtml(NS.formatEquipAffix(a))}</span></div>`
             )
             .join('');
+          const cardStyle = eq.isUnique
+            ? 'border-color:#fbbf24;background:linear-gradient(145deg,rgba(78,52,10,0.85),rgba(28,18,6,0.94));box-shadow:0 0 18px rgba(251,191,36,0.38);'
+            : (eq.affixes?.length || 0) >= 6
+              ? 'border-color:#fbbf24;'
+              : '';
           return `
-            <div class="result-loot-item" style="${(eq.affixes?.length || 0) >= 6 ? 'border-color:#fbbf24;' : ''}">
+            <div class="result-loot-item ${eq.isUnique ? 'is-unique-loot' : ''}" style="${cardStyle}">
               <div style="display:flex;justify-content:space-between;align-items:center;">
-                <strong style="color:#f4f9ff;">${escHtml(endgame.getEquipmentDisplayName(eq))}</strong>
-                <span class="mod-size-pill">${escHtml(eq.slot)}</span>
+                <strong style="color:${eq.isUnique ? '#fef08a' : '#f4f9ff'};">${escHtml(endgame.getEquipmentDisplayName(eq))}</strong>
+                <span class="mod-size-pill" style="${eq.isUnique ? 'border-color:#fbbf24;color:#fde68a;background:rgba(251,191,36,0.18);' : ''}">${eq.isUnique ? '★ UNIQUE' : escHtml(eq.slot)}</span>
               </div>
+              ${uniqueModsHtml}
               ${affixesHtml}
             </div>
           `;
@@ -2854,6 +5326,15 @@ function renderMissionResultScreen(result) {
       }
     }
     for (const k of runLoot.keys) {
+      if (k.isUber) {
+        blocks.push(
+          `<div class="result-loot-item" style="border-color:#fbbf24;background:rgba(127,29,29,0.38);">
+            <strong style="color:#fef08a;">★ ${escHtml(endgame.getKeyDisplayName(k))}</strong>
+            <div style="font-size:10px;color:#fca5a5;">消費型・補正なし・UBERボス直行キー</div>
+          </div>`
+        );
+        continue;
+      }
       const modsHtml = (k.mods || [])
         .map(
           (p) =>
@@ -2882,6 +5363,11 @@ function finishGame(result) {
   inputState.saberHeld = false;
   inputState.subWeaponHeld = false;
   if (player) {
+    player.vx = 0;
+    player.vy = 0;
+    player.knockbackVx = 0;
+    player.knockbackVy = 0;
+    player.dodgeTimer = 0;
     player.beamActive = false;
     player.chargeNovaChanneling = false;
     player.chargeNovaTime = 0;
@@ -2893,18 +5379,66 @@ function finishGame(result) {
   focusMode = false;
   lockedTarget = null;
 
-  resultSelection = result === 'defeat' ? 0 : 1;
+  const isEndlessResult = isEndlessMission(currentMission);
+  const isUberResult = Boolean(!isEndlessResult && activeMissionKey && activeMissionKey.isUber);
+  let pendingCinematicToShow = null;
+  let shouldTriggerAllUberCredits = false;
+  let wasAllUberBeforeRun = endgame.isAllUberCleared ? endgame.isAllUberCleared() : false;
+  resultSelection = isEndlessResult ? 0 : isUberResult ? 1 : result === 'defeat' ? 0 : 1;
   updateResultButtonHighlight();
 
   canvas.classList.remove('hide-cursor', 'focus-active');
   ui.overlay.classList.remove('hidden', 'victory', 'defeat');
-  ui.overlay.classList.add(result);
-  ui.resultTitle.textContent = result === 'victory' ? 'STAGE CLEAR' : 'DEFEAT';
+  ui.overlay.classList.add(isEndlessResult ? (boss && boss.clearedWaves > 0 ? 'victory' : 'defeat') : result);
+  ui.resultTitle.textContent = isEndlessResult
+    ? `∞ ENDLESS COMPLETE — WAVE ${boss ? boss.clearedWaves : 0} ∞`
+    : isUberResult
+      ? result === 'victory'
+        ? '★ UBER CLEAR ★'
+        : 'UBER DEFEAT'
+      : result === 'victory'
+        ? 'STAGE CLEAR'
+        : 'DEFEAT';
 
   const activeRank = activeMissionKey ? activeMissionKey.rank : 0;
   let unlockSummary = [];
 
-  if (result === 'victory') {
+  if (isEndlessResult) {
+    const clearedW = boss ? boss.clearedWaves : 0;
+    const reachedW = boss ? boss.wave : 1;
+    const bKills = boss ? boss.bossKills : 0;
+    const uKills = boss ? boss.uberBossKills : 0;
+    const rec = endgame.recordEndlessRun(clearedW, bKills);
+    if (rec.isNewRecord && clearedW > 0) {
+      ui.resultTitle.textContent = `★ ENDLESS NEW RECORD — WAVE ${clearedW} ★`;
+      unlockSummary.push(`🏆 新記録達成！ BEST WAVE ${rec.bestWave}（前回 ${rec.prevBestWave}）`);
+    } else {
+      unlockSummary.push(`∞ クリアウェーブ: ${clearedW}（到達 W${reachedW} / 最高記録 W${rec.bestWave}）`);
+    }
+    const rew = endgame.grantEndlessRewards(clearedW, bKills, uKills, progression, modManager);
+    if (rew.tierStep > 0) {
+      unlockSummary.push(`★ WAVE ${rew.tierStep * 20} 節目報酬ボーナス (x${rew.tierMult.toFixed(1)})`);
+    }
+    runLoot.moneyGained += rew.gold + rew.autoSoldGold;
+    if (rew.autoSoldGold > 0) {
+      runLoot.autoSoldGold += rew.autoSoldGold;
+      runLoot.autoSoldCount += rew.autoSoldCount || 1;
+    }
+    stats.moneyGained += rew.gold + rew.autoSoldGold;
+    runLoot.xpGained += rew.xp;
+    if (rew.levelsGained > 0) stats.levelsGained += rew.levelsGained;
+    if (rew.equips.length > 0) runLoot.equips.push(...rew.equips);
+    if (rew.patches.length > 0) runLoot.patches.push(...rew.patches);
+    if (rew.mods.length > 0) {
+      runLoot.mods.push(...rew.mods);
+      stats.modsDropped += rew.mods.length;
+    }
+    if (rew.keys.length > 0) runLoot.keys.push(...rew.keys);
+    if (rew.uniques.length > 0) {
+      unlockSummary.push(`★ 黄金ユニーク装備 ×${rew.uniques.length} 獲得！`);
+      if (typeof effects.playUniqueDrop === 'function') effects.playUniqueDrop();
+    }
+  } else if (result === 'victory') {
     if (currentMission === 1 && progression.level === 1) {
       const remXp = Math.max(0, progression.getXpToNext() - progression.xp);
       if (remXp > 0) {
@@ -2923,13 +5457,16 @@ function finishGame(result) {
       unlockSummary.push(`★ M${clearInfo.unlockedMission} 解放！`);
     }
 
-    // M11クリア時：M1キーI 確定ドロップ ＆ 初回キーチュートリアル予約
+    // M11クリア時：M1キーI 確定ドロップ ＆ 初回キーチュートリアル予約＆キャンペーンクリア節目ログ
     if (currentMission === 11 && activeRank === 0) {
       const m1Key = endgame.createMissionKey(1, 1);
       runLoot.keys.push(m1Key);
       unlockSummary.push(`🔑 確定ドロップ：${endgame.getKeyDisplayName(m1Key)}`);
       if (!endgame.keyTutorialSeen) {
         pendingKeyTutorialOnBase = true;
+      }
+      if (!endgame.hasSeenCinematic('campaign_clear')) {
+        pendingCinematicToShow = 'campaign_clear';
       }
     }
 
@@ -2978,7 +5515,7 @@ function finishGame(result) {
       }
       const clearPatches = endgame.rollPatchDrop('mission_clear', activeRank, activeDiffScaling, currentMission);
       runLoot.patches.push(...clearPatches);
-      const clearKeys = endgame.rollKeyDrop('mission_clear', currentMission, activeRank);
+      const clearKeys = endgame.rollKeyDrop('mission_clear', currentMission, activeRank, activeDiffScaling);
       for (const k of clearKeys) {
         const sold = endgame.tryAutoSellDroppedKey(k, progression);
         if (sold.sold) {
@@ -2994,15 +5531,115 @@ function finishGame(result) {
     const msRes = endgame.recordMissionClear(currentMission, activeRank, progression, skillManager);
     if (msRes.newlyAchieved.length > 0) {
       runLoot.milestones.push(...msRes.newlyAchieved);
-      unlockSummary.push(`🏆 マイルストーン達成 ×${msRes.newlyAchieved.length}`);
+      unlockSummary.push(`🏆 マイルストーン達成 ×${msRes.newlyAchieved.length}（📁 ARCHIVEログ復号！）`);
+      for (const msDef of msRes.newlyAchieved) {
+        const logEnt = (NS.ARCHIVE_LOGS || []).find((l) => l.stage === msDef.stage);
+        if (logEnt) {
+          queueArchiveRecordPopup(logEnt.title, '機密ログが復号され ARCHIVE に記録されました');
+        }
+      }
       if (msRes.newlyAchieved.some((m) => m.stage === 3) && !endgame.patchTutorialSeen) {
         pendingPatchTutorialOnBase = true;
       }
+      if (msRes.newlyAchieved.some((m) => m.stage === 16) && !endgame.hasSeenCinematic('final_log_uber_lead')) {
+        pendingCinematicToShow = 'final_log_uber_lead';
+      }
+    }
+
+    // 初回ボス撃破時：試験官の短い断片ログ＆M11エンドゲーム移行通信（1回限り・自動ARCHIVE記録）
+    // UBERボス撃破時は専用のUBER討伐通信＆ARCHIVE「Uber記録」復号を実行
+    if (isUberResult && isBossMission(currentMission)) {
+      const uCfg = NS.UBER_BOSS_BATTLE_LINES && NS.UBER_BOSS_BATTLE_LINES[currentMission];
+      const newlyUberClear = endgame.markUberBossCleared(currentMission);
+      if (uCfg) {
+        if (newlyUberClear && Array.isArray(uCfg.clearLines) && uCfg.clearLines.length > 0) {
+          showTransientRadio(uCfg.speaker, uCfg.clearLines, uCfg.accent || '#c084fc', 18.0);
+          queueArchiveRecordPopup(
+            `UBER記録：${uCfg.name || `M${currentMission}`}`,
+            'UBER討伐時通信が ARCHIVE「Uber記録」に復号・追記されました'
+          );
+        } else if (Math.random() < 0.75) {
+          showBossBattleLine(currentMission, 'victoryRepeat', 11.0, true);
+        }
+      }
+    } else {
+      const commKey = `boss_clear_${currentMission}`;
+      if (NS.STORY_COMM_EVENTS && NS.STORY_COMM_EVENTS[commKey]) {
+        const showedFirst = showStoryComm(commKey);
+        if (!showedFirst && Math.random() < 0.65) {
+          showBossBattleLine(currentMission, 'victoryRepeat', 11.0, false);
+        }
+      }
+    }
+
+    // クリア時の断片記録（SCRAP）を100%確定回収（周回・確率抽選なし）
+    const clearedScraps = endgame.unlockDeterministicScrapsForClear(currentMission, activeRank);
+    for (const sc of clearedScraps) {
+      unlockSummary.push(`📁 断片記録回収：${sc.title}`);
+      queueArchiveRecordPopup(sc.title, `断片記録が ARCHIVE に記録されました（${sc.date}）`);
+    }
+  } else if (result === 'defeat' && isBossMission(currentMission) && (stagePhase === 'boss_fight' || stagePhase === 'boss_entering')) {
+    // ボス戦で敗北したときの試験官からのひと言（UBER時は専用セリフ）
+    showBossBattleLine(currentMission, 'defeat', 13.0, isUberResult);
+  }
+
+  // 戦績レコード更新（最速タイム・ノーダメ・DPS・連続パリィ・スターゲイザー制覇）
+  const noDamageAchieved = runPerf.hitsTaken === 0 && !survivalTookDamage;
+  const avgDps = elapsedTime > 0.2 ? runPerf.totalDamage / elapsedTime : 0;
+  const recSummary = endgame.recordCombatSummary({
+    missionId: currentMission,
+    isVictory: result === 'victory',
+    isEndless: isEndlessResult,
+    isUber: isUberResult,
+    rank: activeRank,
+    clearTimeSec: elapsedTime,
+    noDamage: result === 'victory' && noDamageAchieved,
+    kills: stats.mobsDefeated + (result === 'victory' && isBossMission(currentMission) ? 1 : 0),
+    parries: stats.meleeParries + stats.bulletDeflects,
+    maxParryChain: runPerf.maxParryChain,
+    peakDps: runPerf.peakDps,
+    stargazerId: skillManager.selectedStargazerId || null,
+  });
+  runPerf.lastRecordResult = { ...recSummary, avgDps, noDamageAchieved };
+
+  if (result === 'victory' && isUberResult && recSummary.isAllUberNow && (!wasAllUberBeforeRun || !endgame.hasSeenCinematic('all_uber_credits'))) {
+    shouldTriggerAllUberCredits = true;
+  }
+
+  // リザルト戦果バッジ行（NEW RECORD / NO DAMAGE / 平均＆瞬間DPS / 最大連続パリィ / 自動売却サマリー）
+  if (ui.resultPerfRow) {
+    const chips = [];
+    if (result === 'victory' && !isEndlessResult && recSummary.isNewBestTime) {
+      const prevTxt = recSummary.prevBestTime !== null ? ` (前回 ${recSummary.prevBestTime.toFixed(1)}s)` : '';
+      chips.push(`<span class="result-perf-chip record">🏆 NEW RECORD ${elapsedTime.toFixed(1)}s${prevTxt}</span>`);
+    }
+    if (result === 'victory' && !isEndlessResult && noDamageAchieved) {
+      chips.push(`<span class="result-perf-chip nodmg">✦ NO DAMAGE</span>`);
+    }
+    if (avgDps > 0) {
+      chips.push(`<span class="result-perf-chip">AVG DPS ${Math.round(avgDps).toLocaleString()}</span>`);
+    }
+    if (runPerf.peakDps > 0) {
+      chips.push(`<span class="result-perf-chip">PEAK DPS ${Math.round(runPerf.peakDps).toLocaleString()}</span>`);
+    }
+    if (runPerf.maxParryChain >= 2) {
+      chips.push(`<span class="result-perf-chip">MAX PARRY CHAIN ×${runPerf.maxParryChain}</span>`);
+    }
+    if (runLoot.autoSoldCount > 0 || runLoot.autoSoldGold > 0) {
+      chips.push(`<span class="result-perf-chip autosell">FILTER自動売却 ${runLoot.autoSoldCount}件 (+$${runLoot.autoSoldGold.toLocaleString()})</span>`);
+    }
+    if (chips.length > 0) {
+      ui.resultPerfRow.innerHTML = chips.join('');
+      ui.resultPerfRow.classList.remove('hidden');
+    } else {
+      ui.resultPerfRow.innerHTML = '';
+      ui.resultPerfRow.classList.add('hidden');
     }
   }
 
-  ui.resultStats.textContent =
-    `TIME ${elapsedTime.toFixed(1)}s  |  MOBS ${stats.mobsDefeated}  |  PARRY ${stats.meleeParries}  |  DEFLECT ${stats.bulletDeflects}  |  BREAK ${stats.breaks}`;
+  ui.resultStats.textContent = isEndlessResult
+    ? `WAVE ${boss ? boss.wave : 1} (CLEAR ${boss ? boss.clearedWaves : 0})  |  BOSS ${boss ? boss.bossKills : 0}${boss && boss.uberBossKills > 0 ? ` (UBER ${boss.uberBossKills})` : ''}  |  TIME ${elapsedTime.toFixed(1)}s  |  PARRY ${stats.meleeParries}  |  BREAK ${stats.breaks}`
+    : `TIME ${elapsedTime.toFixed(1)}s  |  MOBS ${stats.mobsDefeated}  |  PARRY ${stats.meleeParries}  |  DEFLECT ${stats.bulletDeflects}  |  BREAK ${stats.breaks}`;
 
   if (ui.resultGains) {
     const gainParts = [];
@@ -3030,6 +5667,13 @@ function finishGame(result) {
     }
   } catch (err) {
     console.error('[finishGame audio/fx error]', err);
+  }
+
+  // 節目ログ演出・全UBER制覇スタッフロールの自動再生
+  if (shouldTriggerAllUberCredits) {
+    setTimeout(() => openCreditsModal(true), 700);
+  } else if (pendingCinematicToShow) {
+    setTimeout(() => openCinematicLog(pendingCinematicToShow), 550);
   }
 }
 
@@ -3108,16 +5752,42 @@ function pollGamepad() {
     inputState.stickAimAngle = Math.atan2(ry, rx);
   }
 
-  // ボタン読み取り
-  const btnA = readButton(gp, 0); // 回避 / メニュー決定
-  const btnX = readButton(gp, 2); // セイバー
-  const btnY = readButton(gp, 3); // 回復
-  const btnLB = readButton(gp, 4); // シールド（弾き・防御）
-  const btnRB = readButton(gp, 5); // セイバー
-  const btnLT = readButton(gp, 6); // シールド（弾き・防御）
-  const btnRT = readButton(gp, 7); // サブ装備
+  // ゲームパッドのキーコンフィグ入力待ち中なら、押されたボタンを即リマップ
+  if (isKeybindModalOpen && keybindListeningAction && keybindActiveTab === 'gamepad') {
+    for (let bi = 0; bi < (gp.buttons?.length || 0); bi++) {
+      if (readButton(gp, bi)) {
+        userSettings.padBinds[keybindListeningAction] = bi;
+        keybindListeningAction = null;
+        saveUserSettings();
+        effects.playUiEquip();
+        renderKeybindModal();
+        break;
+      }
+    }
+    return {
+      moveX: 0,
+      moveY: 0,
+      dodgePressed: false,
+      saberPressed: false,
+      shieldPressed: false,
+      shieldHeld: false,
+      healPressed: false,
+      subWeaponPressed: false,
+      subWeaponHeld: false,
+    };
+  }
+
+  // ボタン読み取り（キーコンフィグ反映）
+  const pb = userSettings.padBinds || DEFAULT_PADBINDS;
+  const btnA = readButton(gp, pb.dodge ?? 0); // 回避 / メニュー決定
+  const btnX = readButton(gp, pb.saber ?? 2); // セイバー
+  const btnY = readButton(gp, pb.heal ?? 3); // 回復
+  const btnLB = readButton(gp, pb.shield ?? 4); // シールド（弾き・防御）
+  const btnRB = pb.saberAlt >= 0 ? readButton(gp, pb.saberAlt) : false; // セイバー(予備)
+  const btnLT = pb.shieldAlt >= 0 ? readButton(gp, pb.shieldAlt) : false; // シールド(予備)
+  const btnRT = readButton(gp, pb.subWeapon ?? 7); // サブ装備
   const btnStart = readButton(gp, 9); // メニュー決定
-  const btnR3 = readButton(gp, 11); // ロックオン切替
+  const btnR3 = readButton(gp, pb.focus ?? 11); // ロックオン切替
 
   const saberNow = btnX || btnRB;
   const shieldNow = btnLB || btnLT;
@@ -3174,6 +5844,11 @@ function pollGamepad() {
     skillTreeUI.isTestModalOpen ||
     isPauseMenuOpen ||
     isControlsModalOpen ||
+    isRecordsModalOpen ||
+    isCollectionModalOpen ||
+    isKeybindModalOpen ||
+    isCinematicLogOpen ||
+    isCreditsOpen ||
     isShopOpen ||
     isGarageOpen ||
     isModModalOpen ||
@@ -3193,9 +5868,36 @@ function pollGamepad() {
   }
 
   // 基地画面・リザルト画面でのパッド操作
+  if (gameState === 'title') {
+    if (navYChanged) {
+      const hasSave = hasExistingSaveProgress();
+      const count = hasSave ? 2 : 1;
+      titleSelection = (titleSelection + navY + count) % count;
+      updateTitleMenuHighlight();
+    }
+    if (confirmPressed) {
+      triggerTitleAction(titleSelection);
+    }
+    return {
+      moveX: 0,
+      moveY: 0,
+      aimX: 0,
+      aimY: 0,
+      saberPressed: false,
+      saberHeld: false,
+      shieldPressed: false,
+      shieldHeld: false,
+      dodgePressed: false,
+      healPressed: false,
+      focusPressed: false,
+      subWeaponPressed: false,
+      subWeaponHeld: false,
+    };
+  }
+
   if (gameState === 'base') {
     if (navYChanged) {
-      const maxUnlocked = progression.getHighestUnlockedMission();
+      const maxUnlocked = endgame.isEndlessUnlocked(progression) ? TOTAL_MISSIONS : progression.getHighestUnlockedMission();
       baseSelection = ((baseSelection - 1 + navY + maxUnlocked) % maxUnlocked) + 1;
       updateBaseMissionHighlight();
     }
@@ -3257,7 +5959,7 @@ for (let mId = 1; mId <= TOTAL_MISSIONS; mId++) {
   const btn = ui[`btnMission${mId}`];
   if (btn) {
     btn.addEventListener('mouseenter', () => {
-      if (!progression.isMissionUnlocked(mId)) return;
+      if (!isMissionSelectable(mId)) return;
       baseSelection = mId;
       updateBaseMissionHighlight();
     });
@@ -3389,7 +6091,10 @@ ui.btnModClearNew?.addEventListener('click', () => {
 });
 ui.btnModSellSelectFiltered?.addEventListener('click', () => {
   const list = Array.isArray(window.__lastFilteredMods) ? window.__lastFilteredMods : [];
-  for (const m of list) modSelectedSellUids.add(m.uid);
+  for (const m of list) {
+    if (m.irregular) continue; // イレギュラーMODは一括全選択から除外して保護
+    modSelectedSellUids.add(m.uid);
+  }
   renderModModal();
 });
 ui.btnModSellClear?.addEventListener('click', () => {
@@ -3403,7 +6108,8 @@ ui.btnModSellExec?.addEventListener('click', () => {
     progression.addMoney(res.totalGold);
     modSelectedSellUids.clear();
     effects.playFocusToggle(true);
-    skillTreeUI.showToast(`MOD ${res.soldCount}個を売却（+$${res.totalGold.toLocaleString()}）`, 'success');
+    const shardTxt = res.totalShards > 0 ? ` / +❖${res.totalShards.toLocaleString()} データシャード` : '';
+    skillTreeUI.showToast(`MOD ${res.soldCount}個を売却（+$${res.totalGold.toLocaleString()}${shardTxt}）`, 'success');
     renderModModal();
     refreshBaseProgressionUI();
   }
@@ -3462,14 +6168,80 @@ ui.btnPauseBase?.addEventListener('click', () => {
   togglePauseMenu(false);
   goToBase(reopenGarage);
 });
+ui.rangePauseMasterVol?.addEventListener('input', () => {
+  const pct = Math.max(0, Math.min(100, Number(ui.rangePauseMasterVol.value) || 0));
+  userSettings.masterVolume = pct / 100;
+  if (ui.valPauseMasterVol) ui.valPauseMasterVol.textContent = `${pct}%`;
+  effects.unlockAudio();
+  saveUserSettings();
+});
 ui.btnPauseToggleSe?.addEventListener('click', () => {
-  effects.audio.enabled = !effects.audio.enabled;
-  if (effects.audio.enabled) {
+  userSettings.sfxEnabled = !userSettings.sfxEnabled;
+  saveUserSettings();
+  if (userSettings.sfxEnabled) {
     effects.unlockAudio();
-    effects.playFocusToggle(true);
+    effects.playUiClick();
   }
+  renderPauseMenuState();
+});
+ui.rangePauseSfxVol?.addEventListener('input', () => {
+  const pct = Math.max(0, Math.min(100, Number(ui.rangePauseSfxVol.value) || 0));
+  userSettings.sfxVolume = pct / 100;
+  if (ui.valPauseSfxVol) ui.valPauseSfxVol.textContent = `${pct}%`;
+  effects.unlockAudio();
+  saveUserSettings();
+});
+ui.rangePauseSfxVol?.addEventListener('change', () => {
+  effects.unlockAudio();
+  effects.playUiClick();
+});
+ui.btnPauseToggleBgm?.addEventListener('click', () => {
+  userSettings.bgmEnabled = !userSettings.bgmEnabled;
+  effects.unlockAudio();
+  saveUserSettings();
+  effects.playUiClick();
+  renderPauseMenuState();
+});
+ui.rangePauseBgmVol?.addEventListener('input', () => {
+  const pct = Math.max(0, Math.min(100, Number(ui.rangePauseBgmVol.value) || 0));
+  userSettings.bgmVolume = pct / 100;
+  if (ui.valPauseBgmVol) ui.valPauseBgmVol.textContent = `${pct}%`;
+  effects.unlockAudio();
+  saveUserSettings();
+});
+ui.rangePauseAllyAlpha?.addEventListener('input', () => {
+  const pct = Math.max(25, Math.min(100, Number(ui.rangePauseAllyAlpha.value) || 100));
+  userSettings.allyEffectAlpha = pct / 100;
+  if (ui.valPauseAllyAlpha) ui.valPauseAllyAlpha.textContent = `${pct}%`;
+  saveUserSettings();
+});
+ui.btnPauseToggleHcBullets?.addEventListener('click', () => {
+  userSettings.highContrastBullets = !userSettings.highContrastBullets;
+  effects.unlockAudio();
+  effects.playUiClick();
   saveUserSettings();
   renderPauseMenuState();
+});
+ui.btnPauseToggleDmgMode?.addEventListener('click', () => {
+  const order = ['all', 'crit', 'off'];
+  const idx = order.indexOf(userSettings.damageNumberMode || 'all');
+  userSettings.damageNumberMode = order[(idx + 1) % order.length];
+  effects.unlockAudio();
+  effects.playUiClick();
+  saveUserSettings();
+  renderPauseMenuState();
+});
+ui.btnPauseToggleReduceFlash?.addEventListener('click', () => {
+  userSettings.reduceFlash = !userSettings.reduceFlash;
+  effects.unlockAudio();
+  effects.playUiClick();
+  saveUserSettings();
+  renderPauseMenuState();
+});
+ui.btnPauseOpenKeybind?.addEventListener('click', () => {
+  effects.unlockAudio();
+  effects.playUiClick();
+  openKeybindModal();
 });
 ui.btnPauseToggleShake?.addEventListener('click', () => {
   if (NS.EFFECT_CONFIG) {
@@ -3477,6 +6249,20 @@ ui.btnPauseToggleShake?.addEventListener('click', () => {
   }
   effects.unlockAudio();
   effects.playFocusToggle(Boolean(NS.EFFECT_CONFIG && NS.EFFECT_CONFIG.shakeEnabled));
+  saveUserSettings();
+  renderPauseMenuState();
+});
+ui.btnPauseToggleCamera?.addEventListener('click', () => {
+  const order = ['fixed', 'subtle', 'full'];
+  const curIdx = order.indexOf(userSettings.cameraMode || 'fixed');
+  userSettings.cameraMode = order[(curIdx + 1) % order.length];
+  if (NS.EFFECT_CONFIG) NS.EFFECT_CONFIG.cameraMode = userSettings.cameraMode;
+  if (userSettings.cameraMode === 'fixed') {
+    tacticalState.camX = 0;
+    tacticalState.camY = 0;
+  }
+  effects.unlockAudio();
+  effects.playFocusToggle(userSettings.cameraMode !== 'fixed');
   saveUserSettings();
   renderPauseMenuState();
 });
@@ -3495,14 +6281,15 @@ ui.inputPauseAutoSellModKeep?.addEventListener('change', () => {
 });
 ui.btnPauseRunAutoSellMod?.addEventListener('click', () => {
   effects.unlockAudio();
-  const limit = Math.max(1, Math.min(99, Math.floor(Number(ui.inputPauseAutoSellModKeep?.value) || userSettings.autoSellDupModKeep || 2)));
+  const limit = Math.max(1, Math.min(99, Math.floor(Number(ui.inputPauseAutoSellModKeep?.value) || userSettings.autoSellDupModKeep || 3)));
   userSettings.autoSellDupModKeep = limit;
   saveUserSettings();
   const res = modManager.pruneDuplicateMods(limit);
   if (res.soldCount > 0) {
     progression.addMoney(res.totalGold);
     effects.playFocusToggle(true);
-    skillTreeUI.showToast(`同種・同形状MOD ${res.soldCount}個を自動売却（+$${res.totalGold.toLocaleString()}）`, 'success');
+    const shardTxt = res.totalShards > 0 ? ` / +❖${res.totalShards.toLocaleString()} シャード` : '';
+    skillTreeUI.showToast(`同種・同形状MOD ${res.soldCount}個を自動売却（+$${res.totalGold.toLocaleString()}${shardTxt}）`, 'success');
     syncStatsAndUI();
     if (isModModalOpen) renderModModal();
     if (endgameUI && endgameUI.isGarageOpen) endgameUI.renderGarageModal();
@@ -3531,9 +6318,7 @@ endgameUI = new EndgameUIController({
   startMission,
   closeAllModals: closeBaseModals,
   onDataChanged: () => {
-    syncStatsAndUI();
-    if (isShopOpen) renderShopModal();
-    if (isGarageOpen) renderGarageModal();
+    scheduleSyncStatsAndUI();
     if (isModModalOpen) renderModModal();
   },
 });
@@ -3642,6 +6427,69 @@ window.addEventListener('keydown', (e) => {
     return;
   }
 
+  // スタッフロールが開いている時
+  if (isCreditsOpen) {
+    if (e.code === 'Escape') {
+      e.preventDefault();
+      closeCreditsModal();
+    } else if (e.code === 'Space' && !e.repeat) {
+      e.preventDefault();
+      toggleCreditsSpeed();
+    }
+    return;
+  }
+
+  // 節目ログ演出モーダルが開いている時
+  if (isCinematicLogOpen) {
+    if (e.code === 'Escape') {
+      e.preventDefault();
+      closeCinematicLog();
+    } else if ((e.code === 'Enter' || e.code === 'Space') && !e.repeat) {
+      e.preventDefault();
+      advanceOrCloseCinematicLog();
+    }
+    return;
+  }
+
+  // キーコンフィグモーダルが開いている時
+  if (isKeybindModalOpen) {
+    e.preventDefault();
+    if (keybindListeningAction && keybindActiveTab === 'keyboard') {
+      if (e.code === 'Escape') {
+        keybindListeningAction = null;
+        effects.playUiCancel();
+        renderKeybindModal();
+      } else if (e.code === 'Backspace' && (keybindListeningAction === 'attackKey' || keybindListeningAction === 'guardKey' || keybindListeningAction === 'subWeaponAlt')) {
+        userSettings.keybinds[keybindListeningAction] = '';
+        keybindListeningAction = null;
+        saveUserSettings();
+        effects.playUiEquip();
+        renderKeybindModal();
+      } else {
+        userSettings.keybinds[keybindListeningAction] = e.code;
+        keybindListeningAction = null;
+        saveUserSettings();
+        effects.playUiEquip();
+        renderKeybindModal();
+      }
+      return;
+    }
+    if (e.code === 'Escape') {
+      closeKeybindModal();
+    }
+    return;
+  }
+
+  // 戦績レコード・コレクションモーダルが開いている時
+  if (isRecordsModalOpen || isCollectionModalOpen) {
+    if (e.code === 'Escape') {
+      e.preventDefault();
+      closeBaseModals();
+      effects.playUiCancel();
+    }
+    return;
+  }
+
   // 図解操作ガイドが開いている時
   if (isControlsModalOpen) {
     if (e.code === 'Escape') {
@@ -3698,8 +6546,25 @@ window.addEventListener('keydown', (e) => {
     return;
   }
 
+  if (gameState === 'title') {
+    const hasSave = hasExistingSaveProgress();
+    if (e.code === 'ArrowUp' || e.code === 'KeyW') {
+      e.preventDefault();
+      titleSelection = hasSave ? (titleSelection + 1) % 2 : 0;
+      updateTitleMenuHighlight();
+    } else if (e.code === 'ArrowDown' || e.code === 'KeyS' || e.code === 'Tab') {
+      e.preventDefault();
+      titleSelection = hasSave ? (titleSelection + 1) % 2 : 0;
+      updateTitleMenuHighlight();
+    } else if ((e.code === 'Enter' || e.code === 'Space') && !e.repeat) {
+      e.preventDefault();
+      triggerTitleAction(titleSelection);
+    }
+    return;
+  }
+
   if (gameState === 'base') {
-    const maxUnlocked = progression.getHighestUnlockedMission();
+    const maxUnlocked = endgame.isEndlessUnlocked(progression) ? TOTAL_MISSIONS : progression.getHighestUnlockedMission();
     if (e.code === 'ArrowUp' || e.code === 'KeyW') {
       e.preventDefault();
       baseSelection = ((baseSelection - 2 + maxUnlocked) % maxUnlocked) + 1;
@@ -3737,23 +6602,32 @@ window.addEventListener('keydown', (e) => {
     return;
   }
 
-  if (e.code === 'Space') {
+  const kb = userSettings.keybinds || DEFAULT_KEYBINDS;
+  if (e.code === kb.dodge) {
     e.preventDefault();
     if (!e.repeat) {
       inputState.dodgePressed = true;
     }
   }
 
-  if (e.code === 'KeyT' && !e.repeat) {
+  if (e.code === kb.focus && !e.repeat) {
     toggleFocusMode();
   }
 
-  if (e.code === 'KeyR' && !e.repeat) {
+  if (e.code === kb.heal && !e.repeat) {
     inputState.healPressed = true;
   }
 
-  if ((e.code === 'KeyQ' || e.code === 'KeyF') && !e.repeat) {
+  if ((e.code === kb.subWeapon || (kb.subWeaponAlt && e.code === kb.subWeaponAlt)) && !e.repeat) {
     inputState.subWeaponPressed = true;
+  }
+
+  if (kb.attackKey && e.code === kb.attackKey && !e.repeat) {
+    inputState.saberPressed = true;
+  }
+
+  if (kb.guardKey && e.code === kb.guardKey && !e.repeat) {
+    inputState.shieldPressed = true;
   }
 
   keys.add(e.code);
@@ -3846,7 +6720,114 @@ function resolveBodySeparationWith(entity, isBoss) {
   }
 }
 
+function triggerBarrierParryRewards(barrier, type = 'bullet') {
+  if (!player || player.hp <= 0) return;
+  player.parryFlashTimer = 0.18;
+  if (!player.bloodMagic) {
+    const baseGain =
+      type === 'melee'
+        ? PLAYER_CONFIG.parryMeleeEnergyGain
+        : PLAYER_CONFIG.parryBulletEnergyGain;
+    const pctGain =
+      player.parryEnergyRestorePct > 0
+        ? player.maxEnergy * (player.parryEnergyRestorePct / 100)
+        : 0;
+    player.restoreEnergy(baseGain + pctGain);
+  }
+  if (player.healOnParry > 0 && player.hp < player.maxHp) {
+    player.hp = Math.min(player.maxHp, player.hp + player.healOnParry * player.getEffectiveLifeRecoveryMult());
+  }
+  if (player.skillStats && player.skillStats.masterChargeEnabled) {
+    player._gainCharge('master', effects, false);
+  }
+  if (player.skillStats && player.skillStats.ammoOnParryPct > 0) {
+    player.generateSubAmmoByRatio(player.skillStats.ammoOnParryPct, effects, 'PARRY');
+  }
+  if (player.parryExplosion) {
+    triggerPostureExplosion(barrier.x, barrier.y, 195, 30, '#ffe066', 'PARRY BLAST!');
+  }
+}
+
+function normalizeBarrierAngleDiff(diff) {
+  let d = diff;
+  while (d > Math.PI) d -= Math.PI * 2;
+  while (d < -Math.PI) d += Math.PI * 2;
+  return d;
+}
+
+function pointHitsArcBarrier(pb, px, py, objRadius = 0) {
+  const dx = px - pb.x;
+  const dy = py - pb.y;
+  const dist = Math.hypot(dx, dy);
+  const thick = pb.thickness || 13;
+  if (Math.abs(dist - pb.radius) > thick + objRadius) return false;
+  const ang = Math.atan2(dy, dx);
+  const halfArc = (pb.arcAngle || Math.PI * 0.5) * 0.5;
+  const angPad = Math.atan2(objRadius + 4, Math.max(12, pb.radius));
+  return Math.abs(normalizeBarrierAngleDiff(ang - pb.angle)) <= halfArc + angPad;
+}
+
+function projectileHitsArcBarrier(pb, proj) {
+  const r = proj.radius || 6;
+  if (pointHitsArcBarrier(pb, proj.x, proj.y, r)) return true;
+  if (proj.prevX !== undefined && proj.prevY !== undefined) {
+    const mx = (proj.prevX + proj.x) * 0.5;
+    const my = (proj.prevY + proj.y) * 0.5;
+    if (pointHitsArcBarrier(pb, mx, my, r)) return true;
+    if (pointHitsArcBarrier(pb, proj.prevX, proj.prevY, r)) return true;
+  }
+  return false;
+}
+
+function meleeHitsArcBarrier(pb, melee) {
+  const halfArc = (pb.arcAngle || Math.PI * 0.5) * 0.5;
+  const thick = pb.thickness || 13;
+  // 短い弧のバリア上の5点をサンプリングし、弧の面が近接攻撃範囲に触れたときだけパリィ成立
+  for (let s = -2; s <= 2; s++) {
+    const a = pb.angle + (s / 2) * halfArc;
+    const bx = pb.x + Math.cos(a) * pb.radius;
+    const by = pb.y + Math.sin(a) * pb.radius;
+    if (sectorIntersectsCircle(melee.x, melee.y, melee.angle, melee.arcAngle, melee.range, bx, by, thick)) {
+      return { hit: true, contactX: bx, contactY: by };
+    }
+  }
+  return { hit: false, contactX: pb.x, contactY: pb.y };
+}
+
 function handleEnemyMeleeAgainstPlayer(attacker, melee) {
+  // ユニーク翼「アエギスヴェール」：Uターン設置の短い弧パリィバリアが敵の近接攻撃をパリィ
+  if (parryBarriers.length > 0) {
+    for (const pb of parryBarriers) {
+      if (pb.parriedMeleeIds.has(attacker)) continue;
+      const mHit = meleeHitsArcBarrier(pb, melee);
+      if (mHit.hit) {
+        pb.parriedMeleeIds.add(attacker);
+        const attackAngle = Math.atan2(attacker.y - mHit.contactY, attacker.x - mHit.contactX);
+        const cx = mHit.contactX;
+        const cy = mHit.contactY;
+        triggerBarrierParryRewards(pb, 'melee');
+        if (activeSkillStats && activeSkillStats.parryInflictsMagnet) {
+          inflictMagnetAilment(attacker);
+        }
+        const parryRes = attacker.onMeleeParried(cx, cy, effects);
+        effects.playParryMelee(cx, cy, attackAngle);
+        effects.spawnFloatingText(cx, cy - 22, 'BARRIER PARRY!', '#fde047', 1.0, 0.55);
+        stats.meleeParries += 1;
+        triggerHitstop(0.042);
+        if (parryRes && parryRes.executed && stagePhase === 'mobs') {
+          const idx = mobs.indexOf(attacker);
+          if (idx >= 0) mobs.splice(idx, 1);
+          onMobDefeated(attacker);
+          triggerHitstop(GAME_CONFIG.hitstopBreak);
+        } else if (parryRes && parryRes.broke) {
+          stats.breaks += 1;
+          triggerHitstop(GAME_CONFIG.hitstopBreak);
+        }
+        return;
+      }
+    }
+  }
+
   if (
     !sectorIntersectsCircle(
       melee.x,
@@ -3879,6 +6860,21 @@ function handleEnemyMeleeAgainstPlayer(attacker, melee) {
     const parryRes = attacker.onMeleeParried(player.x, player.y, effects);
     effects.playParryMelee(res.contactX, res.contactY, res.attackAngle);
     stats.meleeParries += 1;
+    // パリィ瞬間の一拍のキレ（極短ヒットストップ＋微ズームパンチ＋連続弾きコール）
+    triggerHitstop(0.042);
+    triggerZoomPunch(0.022, 0.22, res.contactX, res.contactY);
+    tacticalState.parryStreak += 1;
+    tacticalState.parryStreakTimer = 4.2;
+    if (tacticalState.parryStreak >= 2) {
+      pushCockpitCall(`HT-09 // DEFLECTION SYNC x${tacticalState.parryStreak}`, '#6ef7ff', 'info');
+      if (stagePhase === 'boss_fight' && !isTrainingMode) {
+        if (!triggerBossCombatRadio('parry', 1, 5.0)) {
+          triggerHt09Subtitle('parryStreak', null, 1, 4.5);
+        }
+      }
+    } else if (stagePhase === 'boss_fight' && !isTrainingMode && isBossEntity(attacker) && !(parryRes && parryRes.broke)) {
+      triggerBossCombatRadio('parry', 1, 4.8);
+    }
     if (parryRes && parryRes.executed && stagePhase === 'mobs') {
       const idx = mobs.indexOf(attacker);
       if (idx >= 0) mobs.splice(idx, 1);
@@ -3898,12 +6894,22 @@ function handleEnemyMeleeAgainstPlayer(attacker, melee) {
     triggerHitstop(GAME_CONFIG.hitstopGuardBreak);
   } else if (res.outcome === 'hit') {
     attacker.markMeleeResolved();
-    effects.playHitPlayer(player.x, player.y);
+    if (melee.onHitDebuff && typeof player.applyUberDebuff === 'function') {
+      player.applyUberDebuff(melee.onHitDebuff.kind, melee.onHitDebuff, effects);
+    }
+    if (melee.onHitAilment && typeof player.addPlayerAilmentBuildup === 'function') {
+      player.addPlayerAilmentBuildup(melee.onHitAilment.kind, melee.onHitAilment.amount || 45, effects);
+    }
+    effects.playHitPlayer(player.x, player.y, Math.atan2(player.y - attacker.y, player.x - attacker.x));
     triggerHitstop(GAME_CONFIG.hitstopPlayerHit);
   }
 }
 
 function onMobDefeated(mob) {
+  if (mob && mob.isAnomalyElite) {
+    onAnomalyEliteDefeated(mob);
+    return;
+  }
   stats.mobsDefeated += 1;
   player.onEnemyDefeated(effects);
   grantDefeatRewards(mob.rewardType || 'mob_shooter', mob.x, mob.y);
@@ -4239,7 +7245,8 @@ function tryApplyAilmentsOnHit(target, hitDamage, damageTypes = [], modAilment =
         a.aftershockBuildup += baseBuildupGain * aEff;
         if (a.aftershockBuildup >= threshold) {
           a.aftershockBuildup = 0;
-          a.aftershockCooldownTimer = AILMENT_CONFIG.aftershockCooldown;
+          const cdRed = Math.max(0, Number(s?.aftershockCooldownRedSec) || 0);
+          a.aftershockCooldownTimer = Math.max(0.1, AILMENT_CONFIG.aftershockCooldown - cdRed);
           player.triggerAilmentDamageBuff(effects);
           triggerAftershockBurst(target, s);
         }
@@ -4360,6 +7367,7 @@ function ensureHeatBurn(entity) {
   if (!entity.heatBurn) {
     entity.heatBurn = {
       dps: 0,
+      effectiveDps: 0,
       decayRate: 6.0,
       tickInterval: 0.1,
       tickTimer: 0,
@@ -4553,6 +7561,7 @@ function updateHeatAreasAndDamage(dt) {
         hb.dps *= decay;
         if (hb.dps < 1.0) {
           hb.dps = 0;
+          hb.effectiveDps = 0;
           hb.burnDuration = 0;
           hb.heatCritActive = false;
           hb.heatCritTimer = 0;
@@ -4604,6 +7613,11 @@ function updateHeatAreasAndDamage(dt) {
         if (hc.isCrit) {
           player.onPlayerCriticalHit(['thermal'], effects);
           effects.spawnFloatingText(t.x, t.y - (t.radius || 18) - 24, 'HEAT CRIT!', '#ffe066', 1.0, 0.45);
+          // ユニークビーム「サルフォリア」：熱ダメージでクリティカル発生時、焼却者スタックを得る
+          if (activeSkillStats && activeSkillStats.heatCritGrantsIncinerator) {
+            player.incineratorStacks = (player.incineratorStacks || 0) + 1;
+            effects.spawnFloatingText(player.x, player.y - 54, `焼却者 x${player.incineratorStacks}`, '#fbbf24', 0.95, 0.55);
+          }
         }
       }
       if (hb.heatCritActive) heatCritMult = hb.heatCritMult || 1;
@@ -4613,6 +7627,7 @@ function updateHeatAreasAndDamage(dt) {
     }
 
     const effectiveHeatDps = hb.dps * heatDurMult * heatCritMult;
+    hb.effectiveDps = effectiveHeatDps;
     if (effectiveHeatDps > highestActiveHeatDps) highestActiveHeatDps = effectiveHeatDps;
     const frameDmg = applyModBreakBonus(effectiveHeatDps * dt, t, mainMod);
     // 熱ダメージ体幹付与：高火力ビルドで体幹削りが暴走しないよう緩やかなスケール＋毎秒基礎上限(12/s)を設定
@@ -4642,12 +7657,12 @@ function updateHeatAreasAndDamage(dt) {
       }
 
       if (res.defeated) {
-        // CL-61-01: 熱ダメージで死亡させたとき、敵の周囲に同DPSの広範囲熱エリアを2秒間発生させる
-        if (activeSkillStats && activeSkillStats.thermalKillSpreadsHeatArea && hb.dps > 0) {
+        // CL-61-01: 熱ダメージで死亡させたとき、敵の周囲に同DPSの熱エリア（基礎半径210px）を2秒間発生させる
+        if (activeSkillStats && activeSkillStats.thermalKillSpreadsHeatArea && (hb.effectiveDps || hb.dps) > 0) {
           const dur = activeSkillStats.thermalKillHeatDuration || 2.0;
           const heatAreaMult = evalBucket(1, activeSkillStats?.heatArea, 0.3);
           const spreadR = Math.max(210, ((t.radius || 18) + 175) * player.getEffectiveAllAreaMult() * heatAreaMult);
-          spawnGroundHeatArea(t.x, t.y, spreadR, hb.dps, dur);
+          spawnGroundHeatArea(t.x, t.y, spreadR, hb.effectiveDps || hb.dps, dur);
           effects.spawnRing(t.x, t.y, 12, spreadR, '#ff6b35', 4.5, 0.28);
         }
         if (t === destructibleTarget) {
@@ -4664,7 +7679,7 @@ function updateHeatAreasAndDamage(dt) {
 
   if (gameState !== 'playing') return;
 
-  // CL-61-02: 現在与えている最も高い熱ダメージの3%に等しい値を、ライフとして回復する
+  // CL-61-02 / ユニークビーム「血熱還流炉」: 現在与えている最も高い熱ダメージのX%に等しい値を、ライフとして回復する
   if (
     activeSkillStats &&
     activeSkillStats.heatLeechHighestPct > 0 &&
@@ -4676,29 +7691,44 @@ function updateHeatAreasAndDamage(dt) {
       highestActiveHeatDps * (activeSkillStats.heatLeechHighestPct / 100) * player.getEffectiveLifeRecoveryMult();
     player.hp = Math.min(player.maxHp, player.hp + leechRate * dt);
   }
+  // ユニークビーム「サルフォリア」単独時（SM-69未取得）：ビーム非照射かつ全敵鎮火時に焼却者スタックを安全リセット
+  if (
+    activeSkillStats &&
+    activeSkillStats.heatCritGrantsIncinerator &&
+    !player.incineratorKeystone &&
+    !player.beamActive &&
+    highestActiveHeatDps <= 0.5 &&
+    player.incineratorStacks > 0
+  ) {
+    player.incineratorStacks = 0;
+  }
 }
 
 function drawEnemyHeatEffects(ctx) {
   const targets = getTargetableEnemies();
   for (const t of targets) {
     const hb = t.heatBurn;
-    if (!hb || hb.dps <= 0.5) continue;
-    const intensity = Math.max(0.15, Math.min(1, hb.dps / Math.max(1, hb.maxDpsRef)));
+    const dispDps = hb ? (hb.effectiveDps > 0 ? hb.effectiveDps : hb.dps) : 0;
+    if (!hb || dispDps <= 0.5) continue;
+    const intensity = Math.max(0.15, Math.min(1.25, dispDps / Math.max(1, hb.maxDpsRef)));
+    const clampedInt = Math.min(1, intensity);
     ctx.save();
     ctx.translate(t.x, t.y);
     ctx.globalCompositeOperation = 'lighter';
-    ctx.strokeStyle = `rgba(255, ${Math.round(90 + 95 * intensity)}, 36, ${0.75 * intensity})`;
-    ctx.lineWidth = 2.5 + 3 * intensity;
+    ctx.strokeStyle = `rgba(255, ${Math.round(90 + 95 * clampedInt)}, 36, ${0.75 * clampedInt})`;
+    ctx.lineWidth = 2.5 + 3 * clampedInt;
     ctx.beginPath();
     ctx.arc(0, 0, t.radius + 3 + Math.sin(elapsedTime * 28) * 1.5, 0, Math.PI * 2);
     ctx.stroke();
 
     ctx.globalCompositeOperation = 'source-over';
     ctx.font = '800 10.5px "Segoe UI", system-ui, sans-serif';
-    const heatTxt = `🔥${Math.round(hb.dps)}/s`;
+    const heatTxt = `🔥${Math.round(dispDps)}/s`;
     const nearRight = t.x + t.radius + 54 > GAME_CONFIG.arenaWidth;
     ctx.textAlign = nearRight ? 'right' : 'left';
-    ctx.fillStyle = hb.inHeatArea ? '#ffb347' : '#ff7b54';
+    const isRamped = hb.dps > 0 && dispDps >= hb.dps * 1.2;
+    const isDecayed = hb.dps > 0 && dispDps <= hb.dps * 0.72;
+    ctx.fillStyle = isRamped ? '#ffe066' : isDecayed ? '#fb923c' : hb.inHeatArea ? '#ffb347' : '#ff7b54';
     ctx.fillText(heatTxt, nearRight ? -t.radius - 8 : t.radius + 8, -4);
     ctx.restore();
   }
@@ -4877,8 +7907,11 @@ function triggerPulseWave(x, y, config, isEcho = false, modStatsOverride = null,
   const effPosture = config.postureDamage * (subMod.postureMore || 1);
 
   const isChainPulse = Boolean(opts && opts.chainState && (opts.depth || 0) > 0);
-  effects.spawnRing(x, y, 18, rad, isChainPulse ? '#e879f9' : isEcho ? '#c084fc' : '#38d9ff', isEcho ? 4 : 6, 0.28);
-  effects.spawnRing(x, y, 10, rad * 0.85, '#c084fc', 3, 0.22);
+  const isGoldPulse = Boolean((activeSkillStats?.goldVisualParts?.pulse) || (opts && opts.isGold));
+  const ringMainCol = isGoldPulse ? '#fbbf24' : isChainPulse ? '#e879f9' : isEcho ? '#c084fc' : '#38d9ff';
+  const ringSubCol = isGoldPulse ? '#fef08a' : '#c084fc';
+  effects.spawnRing(x, y, 18, rad, ringMainCol, isGoldPulse ? 7.5 : isEcho ? 4 : 6, 0.3);
+  effects.spawnRing(x, y, 10, rad * 0.85, ringSubCol, isGoldPulse ? 4 : 3, 0.24);
   effects.audio.playPulse(isEcho);
 
   // SM-04 (スターゲイザー): パルスがヒットした敵を中心にパルス再発生（発生源自身は除外・再連鎖可能・無限ループ防止付）
@@ -4934,15 +7967,26 @@ function triggerPulseWave(x, y, config, isEcho = false, modStatsOverride = null,
   return true;
 }
 
-function performInstantSaberSlash(ox, oy, atkAngle, baseDmg, dmgMult = 1.0, isMirage = false) {
-  const mainMod = getMainModStats();
+function performInstantSaberSlash(ox, oy, atkAngle, baseDmg, dmgMult = 1.0, isMirage = false, modOverride = null, forceGold = false) {
+  const mainMod = modOverride || getMainModStats();
   const range = player.saberRange;
   const arcAngle = player.saberArcAngle;
   const effPosture = SABER_SPEC.postureDamage * (mainMod.postureMore || 1) * dmgMult;
   const slashDmg = baseDmg * dmgMult;
+  const isGoldSaber = forceGold || Boolean(activeSkillStats?.goldVisualParts?.saber);
 
-  effects.spawnSlashArc(ox, oy, atkAngle, arcAngle, range, isMirage ? '#c084fc' : '#6ef7ff', 0.16, 1, false);
-  if (!isMirage) effects.audio.playSaberSwing();
+  effects.spawnSlashArc(
+    ox,
+    oy,
+    atkAngle,
+    arcAngle,
+    range,
+    isMirage ? (isGoldSaber ? '#fde047' : '#c084fc') : isGoldSaber ? '#fbbf24' : '#6ef7ff',
+    0.16,
+    forceGold ? -1 : 1,
+    false
+  );
+  if (!isMirage && !forceGold) effects.audio.playSaberSwing();
 
   const targets = getTargetableEnemies();
   for (let i = targets.length - 1; i >= 0; i--) {
@@ -5060,7 +8104,7 @@ function updateMirages(dt) {
           playerProjectiles.push(
             new BoomerangSaberProjectile(m.x, m.y, m.angle, dmg, player.saberRange * 2.5, player.meleeSpeedMult)
           );
-          m.meleeCd = Math.max(0.32, cycle * 1.4);
+          m.meleeCd = Math.max(0.08, cycle * 0.85);
         } else if (dist <= player.saberRange + target.radius + 20 || player.fullHpLightWave) {
           performInstantSaberSlash(m.x, m.y, m.angle, player.getEffectiveSaberDamage(), MIRAGE_DMG_MULT, true);
           m.meleeCd = cycle;
@@ -5082,8 +8126,12 @@ function updateMirages(dt) {
           masterCharges: player.masterCharges,
         });
         dmg *= (subMod.damageMore || 1) * MIRAGE_DMG_MULT;
-        const bulletSpeed = evalBucket(eq.bulletSpeed || 980, activeSkillStats?.rifleBulletSpeed, 300) * (subMod.bulletSpeedMore || 1);
-        const maxAge = (eq.bulletLifetime || 1.8) * evalBucket(1, activeSkillStats?.gunRange, 0.3) * (subMod.rangeMore || 1);
+        const allProjSpdMult = evalBucket(1, activeSkillStats?.allProjectileSpeed, 0.3);
+        const bulletSpeed =
+          evalBucket(eq.bulletSpeed || 980, activeSkillStats?.rifleBulletSpeed, 300) *
+          allProjSpdMult *
+          (subMod.bulletSpeedMore || 1);
+        const maxAge = (eq.bulletLifetime || 2.0) * evalBucket(1, activeSkillStats?.gunRange, 0.3) * (subMod.rangeMore || 1);
         const effPosture = (eq.postureDamage ?? 0.8) * (subMod.postureMore || 1) * MIRAGE_DMG_MULT;
         const count = 1 + (subMod.extraProjectiles || 0);
         for (let k = 0; k < count; k++) {
@@ -5094,13 +8142,17 @@ function updateMirages(dt) {
               maxAge,
               radius: 4.5 * (subMod.areaMore || 1),
               pierce: Boolean((activeSkillStats && activeSkillStats.riflePierce) || subMod.pierce),
+              wallBounce: Boolean(activeSkillStats && activeSkillStats.rifleWallBounce),
+              bounceDmgMorePct: activeSkillStats?.rifleBounceDmgMorePct || 0,
+              bounceSpeedMorePct: activeSkillStats?.rifleBounceSpeedMorePct || 0,
+              isGold: Boolean(activeSkillStats?.goldVisualParts?.rifle),
               postureDamage: effPosture,
               ailmentBonusPct: subMod.ailmentChanceAddPct || 0,
               modStats: subMod,
             })
           );
         }
-        m[cdKey] = Math.max(0.06, (eq.fireInterval || 0.11) / gunSpd);
+        m[cdKey] = Math.max(0.025, (eq.fireInterval || 0.11) / gunSpd);
       } else if (eq.id === 'missile_pod') {
         const effLockRange = evalBucket(eq.lockRange, activeSkillStats?.gunRange, 150) * (subMod.rangeMore || 1);
         if (dist > effLockRange) return;
@@ -5115,14 +8167,21 @@ function updateMirages(dt) {
         const blastRadius = evalBucket(eq.blastRadius || 56, activeSkillStats?.gunArea, 20) * player.getEffectiveAllAreaMult() * (subMod.areaMore || 1);
         const effPosture = (eq.postureDamage ?? 4.0) * (subMod.postureMore || 1) * MIRAGE_DMG_MULT;
         const salvo = Math.min(3, Math.max(1, Math.round(player.getEffectiveMaxMagazine(eq, subMod) * 0.5)));
+        const seekRange = Math.round(effLockRange * 0.78);
+        const allProjSpdMult = evalBucket(1, activeSkillStats?.allProjectileSpeed, 0.3) * (subMod.bulletSpeedMore || 1);
+        const baseLaunchA = Math.atan2(target.y - m.y, target.x - m.x);
+        const halfSpread = salvo > 1 ? Math.min(0.85, ((salvo - 1) / 2) * 0.28) : 0;
         for (let k = 0; k < salvo; k++) {
-          const fan = (k - (salvo - 1) / 2) * 0.34;
+          const fan = salvo > 1 ? -halfSpread + (k / (salvo - 1)) * (halfSpread * 2) : 0;
           playerProjectiles.push(
-            new PlayerMissile(m.x, m.y, m.angle + fan, target, dmg, {
+            new PlayerMissile(m.x, m.y, baseLaunchA + fan, target, dmg, {
+              speedMult: allProjSpdMult,
               turnRate,
+              seekRange,
               blastRadius,
               postureDamage: effPosture,
               modStats: subMod,
+              isGold: Boolean(activeSkillStats?.goldVisualParts?.missile),
             })
           );
         }
@@ -5130,7 +8189,7 @@ function updateMirages(dt) {
       } else if (eq.id === 'pulse_emitter') {
         const fired = triggerPulseWave(m.x, m.y, eq, false, subMod, { damageMult: MIRAGE_DMG_MULT });
         if (fired) {
-          m[cdKey] = Math.max(0.18, (eq.fireInterval || 0.55) / gunSpd);
+          m[cdKey] = Math.max(0.08, (eq.fireInterval || 0.55) / gunSpd);
         }
       }
     };
@@ -5390,15 +8449,90 @@ function processPlayerPendingActions() {
   for (const act of actions) {
     if (act.kind === 'boomerang_saber') {
       playerProjectiles.push(
-        new BoomerangSaberProjectile(act.x, act.y, act.angle, act.damage, act.maxDist, act.speedMult)
+        new BoomerangSaberProjectile(
+          act.x,
+          act.y,
+          act.angle,
+          act.damage,
+          act.maxDist,
+          act.speedMult,
+          Boolean(act.isGold || activeSkillStats?.goldVisualParts?.saber)
+        )
       );
     } else if (act.kind === 'light_wave') {
       playerProjectiles.push(
-        new LightWaveProjectile(act.x, act.y, act.angle, act.damage, act.range, act.arcAngle || player.saberArcAngle)
+        new LightWaveProjectile(
+          act.x,
+          act.y,
+          act.angle,
+          act.damage,
+          act.range,
+          act.arcAngle || player.saberArcAngle,
+          Boolean(act.isGold || activeSkillStats?.goldVisualParts?.saber)
+        )
       );
+    } else if (act.kind === 'evade_break_wave') {
+      // ユニーク翼「五月の白い傘」：敵の攻撃を回避した時、基礎半径300pxの波動を発生しヒットした敵をブレイク
+      const rad = 300 * player.getEffectiveAllAreaMult();
+      effects.spawnRing(act.x, act.y, 16, rad, '#fbbf24', 7.5, 0.36);
+      effects.spawnRing(act.x, act.y, 8, rad * 0.72, '#fffbeb', 4, 0.26);
+      effects.spawnFloatingText(act.x, act.y - 52, 'BREAK WAVE!!', '#fde047', 1.15, 0.65);
+      effects.audio.playPulse(false);
+      const targets = getTargetableEnemies();
+      const waveFx = createThrottledWaveEffects(3, 3);
+      for (let ti = targets.length - 1; ti >= 0; ti--) {
+        const t = targets[ti];
+        if (!t || t === destructibleTarget || t.isBroken || t.state === 'stunned') continue;
+        const dx = t.x - act.x;
+        const dy = t.y - act.y;
+        const reach = rad + (t.radius || 20);
+        if (dx * dx + dy * dy <= reach * reach && typeof t.applyPostureDamage === 'function') {
+          const br = t.applyPostureDamage(999999, waveFx, false);
+          if (br && br.broke) stats.breaks += 1;
+          if (br && br.executed && !isBossEntity(t) && t !== destructibleTarget) {
+            const idx = mobs.indexOf(t);
+            if (idx >= 0) mobs.splice(idx, 1);
+            onMobDefeated(t);
+          }
+        }
+      }
+    } else if (act.kind === 'spawn_parry_barrier') {
+      // ユニーク翼「アエギスヴェール」：Uターン時、パリィ判定を持つ短い弧の黄金バリアを2秒間設置（CD 3秒・最大1基）
+      parryBarriers.length = 0;
+      const dur = Math.max(0.5, act.duration || 2.0);
+      const rad = Math.max(48, (player.shieldDrawRadius || 40) * 1.18);
+      const bAngle = Number.isFinite(act.angle) ? act.angle : player.angle;
+      const arcAngle = Math.PI * 0.48; // 約86°の短い弧状バリア
+      parryBarriers.push({
+        x: act.x,
+        y: act.y,
+        angle: bAngle,
+        arcAngle,
+        radius: rad,
+        thickness: 13,
+        life: dur,
+        maxLife: dur,
+        parriedMeleeIds: new Set(),
+      });
+      const fxX = act.x + Math.cos(bAngle) * rad;
+      const fxY = act.y + Math.sin(bAngle) * rad;
+      effects.spawnSparks(fxX, fxY, 10, {
+        color: '#fde047',
+        secondaryColor: '#fbbf24',
+        speedMin: 80,
+        speedMax: 220,
+        angle: bAngle,
+        spread: Math.PI * 0.9,
+        lifeMin: 0.1,
+        lifeMax: 0.22,
+        length: 11,
+        width: 2.4,
+      });
+      effects.spawnFloatingText(fxX, fxY - 26, 'AEGIS ARC', '#fde047', 0.88, 0.45);
     } else if (act.kind === 'spawn_mirage') {
-      // CL-57-03: 回避元位置にミラージュを4秒間出現させる（最大2体）
-      if (mirages.length >= 2) mirages.shift();
+      // CL-57-03 + ユニークミサイル「夕焼けの郵便受け」: 回避元位置にミラージュを4秒間出現（最大2 + mirageMaxAdd）
+      const maxMirages = 2 + Math.max(0, Math.floor(activeSkillStats?.mirageMaxAdd || 0));
+      while (mirages.length >= maxMirages) mirages.shift();
       mirages.push({
         x: act.x,
         y: act.y,
@@ -5421,19 +8555,38 @@ function processPlayerPendingActions() {
       const atkAngle = nearest ? Math.atan2(nearest.y - act.y, nearest.x - act.x) : player.angle;
       const dmg = player.getEffectiveSaberDamage();
       if (player.boomerangSaber) {
+        const isGoldSaber = Boolean(activeSkillStats?.goldVisualParts?.saber);
         playerProjectiles.push(
-          new BoomerangSaberProjectile(act.x, act.y, atkAngle, dmg, player.saberRange * 2.5, player.meleeSpeedMult)
+          new BoomerangSaberProjectile(act.x, act.y, atkAngle, dmg, player.saberRange * 2.5, player.meleeSpeedMult, isGoldSaber)
         );
+        if (player.hasDualSaber()) {
+          playerProjectiles.push(
+            new BoomerangSaberProjectile(act.x, act.y, atkAngle + 0.08, player.getEffectiveDualSaberDamage(), player.saberRange * 2.5, player.meleeSpeedMult, true)
+          );
+        }
         effects.audio.playSaberSwing();
       } else {
         performInstantSaberSlash(act.x, act.y, atkAngle, dmg, 1.0, false);
+        if (player.hasDualSaber()) {
+          performInstantSaberSlash(act.x, act.y, atkAngle, player.getEffectiveDualSaberDamage(), 1.0, false, getDualSaberModStats(), true);
+        }
       }
     } else if (act.kind === 'spawn_tornado') {
       const dmgPerTick = player.getEffectiveSaberDamage() * 0.5;
       const tickSpan = 0.28 / Math.max(0.25, player.meleeSpeedMult);
       // 同時竜巻数の上限を設けて高ランク乱戦時の負荷暴走を防止（古い竜巻から置き換え）
       if (hazards.length >= 6) hazards.shift();
-      hazards.push(new TornadoHazard(act.x, act.y, player.saberRange * 0.72, dmgPerTick, tickSpan, 3.2));
+      hazards.push(
+        new TornadoHazard(
+          act.x,
+          act.y,
+          player.saberRange * 0.72,
+          dmgPerTick,
+          tickSpan,
+          3.2,
+          Boolean(activeSkillStats?.goldVisualParts?.saber)
+        )
+      );
       effects.spawnFloatingText(act.x, act.y - 32, 'TORNADO!', '#6ef7ff', 1.05, 0.6);
     } else if (act.kind === 'guard_explosion') {
       triggerPostureExplosion(act.x, act.y, 175, 22, '#ff9f43', 'GUARD BLAST!');
@@ -5471,8 +8624,9 @@ function processPlayerPendingActions() {
       const novaDmg = act.baseDamage * dmgMult;
       const effPosture = SABER_SPEC.postureDamage * (0.4 + 3.1 * ratio) * (mainMod.postureMore || 1);
 
-      effects.spawnRing(act.x, act.y, 14, radius, ratio >= 0.9 ? '#ffe066' : '#ff8a3d', 8, 0.34);
-      effects.spawnRing(act.x, act.y, 6, radius * 0.62, '#ffffff', 4, 0.22);
+      const isGoldNova = Boolean(activeSkillStats?.goldVisualParts?.saber);
+      effects.spawnRing(act.x, act.y, 14, radius, isGoldNova || ratio >= 0.9 ? '#fbbf24' : '#ff8a3d', 8, 0.34);
+      effects.spawnRing(act.x, act.y, 6, radius * 0.62, isGoldNova ? '#fef08a' : '#ffffff', 4, 0.22);
       effects.audio.playSaberSwing();
       if (ratio >= 0.95) {
         effects.spawnFloatingText(act.x, act.y - 44, 'MAX CHARGE NOVA!!', '#ffe066', 1.15, 0.65);
@@ -5524,6 +8678,48 @@ function processPlayerPendingActions() {
       if (hitAny && ratio >= 0.7) {
         triggerHitstop(GAME_CONFIG.hitstopSaberHit);
       }
+      // ゼファルクス二刀流：2本目の黄金チャージノヴァによる2ヒット目
+      if (player.hasDualSaber()) {
+        const dualMod = getDualSaberModStats();
+        const dualBase = player.getEffectiveDualSaberDamage() * dmgMult;
+        const dualDouble = player.meleeDoubleChancePct > 0 && Math.random() * 100 < player.meleeDoubleChancePct;
+        const dualCrit =
+          typeof NS.rollCriticalHit === 'function'
+            ? NS.rollCriticalHit(activeSkillStats, SABER_SPEC.critChance ?? 7, { isMelee: true, modStats: dualMod })
+            : { isCrit: false, mult: 1 };
+        if (dualCrit.isCrit) player.onPlayerCriticalHit(['physical'], effects);
+        const dualPostCrit = dualBase * (dualDouble ? 2 : 1) * (dualCrit.isCrit ? dualCrit.mult : 1);
+        const dualPosture = SABER_SPEC.postureDamage * (0.4 + 3.1 * ratio) * (dualMod.postureMore || 1);
+        effects.spawnRing(act.x, act.y, 10, radius * 1.06, '#fde047', 6, 0.36);
+        const dualTargets = getTargetableEnemies();
+        for (let ti = dualTargets.length - 1; ti >= 0; ti--) {
+          const t = dualTargets[ti];
+          const dx = t.x - act.x;
+          const dy = t.y - act.y;
+          const reach = radius + t.radius;
+          if (dx * dx + dy * dy > reach * reach) continue;
+          const finalRaw = applyModBreakBonus(dualPostCrit, t, dualMod);
+          let res;
+          if (isBossEntity(t)) {
+            res = t.takeDamage(finalRaw, dualPosture, effects, true);
+            if (res.broke) stats.breaks += 1;
+          } else if (t === destructibleTarget) {
+            res = destructibleTarget.takeDamage(finalRaw, effects);
+            if (res.defeated) onTargetDestroyed(destructibleTarget);
+          } else {
+            res = t.takeDamage(finalRaw, effects, true);
+            if (res.defeated) {
+              const idx = mobs.indexOf(t);
+              if (idx >= 0) mobs.splice(idx, 1);
+              onMobDefeated(t);
+            }
+          }
+          player.onMeleeHitTarget(res?.finalDamage ?? finalRaw, t.x, t.y, effects);
+          player.onAttackHitEnemy(effects);
+          tryApplyAilmentsOnHit(t, res?.finalDamage ?? finalRaw, ['physical'], dualMod, dualPostCrit);
+          triggerModSplit(t, res?.finalDamage ?? finalRaw, ['physical'], dualMod);
+        }
+      }
       // SM-47: CL-61-04と共通処理で元の攻撃ダメージ（クリティカル適用後・ブレイク/状態異常/軽減前）の50%を毎秒熱ダメージとする熱エリアを生成
       if (activeSkillStats && activeSkillStats.chargeNovaLeavesHeatArea) {
         const heatDur = activeSkillStats.chargeNovaHeatDuration || 2.0;
@@ -5549,74 +8745,115 @@ function processPlayerPendingActions() {
         const slashAngle = Math.atan2(t.y - sy, t.x - sx);
         shadowVisuals.push({ x: sx, y: sy, angle: slashAngle, life: 0.32, maxLife: 0.32 });
         performInstantSaberSlash(sx, sy, slashAngle, act.damage, shadowDmgMult, true);
+        if (player.hasDualSaber()) {
+          performInstantSaberSlash(sx, sy, slashAngle, player.getEffectiveDualSaberDamage(), shadowDmgMult, true, getDualSaberModStats(), true);
+        }
       }
     } else if (act.kind === 'fire_gun') {
       // ライフル：ロックオンやカーソルに関係なく最も近い敵を自動狙撃！
-      const nearest = findNearestEnemy();
-      if (!nearest) continue;
-
+      // 余剰時間持ち越し＋1フレーム複数発射対応（60発/秒のフレーム上限を撤廃）
       const slot = act.slot || 1;
-      player.consumeSubAmmo(1, effects, slot);
-      player.onGunFired(1);
-      if (slot === 2) player.sub2FireCooldown = act.fireCooldown || 0.11;
-      else player.subFireCooldown = act.fireCooldown || 0.11;
-
-      const aimAngle = Math.atan2(nearest.y - player.y, nearest.x - player.x);
-      const sideOff = slot === 2 ? 0.22 : 0;
-      const muzzleX = player.x + Math.cos(aimAngle + sideOff) * (player.radius + 8);
-      const muzzleY = player.y + Math.sin(aimAngle + sideOff) * (player.radius + 8);
+      const nearest = findNearestEnemy();
+      if (!nearest) {
+        if (slot === 2) player.sub2FireCooldown = 0;
+        else player.subFireCooldown = 0;
+        continue;
+      }
 
       const subMod = act.modStats || (slot === 2 ? getSubModStats2() : getSubModStats());
-      let dmg = calculateDamage(activeSkillStats, act.config.damage, {
-        weaponCategory: 'gun',
-        subCategory: 'rifle',
-        damageTypes: ['physical'],
-        masterCharges: player.masterCharges,
-      });
-      // SM-164: 機銃発射時(ミサイル除く)現在EN15%消費→消費EN10ごとに機銃ダメ+10%上昇
-      if (activeSkillStats && activeSkillStats.gunShotConsumeEnPct > 0 && !player.bloodMagic && player.energy > 0) {
-        const consumedEn = player.energy * (activeSkillStats.gunShotConsumeEnPct / 100);
-        player.energy = Math.max(0, player.energy - consumedEn);
-        player.energyRegenDelayTimer = PLAYER_CONFIG.energyRegenDelay;
-        dmg *= 1 + ((consumedEn / 10) * (activeSkillStats.gunShotEnDmgMorePer10 || 10)) / 100;
-      }
-      dmg *= subMod.damageMore || 1;
+      let curCd = slot === 2 ? player.sub2FireCooldown : player.subFireCooldown;
+      let shotsThisFrame = 0;
+      const maxShotsPerFrame = 12;
 
-      const allProjSpdMult = evalBucket(1, activeSkillStats?.allProjectileSpeed, 0.3);
-      const bulletSpeed =
-        evalBucket(act.config.bulletSpeed || 980, activeSkillStats?.rifleBulletSpeed, 300) *
-        allProjSpdMult *
-        (subMod.bulletSpeedMore || 1);
-      const maxAge =
-        (act.config.bulletLifetime || 1.8) *
-        evalBucket(1, activeSkillStats?.gunRange, 0.3) *
-        (subMod.rangeMore || 1);
-      const extraSkillProj =
-        activeSkillStats &&
-        activeSkillStats.gunExtraProjectileChancePct > 0 &&
-        Math.random() * 100 < activeSkillStats.gunExtraProjectileChancePct
-          ? 1
-          : 0;
-      const count = 1 + extraSkillProj + (subMod.extraProjectiles || 0);
-      const effPosture = (act.config.postureDamage ?? 0.8) * (subMod.postureMore || 1);
-      const bulletRad = 5 * (subMod.areaMore || 1);
+      while (curCd <= 0 && shotsThisFrame < maxShotsPerFrame) {
+        const reloadRem = slot === 2 ? player.sub2ReloadTimer : player.subReloadTimer;
+        if (reloadRem > 0) break;
 
-      for (let k = 0; k < count; k++) {
-        const fan = count > 1 ? (k - (count - 1) / 2) * 0.085 : 0;
-        const spread = (Math.random() - 0.5) * 0.04;
-        playerProjectiles.push(
-          new PlayerGunBullet(muzzleX, muzzleY, aimAngle + spread + fan, dmg, {
-            speed: bulletSpeed,
-            maxAge,
-            radius: bulletRad,
-            pierce: Boolean((activeSkillStats && activeSkillStats.riflePierce) || subMod.pierce),
-            postureDamage: effPosture,
-            ailmentBonusPct: subMod.ailmentChanceAddPct || 0,
-            modStats: subMod,
-          })
+        const targetNow = shotsThisFrame === 0 ? nearest : findNearestEnemy();
+        if (!targetNow) {
+          curCd = 0;
+          break;
+        }
+
+        const aimAngle = Math.atan2(targetNow.y - player.y, targetNow.x - player.x);
+        const sideOff = slot === 2 ? 0.22 : 0;
+
+        let dmg = calculateDamage(activeSkillStats, act.config.damage, {
+          weaponCategory: 'gun',
+          subCategory: 'rifle',
+          damageTypes: ['physical'],
+          masterCharges: player.masterCharges,
+        });
+        // SM-164: 機銃発射時(ミサイル除く)現在EN15%消費→消費EN10ごとに機銃ダメ+10%上昇
+        if (activeSkillStats && activeSkillStats.gunShotConsumeEnPct > 0 && !player.bloodMagic && player.energy > 0) {
+          const consumedEn = player.energy * (activeSkillStats.gunShotConsumeEnPct / 100);
+          player.energy = Math.max(0, player.energy - consumedEn);
+          player.energyRegenDelayTimer = PLAYER_CONFIG.energyRegenDelay;
+          dmg *= 1 + ((consumedEn / 10) * (activeSkillStats.gunShotEnDmgMorePer10 || 10)) / 100;
+        }
+        dmg *= subMod.damageMore || 1;
+
+        const allProjSpdMult = evalBucket(1, activeSkillStats?.allProjectileSpeed, 0.3);
+        const bulletSpeed =
+          evalBucket(act.config.bulletSpeed || 980, activeSkillStats?.rifleBulletSpeed, 300) *
+          allProjSpdMult *
+          (subMod.bulletSpeedMore || 1);
+        const maxAge =
+          (act.config.bulletLifetime || 2.0) *
+          evalBucket(1, activeSkillStats?.gunRange, 0.3) *
+          (subMod.rangeMore || 1);
+        const extraSkillProj =
+          activeSkillStats &&
+          activeSkillStats.gunExtraProjectileChancePct > 0 &&
+          Math.random() * 100 < activeSkillStats.gunExtraProjectileChancePct
+            ? 1
+            : 0;
+        const count = 1 + extraSkillProj + (subMod.extraProjectiles || 0);
+        const effPosture = (act.config.postureDamage ?? 0.8) * (subMod.postureMore || 1);
+        const bulletRad = 5 * (subMod.areaMore || 1);
+
+        // 1フレーム内の複数発射時、発射時刻の超過分だけ前方に配置して途切れない弾列にする
+        const leadDist = Math.min(80, Math.max(0, -curCd) * bulletSpeed);
+        const muzzleX = player.x + Math.cos(aimAngle + sideOff) * (player.radius + 8) + Math.cos(aimAngle) * leadDist;
+        const muzzleY = player.y + Math.sin(aimAngle + sideOff) * (player.radius + 8) + Math.sin(aimAngle) * leadDist;
+
+        for (let k = 0; k < count; k++) {
+          const fan = count > 1 ? (k - (count - 1) / 2) * 0.085 : 0;
+          const spread = (Math.random() - 0.5) * 0.04;
+          playerProjectiles.push(
+            new PlayerGunBullet(muzzleX, muzzleY, aimAngle + spread + fan, dmg, {
+              speed: bulletSpeed,
+              maxAge,
+              radius: bulletRad,
+              pierce: Boolean((activeSkillStats && activeSkillStats.riflePierce) || subMod.pierce),
+              wallBounce: Boolean(activeSkillStats && activeSkillStats.rifleWallBounce),
+              bounceDmgMorePct: activeSkillStats?.rifleBounceDmgMorePct || 0,
+              bounceSpeedMorePct: activeSkillStats?.rifleBounceSpeedMorePct || 0,
+              isGold: Boolean(activeSkillStats?.goldVisualParts?.rifle),
+              postureDamage: effPosture,
+              ailmentBonusPct: subMod.ailmentChanceAddPct || 0,
+              modStats: subMod,
+            })
+          );
+        }
+
+        if (shotsThisFrame === 0) {
+          effects.spawnShellCasing(muzzleX, muzzleY, aimAngle);
+          effects.audio.playGunFire();
+        }
+
+        player.consumeSubAmmo(1, effects, slot);
+        player.onGunFired(1);
+        const stepCd = Math.max(
+          0.0014,
+          (act.config.fireInterval || 0.11) / player.getEffectiveGunSpeedMult(subMod)
         );
+        curCd += stepCd;
+        shotsThisFrame += 1;
       }
-      effects.audio.playGunFire();
+
+      if (slot === 2) player.sub2FireCooldown = Math.max(0, curCd);
+      else player.subFireCooldown = Math.max(0, curCd);
     } else if (act.kind === 'fire_missile_pod') {
       // ミサイル：機銃カテゴリ + 爆破ダメージ（多重ロックオン + 装着MOD乗算反映・枠1/枠2対応）
       const slot = act.slot || 1;
@@ -5643,10 +8880,11 @@ function processPlayerPendingActions() {
       const totalSalvo = baseSalvo + extraSkillProj + (subMod.extraProjectiles || 0);
 
       player.consumeSubAmmo(baseSalvo, effects, slot);
-      // ミサイルは同時発射でも1発ずつ「発射」としてカウントする
-      player.onGunFired(totalSalvo);
-      if (slot === 2) player.sub2FireCooldown = act.fireCooldown || 0.35;
-      else player.subFireCooldown = act.fireCooldown || 0.35;
+      // ミサイルはマガジン一斉発射ごとに発射1回としてカウントする
+      player.onGunFired(1);
+      const mStepCd = Math.max(0.015, (act.config.fireInterval || 0.35) / player.getEffectiveGunSpeedMult(subMod));
+      if (slot === 2) player.sub2FireCooldown = Math.max(0, player.sub2FireCooldown + mStepCd);
+      else player.subFireCooldown = Math.max(0, player.subFireCooldown + mStepCd);
 
       let dmg = calculateDamage(activeSkillStats, act.config.damage, {
         weaponCategory: 'gun',
@@ -5663,66 +8901,105 @@ function processPlayerPendingActions() {
         (subMod.areaMore || 1);
       const effPosture = (act.config.postureDamage ?? 4.0) * (subMod.postureMore || 1);
 
-      const allProjSpdMult = evalBucket(1, activeSkillStats?.allProjectileSpeed, 0.3);
+      const allProjSpdMult = evalBucket(1, activeSkillStats?.allProjectileSpeed, 0.3) * (subMod.bulletSpeedMore || 1);
+      const seekRange = Math.round(effLockRange * 0.78);
+      // マガジン増加時も発射扇角の上限を前方 ±0.85 rad (約±49°) に収め、全弾が前方索敵角(±75°)内から目標を捕捉できるようにする
+      const halfSpread = totalSalvo > 1 ? Math.min(0.85, ((totalSalvo - 1) / 2) * 0.28) : 0;
       for (let idx = 0; idx < totalSalvo; idx++) {
         // 敵が1体なら全弾（5発＋追加分）同じ敵をロックオン！複数体なら均等割り当て
         const target = candidates[idx % candidates.length].t;
-        const fan = (idx - (totalSalvo - 1) / 2) * 0.32;
+        const aimToTarget = Math.atan2(target.y - player.y, target.x - player.x);
+        const fan = totalSalvo > 1 ? -halfSpread + (idx / (totalSalvo - 1)) * (halfSpread * 2) : 0;
         playerProjectiles.push(
-          new PlayerMissile(player.x, player.y, player.angle + fan, target, dmg, {
+          new PlayerMissile(player.x, player.y, aimToTarget + fan, target, dmg, {
             speedMult: allProjSpdMult,
             turnRate,
+            seekRange,
             blastRadius,
             postureDamage: effPosture,
             modStats: subMod,
+            isGold: Boolean(activeSkillStats?.goldVisualParts?.missile),
           })
         );
       }
       effects.playMissileLaunch(player.x, player.y, player.angle);
     } else if (act.kind === 'fire_pulse') {
-      // パルス：機銃カテゴリ + 電磁ダメージ（範囲内に敵がいれば自動発射 + MOD反映・枠1/枠2対応）
+      // パルス：機銃カテゴリ + 電磁ダメージ（範囲内に敵がいれば自動発射 + 余剰時間持ち越し＆複数発射対応）
       const slot = act.slot || 1;
       const subMod = act.modStats || (slot === 2 ? getSubModStats2() : getSubModStats());
-      // SM-164: パルス発射時、現在ENの15%を消費し、消費EN10ごとに機銃ダメ10%上昇（ミサイルは対象外）
-      let pulseEnDmgMult = 1;
-      if (activeSkillStats && activeSkillStats.gunShotConsumeEnPct > 0 && !player.bloodMagic && player.energy > 0) {
-        const previewHit = triggerPulseWave(act.x, act.y, act.config, false, subMod, {
-          damageMult: 1 + (((player.energy * (activeSkillStats.gunShotConsumeEnPct / 100)) / 10) * (activeSkillStats.gunShotEnDmgMorePer10 || 10)) / 100,
-        });
-        if (!previewHit) continue;
-        const consumedEn = player.energy * (activeSkillStats.gunShotConsumeEnPct / 100);
-        player.energy = Math.max(0, player.energy - consumedEn);
-        player.energyRegenDelayTimer = PLAYER_CONFIG.energyRegenDelay;
-      } else {
-        const fired = triggerPulseWave(act.x, act.y, act.config, false, subMod);
-        if (!fired) continue;
+      let curCd = slot === 2 ? player.sub2FireCooldown : player.subFireCooldown;
+      let shotsThisFrame = 0;
+      const maxPulsePerFrame = 6;
+
+      while (curCd <= 0 && shotsThisFrame < maxPulsePerFrame) {
+        const reloadRem = slot === 2 ? player.sub2ReloadTimer : player.subReloadTimer;
+        if (reloadRem > 0) break;
+
+        // ユニークパルス「メギドロン」：この武器の弾丸が残り1の時、この武器のダメージ200%上昇
+        const curAmmoBeforeFire = slot === 2 ? player.sub2Ammo : player.subAmmo;
+        const isLastRoundProc = Boolean(act.config.lastRoundDmgMorePct > 0 && curAmmoBeforeFire === 1);
+        const lastRoundMult = isLastRoundProc ? 1 + act.config.lastRoundDmgMorePct / 100 : 1;
+        // SM-164: パルス発射時、現在ENの15%を消費し、消費EN10ごとに機銃ダメ10%上昇（ミサイルは対象外）
+        if (activeSkillStats && activeSkillStats.gunShotConsumeEnPct > 0 && !player.bloodMagic && player.energy > 0) {
+          const enMult = 1 + (((player.energy * (activeSkillStats.gunShotConsumeEnPct / 100)) / 10) * (activeSkillStats.gunShotEnDmgMorePer10 || 10)) / 100;
+          const previewHit = triggerPulseWave(act.x, act.y, act.config, false, subMod, {
+            damageMult: enMult * lastRoundMult,
+            isGold: isLastRoundProc,
+          });
+          if (!previewHit) {
+            curCd = 0;
+            break;
+          }
+          const consumedEn = player.energy * (activeSkillStats.gunShotConsumeEnPct / 100);
+          player.energy = Math.max(0, player.energy - consumedEn);
+          player.energyRegenDelayTimer = PLAYER_CONFIG.energyRegenDelay;
+        } else {
+          const fired = triggerPulseWave(act.x, act.y, act.config, false, subMod, {
+            damageMult: lastRoundMult,
+            isGold: isLastRoundProc,
+          });
+          if (!fired) {
+            curCd = 0;
+            break;
+          }
+        }
+        if (isLastRoundProc && shotsThisFrame === 0) {
+          effects.spawnFloatingText(act.x, act.y - 46, 'FINAL PULSE +200%!', '#fde047', 1.05, 0.6);
+        }
+
+        player.consumeSubAmmo(1, effects, slot);
+        player.onGunFired(1);
+        const pStepCd = Math.max(
+          0.004,
+          (act.config.fireInterval || 0.55) / player.getEffectiveGunSpeedMult(subMod)
+        );
+        curCd += pStepCd;
+        shotsThisFrame += 1;
+
+        // MODマルチショット：追加パルスをわずかな遅延で発生
+        for (let m = 0; m < (subMod.extraProjectiles || 0); m++) {
+          delayedPulses.push({ timer: 0.1 + m * 0.08, config: act.config, modStats: subMod });
+        }
+        // CL-28-05: 追加弾確率 → 短い遅延で追加パルス
+        if (
+          activeSkillStats &&
+          activeSkillStats.gunExtraProjectileChancePct > 0 &&
+          Math.random() * 100 < activeSkillStats.gunExtraProjectileChancePct
+        ) {
+          delayedPulses.push({ timer: 0.12, config: act.config, modStats: subMod });
+        }
+        // CL-23-01: 20%の確率でパルスが再発生
+        if (
+          activeSkillStats &&
+          activeSkillStats.pulseEchoChancePct > 0 &&
+          Math.random() * 100 < activeSkillStats.pulseEchoChancePct
+        ) {
+          delayedPulses.push({ timer: 0.28, config: act.config, modStats: subMod });
+        }
       }
 
-      player.consumeSubAmmo(1, effects, slot);
-      player.onGunFired(1);
-      if (slot === 2) player.sub2FireCooldown = act.fireCooldown || 0.55;
-      else player.subFireCooldown = act.fireCooldown || 0.55;
-
-      // MODマルチショット：追加パルスをわずかな遅延で発生
-      for (let m = 0; m < (subMod.extraProjectiles || 0); m++) {
-        delayedPulses.push({ timer: 0.1 + m * 0.08, config: act.config, modStats: subMod });
-      }
-      // CL-28-05: 追加弾確率 → 短い遅延で追加パルス
-      if (
-        activeSkillStats &&
-        activeSkillStats.gunExtraProjectileChancePct > 0 &&
-        Math.random() * 100 < activeSkillStats.gunExtraProjectileChancePct
-      ) {
-        delayedPulses.push({ timer: 0.12, config: act.config, modStats: subMod });
-      }
-      // CL-23-01: 20%の確率でパルスが再発生
-      if (
-        activeSkillStats &&
-        activeSkillStats.pulseEchoChancePct > 0 &&
-        Math.random() * 100 < activeSkillStats.pulseEchoChancePct
-      ) {
-        delayedPulses.push({ timer: 0.28, config: act.config, modStats: subMod });
-      }
+      if (slot === 2) player.sub2FireCooldown = Math.max(0, curCd);
+      else player.subFireCooldown = Math.max(0, curCd);
     } else if (act.kind === 'melee_magazine_discharge') {
       // SM-09 (スターゲイザー): 近接攻撃ヒット時、マガジン内のすべての弾を放射状に放出する（放出は発射ではない）
       const count = Math.max(0, Math.floor(act.count || 0));
@@ -5741,11 +9018,13 @@ function processPlayerPendingActions() {
           masterCharges: player.masterCharges,
         });
         dmg *= subMod.damageMore || 1;
+        const allProjSpdMult = evalBucket(1, activeSkillStats?.allProjectileSpeed, 0.3);
         const bulletSpeed =
           evalBucket(cfg.bulletSpeed || 980, activeSkillStats?.rifleBulletSpeed, 300) *
+          allProjSpdMult *
           (subMod.bulletSpeedMore || 1);
         const maxAge =
-          (cfg.bulletLifetime || 1.8) *
+          (cfg.bulletLifetime || 2.0) *
           evalBucket(1, activeSkillStats?.gunRange, 0.3) *
           (subMod.rangeMore || 1);
         const effPosture = (cfg.postureDamage ?? 0.8) * (subMod.postureMore || 1);
@@ -5761,12 +9040,18 @@ function processPlayerPendingActions() {
               maxAge,
               radius: bulletRad,
               pierce: Boolean((activeSkillStats && activeSkillStats.riflePierce) || subMod.pierce),
+              wallBounce: Boolean(activeSkillStats && activeSkillStats.rifleWallBounce),
+              bounceDmgMorePct: activeSkillStats?.rifleBounceDmgMorePct || 0,
+              bounceSpeedMorePct: activeSkillStats?.rifleBounceSpeedMorePct || 0,
+              isGold: Boolean(activeSkillStats?.goldVisualParts?.rifle),
               postureDamage: effPosture,
               ailmentBonusPct: subMod.ailmentChanceAddPct || 0,
               modStats: subMod,
             })
           );
         }
+        effects.spawnShellCasing(act.x, act.y, baseA);
+        effects.spawnShellCasing(act.x, act.y, baseA + 2.1);
         effects.audio.playGunFire();
       } else if (cfg.id === 'missile_pod') {
         let dmg = calculateDamage(activeSkillStats, cfg.damage, {
@@ -5782,19 +9067,23 @@ function processPlayerPendingActions() {
           player.getEffectiveAllAreaMult() *
           (subMod.areaMore || 1);
         const effPosture = (cfg.postureDamage ?? 4.0) * (subMod.postureMore || 1);
-        const targets = getTargetableEnemies().sort(
-          (a, b) => Math.hypot(a.x - act.x, a.y - act.y) - Math.hypot(b.x - act.x, b.y - act.y)
-        );
+        const effLockRange =
+          evalBucket(cfg.lockRange || 440, activeSkillStats?.gunRange, 150) *
+          (subMod.rangeMore || 1);
+        const seekRange = Math.round(effLockRange * 0.78);
+        const allProjSpdMult = evalBucket(1, activeSkillStats?.allProjectileSpeed, 0.3) * (subMod.bulletSpeedMore || 1);
         const baseA = act.baseAngle || 0;
         for (let k = 0; k < count; k++) {
           const a = baseA + (k / count) * Math.PI * 2;
-          const target = targets.length > 0 ? targets[k % targets.length] : null;
           playerProjectiles.push(
-            new PlayerMissile(act.x, act.y, a, target, dmg, {
+            new PlayerMissile(act.x, act.y, a, null, dmg, {
+              speedMult: allProjSpdMult,
               turnRate,
+              seekRange,
               blastRadius,
               postureDamage: effPosture,
               modStats: subMod,
+              isGold: Boolean(activeSkillStats?.goldVisualParts?.missile),
             })
           );
         }
@@ -5822,12 +9111,31 @@ function processPlayerPendingActions() {
  */
 function detonateMissile(missile) {
   missile.alive = false;
+  const isUberCore = Boolean(missile.isUberCore);
+  const blastRad = isUberCore ? 270 : MISSILE_CONFIG.blastBossRadius;
   effects.playMissileChainExplosion(
     missile.x,
     missile.y,
     missile.chainDepth,
-    MISSILE_CONFIG.blastBossRadius
+    blastRad
   );
+  if (isUberCore) {
+    effects.spawnRing(missile.x, missile.y, 18, blastRad, '#ffe066', 6, 0.34);
+    effects.spawnFloatingText(missile.x, missile.y - 36, 'CORE DETONATION!!', '#fef08a', 1.2, 0.72);
+    // UBERコアミサイルパリィ誘爆：周囲の敵弾も一掃し、周囲のミサイルへ広域連鎖
+    for (const other of bullets) {
+      if (other === missile || !other.alive) continue;
+      const d = Math.hypot(other.x - missile.x, other.y - missile.y);
+      if (d <= blastRad) {
+        if (other.kind === 'missile' && !other.detonating) {
+          other.triggerChainDetonation(0.04, missile.chainDepth + 1);
+        } else if (other.owner === 'enemy') {
+          other.alive = false;
+          effects.spawnSparks(other.x, other.y, 4, { color: '#ffe066', speedMin: 60, speedMax: 160, lifeMin: 0.08, lifeMax: 0.18 });
+        }
+      }
+    }
+  }
 
   // 周囲のミサイルへ連鎖伝播
   const chainRadSq = MISSILE_CONFIG.chainRadius * MISSILE_CONFIG.chainRadius;
@@ -5843,19 +9151,22 @@ function detonateMissile(missile) {
   }
 
   // 誘爆が敵・ターゲット・ボス本体に当たればダメージ
-  const detonateDmg = calculateDamage(activeSkillStats, MISSILE_CONFIG.chainBossHpDamage, {
-    weaponCategory: 'detonatedMissile',
-    damageTypes: ['explosive'],
-    masterCharges: player.masterCharges,
-  });
+  const detonateDmg =
+    calculateDamage(activeSkillStats, MISSILE_CONFIG.chainBossHpDamage, {
+      weaponCategory: 'detonatedMissile',
+      damageTypes: ['explosive'],
+      masterCharges: player.masterCharges,
+    }) * (isUberCore ? 2.6 : 1);
+  const detonatePosture = MISSILE_CONFIG.chainBossPostureDamage * (isUberCore ? 4.2 : 1);
+  const bossHitRad = isUberCore ? 360 : MISSILE_CONFIG.blastBossRadius;
 
   if (stagePhase === 'boss_fight' && boss.hp > 0) {
     for (const bu of getBossUnits()) {
       const distToBoss = Math.hypot(bu.x - missile.x, bu.y - missile.y);
-      if (distToBoss <= MISSILE_CONFIG.blastBossRadius + bu.radius) {
+      if (distToBoss <= bossHitRad + bu.radius) {
         const res = bu.takeDamage(
           detonateDmg,
-          MISSILE_CONFIG.chainBossPostureDamage,
+          detonatePosture,
           effects,
           false
         );
@@ -5892,6 +9203,17 @@ function detonateMissile(missile) {
       else tryApplyAilmentsOnHit(destructibleTarget, res.finalDamage ?? detonateDmg, ['explosive'], null, detonateDmg);
     }
   }
+  if (
+    randomEventState.anomalyElite &&
+    randomEventState.anomalyElite.alive &&
+    Math.hypot(randomEventState.anomalyElite.x - missile.x, randomEventState.anomalyElite.y - missile.y) <=
+      MISSILE_CONFIG.blastBossRadius + randomEventState.anomalyElite.radius
+  ) {
+    const elite = randomEventState.anomalyElite;
+    const res = elite.takeDamage(detonateDmg, effects, false);
+    if (res.defeated) onAnomalyEliteDefeated(elite);
+    else tryApplyAilmentsOnHit(elite, res.finalDamage ?? detonateDmg, ['explosive'], null, detonateDmg);
+  }
 }
 
 function updateCombat(dt, padInput) {
@@ -5907,9 +9229,10 @@ function updateCombat(dt, padInput) {
     lockedTarget = null;
   }
 
-  // 2. キーボード・マウス ＋ ゲームパッド入力の統合
-  const keyMoveX = (keys.has('KeyD') ? 1 : 0) - (keys.has('KeyA') ? 1 : 0);
-  const keyMoveY = (keys.has('KeyS') ? 1 : 0) - (keys.has('KeyW') ? 1 : 0);
+  // 2. キーボード・マウス ＋ ゲームパッド入力の統合（キーコンフィグ対応）
+  const kb = userSettings.keybinds || DEFAULT_KEYBINDS;
+  const keyMoveX = (keys.has(kb.moveRight) ? 1 : 0) - (keys.has(kb.moveLeft) ? 1 : 0);
+  const keyMoveY = (keys.has(kb.moveDown) ? 1 : 0) - (keys.has(kb.moveUp) ? 1 : 0);
   const moveX = Math.abs(padInput.moveX) > 0.01 ? padInput.moveX : keyMoveX;
   const moveY = Math.abs(padInput.moveY) > 0.01 ? padInput.moveY : keyMoveY;
 
@@ -5923,7 +9246,9 @@ function updateCombat(dt, padInput) {
     aimY = player.y + Math.sin(inputState.stickAimAngle) * 180;
   }
 
-  const keySubHeld = keys.has('KeyQ') || keys.has('KeyF');
+  const keySubHeld = keys.has(kb.subWeapon) || (kb.subWeaponAlt ? keys.has(kb.subWeaponAlt) : false);
+  const keyAttackHeld = kb.attackKey ? keys.has(kb.attackKey) : false;
+  const keyGuardHeld = kb.guardKey ? keys.has(kb.guardKey) : false;
   const frameInput = {
     moveX,
     moveY,
@@ -5933,9 +9258,9 @@ function updateCombat(dt, padInput) {
     aimY,
     dodgePressed: inputState.dodgePressed || padInput.dodgePressed,
     saberPressed: inputState.saberPressed || padInput.saberPressed,
-    saberHeld: inputState.saberHeld || padInput.saberHeld,
+    saberHeld: inputState.saberHeld || padInput.saberHeld || keyAttackHeld,
     shieldPressed: inputState.shieldPressed || padInput.shieldPressed,
-    shieldHeld: inputState.shieldHeld || padInput.shieldHeld,
+    shieldHeld: inputState.shieldHeld || padInput.shieldHeld || keyGuardHeld,
     healPressed: inputState.healPressed || padInput.healPressed,
     subWeaponPressed: inputState.subWeaponPressed || padInput.subWeaponPressed,
     subWeaponHeld: keySubHeld || padInput.subWeaponHeld,
@@ -5956,9 +9281,15 @@ function updateCombat(dt, padInput) {
     if (shadowVisuals[i].life <= 0) shadowVisuals.splice(i, 1);
   }
 
-  // 4. ステージフェーズごとの敵更新
+  // 4. ステージフェーズごとの敵更新（オーバードライブ発動中は敵の行動速度が段階的に狂暴化）
+  const odSpeedMult =
+    randomEventState.overdriveStacks >= 2 ? 1.38 : randomEventState.overdriveActive ? 1.22 : 1.0;
+  const keySpeedMult = activeDiffScaling ? activeDiffScaling.enemySpeedMult || 1.0 : 1.0;
+  const enemyDt = dt * odSpeedMult * keySpeedMult;
+  updateRandomEvents(dt, enemyDt);
+
   if (stagePhase === 'mobs') {
-    mobSpawnTimer -= dt;
+    mobSpawnTimer -= enemyDt;
     const aliveCount = mobs.filter((m) => m.alive).length;
     const extra = activeDiffScaling ? activeDiffScaling.extraConcurrentMobs : 0;
     const intervalScale = activeDiffScaling ? activeDiffScaling.spawnIntervalScale : 1;
@@ -6027,7 +9358,7 @@ function updateCombat(dt, padInput) {
 
     for (let i = mobs.length - 1; i >= 0; i--) {
       const m = mobs[i];
-      m.update(dt, player, GAME_CONFIG.arenaWidth, GAME_CONFIG.arenaHeight, bullets, effects);
+      m.update(enemyDt, player, GAME_CONFIG.arenaWidth, GAME_CONFIG.arenaHeight, bullets, effects);
       if (m.alive) {
         tickEntityBodyBump(m, dt, false);
         resolveBodySeparationWith(m, false);
@@ -6036,7 +9367,7 @@ function updateCombat(dt, padInput) {
       }
     }
     if (destructibleTarget && destructibleTarget.alive) {
-      destructibleTarget.update(dt);
+      destructibleTarget.update(enemyDt);
       tickEntityBodyBump(destructibleTarget, dt, true);
       resolveBodySeparationWith(destructibleTarget, true);
     }
@@ -6044,6 +9375,7 @@ function updateCombat(dt, padInput) {
     bossWarningTimer -= dt;
     if (bossWarningTimer <= 0) {
       stagePhase = 'boss_entering';
+      pushCockpitCall('HT-09 // HOSTILE DETECTED', '#ff6b4a', 'warn');
       const entryOff = Math.max(140, (boss.radius || 52) + 80);
       boss.startEntrance(
         GAME_CONFIG.arenaWidth + entryOff,
@@ -6060,9 +9392,16 @@ function updateCombat(dt, padInput) {
     }
     if (boss.state !== 'entering') {
       stagePhase = 'boss_fight';
+      if (!isTrainingMode) {
+        // 着地の静寂からロックオン完了「ピピッ！」→戦闘BGM起動＆下部字幕無線
+        effects.audio.playLockOnConfirm();
+        if (!showBossBattleLine(currentMission, 'enter', 6.2)) {
+          triggerHt09Subtitle('bossEngage', null, 1, 4.8);
+        }
+      }
     }
   } else if (stagePhase === 'boss_fight') {
-    boss.update(dt, player, GAME_CONFIG.arenaWidth, GAME_CONFIG.arenaHeight, bullets, effects);
+    boss.update(enemyDt, player, GAME_CONFIG.arenaWidth, GAME_CONFIG.arenaHeight, bullets, effects);
     for (const bu of getBossUnits()) {
       tickEntityBodyBump(bu, dt, true);
       resolveBodySeparationWith(bu, true);
@@ -6083,13 +9422,16 @@ function updateCombat(dt, padInput) {
 
   const saberBoxes = player.getActiveSaberHitboxes();
   if (saberBoxes.length > 0) {
-    const mainMod = getMainModStats();
-    const effSaberPosture = SABER_SPEC.postureDamage * (mainMod.postureMore || 1);
+    const defaultMainMod = getMainModStats();
     for (const saber of saberBoxes) {
+      const mainMod = saber.modStats || defaultMainMod;
+      const effSaberPosture = SABER_SPEC.postureDamage * (mainMod.postureMore || 1);
+      // ゼファルクス二刀流で1本目と2本目が互いにヒット済みIDを上書きしないよう記録フィールドを分離（厳密に2ヒット）
+      const swingHitKey = saber.isSecondSaber ? 'lastHitDualSaberSwingId' : 'lastHitSaberSwingId';
       if (stagePhase === 'mobs') {
         for (let i = mobs.length - 1; i >= 0; i--) {
           const m = mobs[i];
-          if (!m.alive || m.lastHitSaberSwingId === saber.swingId) continue;
+          if (!m.alive || m[swingHitKey] === saber.swingId) continue;
           if (
             sectorIntersectsCircle(
               saber.x,
@@ -6102,7 +9444,7 @@ function updateCombat(dt, padInput) {
               m.radius
             )
           ) {
-            m.lastHitSaberSwingId = saber.swingId;
+            m[swingHitKey] = saber.swingId;
             const rolled = rollMeleeCrit(saber.damage, m, saber.angle, mainMod);
             const hitDmg = applyModBreakBonus(rolled.dmg, m, mainMod);
             const res = m.takeDamage(hitDmg, effects, true);
@@ -6125,7 +9467,7 @@ function updateCombat(dt, padInput) {
         if (
           destructibleTarget &&
           destructibleTarget.alive &&
-          destructibleTarget.lastHitSaberSwingId !== saber.swingId &&
+          destructibleTarget[swingHitKey] !== saber.swingId &&
           sectorIntersectsCircle(
             saber.x,
             saber.y,
@@ -6138,7 +9480,7 @@ function updateCombat(dt, padInput) {
           )
         ) {
           const tgt = destructibleTarget;
-          tgt.lastHitSaberSwingId = saber.swingId;
+          tgt[swingHitKey] = saber.swingId;
           const rolled = rollMeleeCrit(saber.damage, tgt, saber.angle, mainMod);
           const res = tgt.takeDamage(rolled.dmg, effects);
           player.onMeleeHitTarget(res.finalDamage ?? rolled.dmg, tgt.x, tgt.y, effects);
@@ -6150,7 +9492,7 @@ function updateCombat(dt, padInput) {
         }
       } else if (stagePhase === 'boss_fight') {
         for (const bu of getBossUnits()) {
-          if (bu.lastHitSaberSwingId === saber.swingId) continue;
+          if (bu[swingHitKey] === saber.swingId) continue;
           if (
             sectorIntersectsCircle(
               saber.x,
@@ -6163,7 +9505,7 @@ function updateCombat(dt, padInput) {
               bu.radius
             )
           ) {
-            bu.lastHitSaberSwingId = saber.swingId;
+            bu[swingHitKey] = saber.swingId;
             const rolled = rollMeleeCrit(saber.damage, bu, saber.angle, mainMod);
             const hitDmg = applyModBreakBonus(rolled.dmg, bu, mainMod);
             const res = bu.takeDamage(hitDmg, effSaberPosture, effects, true);
@@ -6182,6 +9524,41 @@ function updateCombat(dt, padInput) {
               );
             }
           }
+        }
+      }
+      // 乱入エリート機へのセイバー斬撃判定
+      if (
+        randomEventState.anomalyElite &&
+        randomEventState.anomalyElite.alive &&
+        randomEventState.anomalyElite[swingHitKey] !== saber.swingId &&
+        sectorIntersectsCircle(
+          saber.x,
+          saber.y,
+          saber.angle,
+          saber.arcAngle,
+          saber.range,
+          randomEventState.anomalyElite.x,
+          randomEventState.anomalyElite.y,
+          randomEventState.anomalyElite.radius
+        )
+      ) {
+        const elite = randomEventState.anomalyElite;
+        elite[swingHitKey] = saber.swingId;
+        const rolled = rollMeleeCrit(saber.damage, elite, saber.angle, mainMod);
+        const hitDmg = applyModBreakBonus(rolled.dmg, elite, mainMod);
+        const res = elite.takeDamage(hitDmg, effects, true);
+        if (!res.defeated) elite.applyPostureDamage(effSaberPosture, effects);
+        player.onMeleeHitTarget(res.finalDamage ?? hitDmg, elite.x, elite.y, effects);
+        player.onAttackHitEnemy(effects);
+        if (res.defeated) {
+          onAnomalyEliteDefeated(elite);
+          triggerHitstop(GAME_CONFIG.hitstopBreak);
+        } else {
+          tryApplyAilmentsOnHit(elite, res.finalDamage ?? hitDmg, ['physical'], mainMod, rolled.dmg);
+          triggerModSplit(elite, res.finalDamage ?? hitDmg, ['physical'], mainMod);
+          triggerHitstop(
+            res.isStunCrit || rolled.isCrit ? GAME_CONFIG.hitstopSaberBreakHit : GAME_CONFIG.hitstopSaberHit
+          );
         }
       }
     }
@@ -6344,10 +9721,15 @@ function updateCombat(dt, padInput) {
         }
       }
     } else if (p.kind === 'player_missile') {
-      p.update(dt, GAME_CONFIG.arenaWidth, GAME_CONFIG.arenaHeight, findNearestEnemy());
+      p.update(dt, GAME_CONFIG.arenaWidth, GAME_CONFIG.arenaHeight, getTargetableEnemies());
       if (!p.alive) {
         playerProjectiles.splice(i, 1);
         continue;
+      }
+      p._smokeTimer = (p._smokeTimer || 0) - dt;
+      if (p._smokeTimer <= 0) {
+        p._smokeTimer = 0.045;
+        effects.spawnMissileSmoke(p.x, p.y, p.angle, true);
       }
       const subMod = p.modStats || getSubModStats();
       // SM-109: 機銃から発射された弾丸が、敵の弾丸やミサイルと相殺する（派生弾は除外）
@@ -6415,9 +9797,10 @@ function updateCombat(dt, padInput) {
               for (let k = 0; k < 4; k++) {
                 const a = p.angle + Math.PI * 0.25 + (k * Math.PI) / 2;
                 playerProjectiles.push(
-                  new PlayerMissile(p.x, p.y, a, findNearestEnemy(), subDmg, {
+                  new PlayerMissile(p.x, p.y, a, null, subDmg, {
                     isSubMissile: true,
                     turnRate: subTurn,
+                    seekRange: 220,
                     ignoreEntity: t,
                   })
                 );
@@ -6503,8 +9886,12 @@ function updateCombat(dt, padInput) {
     }
   }
 
-  // 5d. ミラージュ更新 → 熱エリア（ビーム・ノヴァ・ミラージュ統合・重複なし最高値適用）ダメージ、遅延パルス、敵状態異常更新
+  // 5d. ミラージュ更新 → Uターンパリィバリア更新 → 熱エリア（ビーム・ノヴァ・ミラージュ統合・重複なし最高値適用）ダメージ、遅延パルス、敵状態異常更新
   updateMirages(dt);
+  for (let pbi = parryBarriers.length - 1; pbi >= 0; pbi--) {
+    parryBarriers[pbi].life -= dt;
+    if (parryBarriers[pbi].life <= 0) parryBarriers.splice(pbi, 1);
+  }
   if (gameState !== 'playing') return;
   updateHeatAreasAndDamage(dt);
   if (gameState !== 'playing') return;
@@ -6547,13 +9934,32 @@ function updateCombat(dt, padInput) {
     }
   }
 
-  // 7. 弾丸・ミサイル更新＆当たり判定
+  // 7. 弾丸・ミサイル更新＆当たり判定（UBER/キー速度倍率を敵弾・ミサイルへ反映）
+  const enemyProjDt = dt * keySpeedMult;
   for (let i = bullets.length - 1; i >= 0; i--) {
     const b = bullets[i];
     if (b.kind === 'missile') {
-      const mStatus = b.update(dt, player.x, player.y, GAME_CONFIG.arenaWidth, GAME_CONFIG.arenaHeight);
+      const mStatus = b.update(enemyProjDt, player.x, player.y, GAME_CONFIG.arenaWidth, GAME_CONFIG.arenaHeight);
       if (mStatus === 'explode') {
         detonateMissile(b);
+      } else if (mStatus === 'split') {
+        // UBERコアミサイル未パリィ時：小型弾8発へ全方位四散分裂（余波蓄積大幅増）
+        effects.spawnRing(b.x, b.y, 8, 64, '#ff9f43', 3.5, 0.24);
+        const baseA = b.angle;
+        for (let k = 0; k < 8; k++) {
+          const a = baseA + (k / 8) * Math.PI * 2;
+          bullets.push(
+            new Bullet(b.x, b.y, a, {
+              owner: 'enemy',
+              sourceEnemy: b.sourceEnemy,
+              speed: 430,
+              radius: 7.5,
+              damage: Math.max(8, Math.round((b.damage || 18) * 0.72)),
+              color: '#ff9f43',
+              onHitAilment: { kind: 'aftershock', amount: 75 },
+            })
+          );
+        }
       }
       if (!b.alive) {
         bullets.splice(i, 1);
@@ -6561,6 +9967,47 @@ function updateCombat(dt, padInput) {
       }
       if (b.detonating) {
         continue;
+      }
+      b._smokeTimer = (b._smokeTimer || 0) - dt;
+      if (b._smokeTimer <= 0) {
+        b._smokeTimer = 0.05;
+        effects.spawnMissileSmoke(b.x, b.y, b.angle, false);
+      }
+
+      // ユニーク翼「アエギスヴェール」：Uターン設置の短い弧パリィバリアによる敵ミサイルパリィ誘爆
+      if (parryBarriers.length > 0) {
+        let barrierHit = null;
+        for (const pb of parryBarriers) {
+          if (projectileHitsArcBarrier(pb, b)) {
+            barrierHit = pb;
+            break;
+          }
+        }
+        if (barrierHit) {
+          const attackAngle = Math.atan2(b.y - barrierHit.y, b.x - barrierHit.x);
+          triggerBarrierParryRewards(barrierHit, 'bullet');
+          const parrySrc = isTargetAlive(b.sourceEnemy) ? b.sourceEnemy : findNearestEnemy();
+          if (activeSkillStats && activeSkillStats.parryInflictsMagnet) inflictMagnetAilment(parrySrc);
+          if (isTargetAlive(b.sourceEnemy)) applyParryRatioPostureDamage(b.sourceEnemy);
+          effects.audio.playParryMissile();
+          effects.spawnSparks(b.x, b.y, 12, {
+            color: '#fde047',
+            secondaryColor: '#ffffff',
+            speedMin: 180,
+            speedMax: 460,
+            angle: attackAngle,
+            spread: Math.PI,
+            lifeMin: 0.1,
+            lifeMax: 0.22,
+            length: 13,
+            width: 2.5,
+          });
+          stats.bulletDeflects += 1;
+          b.chainDepth = 0;
+          detonateMissile(b);
+          if (!b.alive) bullets.splice(i, 1);
+          continue;
+        }
       }
 
       const angleToMissile = Math.atan2(b.y - player.y, b.x - player.x);
@@ -6590,7 +10037,9 @@ function updateCombat(dt, padInput) {
           if (isTargetAlive(b.sourceEnemy)) {
             applyParryRatioPostureDamage(b.sourceEnemy);
           }
-          // ミサイルをパリィ → 即座に誘爆し、周囲のミサイルへ連鎖爆発！
+          // ミサイルをパリィ → 専用の高音弾きSE＋即座に誘爆し、周囲のミサイルへ連鎖爆発！
+          effects.audio.playParryMissile();
+          effects.addDirectionalKick(res.attackAngle + Math.PI, 4.5);
           effects.spawnSparks(res.contactX, res.contactY, 12, {
             color: '#ffffff',
             secondaryColor: '#6ef7ff',
@@ -6615,8 +10064,21 @@ function updateCombat(dt, padInput) {
           triggerHitstop(GAME_CONFIG.hitstopGuardBreak);
         } else if (res.outcome === 'hit') {
           b.alive = false;
-          effects.playHitPlayer(player.x, player.y);
+          if (b.onHitDebuff && typeof player.applyUberDebuff === 'function') {
+            player.applyUberDebuff(b.onHitDebuff.kind, b.onHitDebuff, effects);
+          }
+          if (b.onHitAilment && typeof player.addPlayerAilmentBuildup === 'function') {
+            player.addPlayerAilmentBuildup(b.onHitAilment.kind, b.onHitAilment.amount || 40, effects);
+          }
+          effects.playHitPlayer(player.x, player.y, b.angle);
           triggerHitstop(GAME_CONFIG.hitstopPlayerHit);
+        }
+      } else if (!b._grazed && player.hp > 0 && b.hitsCircle(player.x, player.y, player.radius + 26)) {
+        // 敵ミサイルかすり（グレイズ）：極小火花＋風切り音＋微量EN回復
+        b._grazed = true;
+        effects.spawnGrazeSpark((player.x + b.x) * 0.5, (player.y + b.y) * 0.5, b.angle);
+        if (!player.bloodMagic && player.energy < player.maxEnergy) {
+          player.energy = Math.min(player.maxEnergy, player.energy + 3.0);
         }
       }
 
@@ -6626,13 +10088,39 @@ function updateCombat(dt, padInput) {
       continue;
     }
 
-    b.update(dt, GAME_CONFIG.arenaWidth, GAME_CONFIG.arenaHeight);
+    const bStepDt = b.owner === 'enemy' ? enemyProjDt : dt;
+    b.update(bStepDt, GAME_CONFIG.arenaWidth, GAME_CONFIG.arenaHeight);
     if (!b.alive) {
       bullets.splice(i, 1);
       continue;
     }
 
     if (b.owner === 'enemy') {
+      // ユニーク翼「アエギスヴェール」：Uターン設置の短い弧パリィバリアによる敵弾パリィ反射
+      if (parryBarriers.length > 0) {
+        let barrierHit = null;
+        for (const pb of parryBarriers) {
+          if (projectileHitsArcBarrier(pb, b)) {
+            barrierHit = pb;
+            break;
+          }
+        }
+        if (barrierHit) {
+          triggerBarrierParryRewards(barrierHit, 'bullet');
+          const parrySrc = isTargetAlive(b.sourceEnemy) ? b.sourceEnemy : findNearestEnemy();
+          if (activeSkillStats && activeSkillStats.parryInflictsMagnet) inflictMagnetAilment(parrySrc);
+          if (isTargetAlive(b.sourceEnemy)) applyParryRatioPostureDamage(b.sourceEnemy);
+          let reflectTarget = isTargetAlive(lockedTarget) ? lockedTarget : null;
+          if (!reflectTarget && isTargetAlive(b.sourceEnemy)) reflectTarget = b.sourceEnemy;
+          if (!reflectTarget) reflectTarget = findNearestEnemy();
+          if (reflectTarget) b.reflect(reflectTarget.x, reflectTarget.y);
+          else b.reflect(b.x - b.vx, b.y - b.vy);
+          effects.playParryBullet(b.x, b.y, b.angle);
+          stats.bulletDeflects += 1;
+          continue;
+        }
+      }
+
       const angleToBullet = Math.atan2(b.y - player.y, b.x - player.x);
       const parryZoneR =
         player.meleeCanParry && player.meleeParryTimer > 0 ? player.saberRange : player.shieldDrawRadius;
@@ -6689,8 +10177,21 @@ function updateCombat(dt, padInput) {
           triggerHitstop(GAME_CONFIG.hitstopGuardBreak);
         } else if (res.outcome === 'hit') {
           b.alive = false;
-          effects.playHitPlayer(player.x, player.y);
+          if (b.onHitDebuff && typeof player.applyUberDebuff === 'function') {
+            player.applyUberDebuff(b.onHitDebuff.kind, b.onHitDebuff, effects);
+          }
+          if (b.onHitAilment && typeof player.addPlayerAilmentBuildup === 'function') {
+            player.addPlayerAilmentBuildup(b.onHitAilment.kind, b.onHitAilment.amount || 40, effects);
+          }
+          effects.playHitPlayer(player.x, player.y, b.angle);
           triggerHitstop(GAME_CONFIG.hitstopPlayerHit);
+        }
+      } else if (!b._grazed && player.hp > 0 && b.hitsCircle(player.x, player.y, player.radius + 26)) {
+        // 敵弾かすり（グレイズ）：極小火花＋風切り音＋微量EN回復
+        b._grazed = true;
+        effects.spawnGrazeSpark((player.x + b.x) * 0.5, (player.y + b.y) * 0.5, b.angle);
+        if (!player.bloodMagic && player.energy < player.maxEnergy) {
+          player.energy = Math.min(player.maxEnergy, player.energy + 2.5);
         }
       }
     } else if (b.owner === 'player') {
@@ -6746,6 +10247,23 @@ function updateCombat(dt, padInput) {
           }
         }
       }
+      if (
+        b.alive &&
+        randomEventState.anomalyElite &&
+        randomEventState.anomalyElite.alive &&
+        b.hitsCircle(
+          randomEventState.anomalyElite.x,
+          randomEventState.anomalyElite.y,
+          randomEventState.anomalyElite.radius
+        )
+      ) {
+        const elite = randomEventState.anomalyElite;
+        b.alive = false;
+        const res = elite.takeDamage(bulletDmg, effects, false);
+        trySpawnAllDamageHeatArea(elite, bulletDmg);
+        triggerHitstop(GAME_CONFIG.hitstopSaberHit);
+        if (res.defeated) onAnomalyEliteDefeated(elite);
+      }
     }
 
     if (!b.alive) {
@@ -6756,12 +10274,16 @@ function updateCombat(dt, padInput) {
   // 防御爆発・パリィ爆発などの保留アクションを即実行
   processPlayerPendingActions();
 
-  // 8. 勝敗判定（カカシ機体テスト中は倒れず自動復帰）
+  // 8. 勝敗判定（カカシ機体テスト中は倒れず自動復帰／M12エンドレスは自機HP 0まで終わりなく継続）
   if (isTrainingMode) {
     if (player.hp <= 0) {
       player.hp = player.maxHp;
       effects.playHeal(player.x, player.y, player.maxHp);
       effects.spawnFloatingText(player.x, player.y - 40, 'TRAINING REVIVE', '#4ade80', 1.1, 0.8);
+    }
+  } else if (isEndlessMission(currentMission)) {
+    if (player.hp <= 0) {
+      finishGame('endless');
     }
   } else if (stagePhase === 'boss_fight' && boss.hp <= 0) {
     startBossDeathSequence();
@@ -6771,7 +10293,7 @@ function updateCombat(dt, padInput) {
 }
 
 // ============================================================
-// AC6風 ボス撃破スローモーション＆爆発崩壊演出
+// ボス撃破スローモーション＆爆発崩壊演出
 // ============================================================
 function startBossDeathSequence() {
   if (!boss) {
@@ -6843,6 +10365,22 @@ function startBossDeathSequence() {
 
   stagePhase = 'boss_dying';
   hitstopTimer = 0.08;
+  // ボス撃破時は未起動ビーコンや残存乱入エリートを静かに収束
+  randomEventState.beacon = null;
+  if (randomEventState.anomalyElite) {
+    randomEventState.anomalyElite.alive = false;
+    randomEventState.anomalyElite = null;
+  }
+  // 戦闘終了時の自機最終位置を維持するため移動・回避・ノックバックを停止
+  if (player) {
+    player.vx = 0;
+    player.vy = 0;
+    player.knockbackVx = 0;
+    player.knockbackVy = 0;
+    player.dodgeTimer = 0;
+    player.beamActive = false;
+    player.chargeNovaChanneling = false;
+  }
   effects.playBossKillStart(cx, cy, radius);
 }
 
@@ -6851,34 +10389,57 @@ function updateBossDeathSequence(dt, padInput) {
   const seq = bossDeathSeq;
   seq.elapsed += dt;
 
-  // AC6風スローモーション（崩壊中は0.16x→0.28xの超低速、最終爆散で0.50xへ開放）
+  // スローモーション（崩壊中は0.16x→0.28xの超低速、最終爆散で0.50xへ開放）
   const p = Math.min(1, seq.elapsed / seq.detonateAt);
   const slowScale = seq.shattered ? 0.5 : 0.16 + p * 0.12;
   const slowDt = dt * slowScale;
 
-  // 自機と自機弾はスローモーションで余韻移動（被弾不可）
+  // 自機は最終位置を維持したまま被弾不可で余韻待機（引数ミスによる左上ワープ防止）
+  const keepX = player.x;
+  const keepY = player.y;
   player.hurtInvulnTimer = 0.5;
-  player.update(slowDt, {
-    moveX: 0,
-    moveY: 0,
-    aimX: inputState.mouseX,
-    aimY: inputState.mouseY,
-    useStickAim: false,
-    stickAimAngle: player.angle,
-    lockedTarget: null,
-    shieldHeld: false,
-    shieldPressed: false,
-    saberPressed: false,
-    saberHeld: false,
-    dodgePressed: false,
-    healPressed: false,
-    subWeaponPressed: false,
-    subWeaponHeld: false,
-  }, { width: GAME_CONFIG.arenaWidth, height: GAME_CONFIG.arenaHeight }, effects);
+  player.vx = 0;
+  player.vy = 0;
+  player.knockbackVx = 0;
+  player.knockbackVy = 0;
+  player.dodgeTimer = 0;
+  player.update(
+    slowDt,
+    {
+      moveX: 0,
+      moveY: 0,
+      aimX: inputState.mouseX,
+      aimY: inputState.mouseY,
+      useStickAim: false,
+      stickAimAngle: player.angle,
+      lockedTarget: null,
+      shieldHeld: false,
+      shieldPressed: false,
+      saberPressed: false,
+      saberHeld: false,
+      dodgePressed: false,
+      healPressed: false,
+      subWeaponPressed: false,
+      subWeaponHeld: false,
+    },
+    GAME_CONFIG.arenaWidth,
+    GAME_CONFIG.arenaHeight,
+    effects
+  );
+  player.x = keepX;
+  player.y = keepY;
+  player.vx = 0;
+  player.vy = 0;
 
   for (let i = playerProjectiles.length - 1; i >= 0; i--) {
     const pr = playerProjectiles[i];
-    pr.update(slowDt, [], { width: GAME_CONFIG.arenaWidth, height: GAME_CONFIG.arenaHeight }, effects);
+    if (pr.kind === 'boomerang_saber') {
+      pr.update(slowDt, player.x, player.y);
+    } else if (pr.kind === 'player_missile') {
+      pr.update(slowDt, GAME_CONFIG.arenaWidth, GAME_CONFIG.arenaHeight, null);
+    } else {
+      pr.update(slowDt, GAME_CONFIG.arenaWidth, GAME_CONFIG.arenaHeight);
+    }
     if (!pr.alive) playerProjectiles.splice(i, 1);
   }
 
@@ -6991,7 +10552,7 @@ function updateHUD(dt) {
     ui.hudPadBadge.classList.toggle('active', padState.connected);
   }
 
-  if (gameState === 'base') return;
+  if (gameState === 'base' || gameState === 'title') return;
 
   // 上部HUD：雑魚進行ゲージ vs ボスHUD
   const showBossHud = stagePhase === 'boss_entering' || stagePhase === 'boss_fight' || stagePhase === 'boss_dying';
@@ -7016,11 +10577,20 @@ function updateHUD(dt) {
     }
     ui.bossWarningBadge.classList.toggle('hidden', stagePhase !== 'boss_warning');
   } else {
-    const enemyHpRatio = Math.max(0, boss.hp / boss.maxHp);
+    if (isEndlessMission(currentMission) && boss && ui.bossHudTitle) {
+      const wNum = boss.wave || 1;
+      const aliveN = typeof boss.getAliveBossCount === 'function' ? boss.getAliveBossCount() : 0;
+      const nextSec = Math.max(0, boss.waveTimer || 0).toFixed(1);
+      ui.bossHudTitle.textContent =
+        wNum >= 40
+          ? `★ UBER ENDLESS  WAVE ${wNum}  │  NEXT ${nextSec}s  │  CLEARED ${boss.clearedWaves}  │  BOSS ×${aliveN} ★`
+          : `∞ ENDLESS  WAVE ${wNum}  │  NEXT ${nextSec}s  │  CLEARED ${boss.clearedWaves}  │  BOSS ×${aliveN}`;
+    }
+    const enemyHpRatio = Math.max(0, boss.hp / Math.max(1, boss.maxHp));
     enemyHpLagRatio += (enemyHpRatio - enemyHpLagRatio) * Math.min(1, dt * 7);
     ui.enemyHpFill.style.width = `${enemyHpRatio * 100}%`;
     ui.enemyHpLag.style.width = `${Math.max(enemyHpRatio, enemyHpLagRatio) * 100}%`;
-    ui.enemyHpText.textContent = `${Math.ceil(boss.hp)} / ${boss.maxHp}`;
+    ui.enemyHpText.textContent = `${Math.ceil(boss.hp).toLocaleString()} / ${Math.ceil(boss.maxHp).toLocaleString()}`;
 
     const baseBossBreakMult =
       (boss.cfg && boss.cfg.breakDamageMultiplier) ||
@@ -7132,7 +10702,10 @@ function updateHUD(dt) {
   }
 
   if (ui.incineratorHud) {
-    const showInc = activeSkillStats && activeSkillStats.incineratorKeystone && player.incineratorStacks > 0;
+    const showInc =
+      activeSkillStats &&
+      (activeSkillStats.incineratorKeystone || activeSkillStats.heatCritGrantsIncinerator) &&
+      player.incineratorStacks > 0;
     ui.incineratorHud.classList.toggle('hidden', !showInc);
     if (showInc) {
       ui.incineratorHud.textContent = `🔥${player.incineratorStacks}`;
@@ -7238,14 +10811,309 @@ function updateHUD(dt) {
 // ============================================================
 // 背景・フォーカス外縁ライトアップ・ロックオン・全体描画
 // ============================================================
+// ミッション別の背景テーマ（弾幕視認性を最優先した極暗ベクターパレット）
+const MISSION_BG_THEMES = {
+  0:  { code: 'SIM-00', name: 'CALIBRATION ROOM',    bg: '#081014', truss: '#0c1820', grid: [54, 138, 152],  accent: [56, 217, 255],  dust: [130, 218, 232], motif: 'calibration' },
+  1:  { code: 'SEC-01', name: 'PROVING DECK',        bg: '#090d16', truss: '#0d1320', grid: [72, 110, 155],  accent: [76, 232, 255],  dust: [148, 198, 232], motif: 'standard' },
+  2:  { code: 'SEC-02', name: 'SENTINEL BAY',        bg: '#090f1a', truss: '#0f1828', grid: [90, 128, 178],  accent: [125, 211, 252], dust: [176, 214, 248], motif: 'sentinel' },
+  3:  { code: 'SEC-03', name: 'ORDNANCE SILO',       bg: '#100e09', truss: '#18140d', grid: [146, 114, 62],  accent: [251, 191, 36],  dust: [232, 196, 132], motif: 'silo' },
+  4:  { code: 'SEC-04', name: 'DEMOLITION YARD',     bg: '#110d0b', truss: '#1a1310', grid: [158, 98, 62],   accent: [251, 146, 60],  dust: [240, 176, 132], motif: 'yard' },
+  5:  { code: 'SEC-05', name: 'THERMAL FURNACE',     bg: '#14090a', truss: '#1e0e10', grid: [168, 72, 62],   accent: [255, 107, 74],  dust: [255, 148, 108], motif: 'furnace' },
+  6:  { code: 'SEC-06', name: 'FORGE CHAMBER',       bg: '#0c0f14', truss: '#141922', grid: [118, 132, 152], accent: [203, 213, 225], dust: [200, 210, 225], motif: 'forge' },
+  7:  { code: 'SEC-07', name: 'CONTAINMENT PIT',     bg: '#0a0e12', truss: '#101820', grid: [68, 138, 128],  accent: [52, 211, 153],  dust: [130, 224, 196], motif: 'pit' },
+  8:  { code: 'SEC-08', name: 'DUAL SYNC HALL',      bg: '#100a15', truss: '#180f20', grid: [136, 86, 158],  accent: [244, 114, 182], dust: [224, 156, 232], motif: 'twin' },
+  9:  { code: 'SEC-09', name: 'RELAY ARRAY',         bg: '#071112', truss: '#0d1b1d', grid: [54, 142, 138],  accent: [45, 212, 191],  dust: [134, 232, 222], motif: 'relay' },
+  10: { code: 'SEC-10', name: 'GRAVITY PRESS',       bg: '#080b18', truss: '#0e1326', grid: [78, 98, 176],   accent: [96, 165, 250],  dust: [152, 180, 246], motif: 'gravity' },
+  11: { code: 'SEC-11', name: 'ORBITAL LAUNCH GATE', bg: '#070914', truss: '#0e1224', grid: [112, 118, 168], accent: [253, 224, 71],  dust: [236, 232, 200], motif: 'launch' },
+  12: { code: 'SEC-∞',  name: 'DEEP SIMULATION',     bg: '#0b0816', truss: '#130e24', grid: [122, 86, 186],  accent: [192, 132, 252], dust: [198, 168, 252], motif: 'endless' },
+};
+
 function drawArenaBackground() {
   const w = GAME_CONFIG.arenaWidth;
   const h = GAME_CONFIG.arenaHeight;
+  const alert = Math.max(0, Math.min(1, tacticalState.arenaAlertLevel || 0));
+  const alertPulse = 0.72 + 0.28 * Math.sin(elapsedTime * 5.4);
+  const themeKey = isTrainingMode ? 0 : (currentMission || 1);
+  const theme = MISSION_BG_THEMES[themeKey] || MISSION_BG_THEMES[1];
+  const isUberBg = Boolean(activeMissionKey && activeMissionKey.isUber);
 
-  ctx.fillStyle = '#0b0f18';
-  ctx.fillRect(0, 0, w, h);
+  // 極小カメラG追従・ズーム時にも端が見切れないオーバースキャン背景塗り
+  ctx.fillStyle = isUberBg ? '#13060d' : theme.bg;
+  ctx.fillRect(-70, -70, w + 140, h + 140);
 
-  ctx.strokeStyle = 'rgba(72, 110, 155, 0.11)';
+  // テーマ固有の微細な環境アンビエントグラデーション
+  if (isUberBg) {
+    const uberGrad = ctx.createRadialGradient(w * 0.5, h * 0.5, 60, w * 0.5, h * 0.5, Math.max(w, h) * 0.72);
+    uberGrad.addColorStop(0, 'rgba(185, 28, 28, 0.16)');
+    uberGrad.addColorStop(0.55, 'rgba(126, 34, 206, 0.09)');
+    uberGrad.addColorStop(1, 'rgba(251, 191, 36, 0.06)');
+    ctx.fillStyle = uberGrad;
+    ctx.fillRect(0, 0, w, h);
+  } else {
+    const [ar, ag, ab] = theme.accent;
+    const ambGrad = ctx.createRadialGradient(w * 0.5, h * 0.5, 40, w * 0.5, h * 0.5, Math.max(w, h) * 0.68);
+    ambGrad.addColorStop(0, `rgba(${ar}, ${ag}, ${ab}, 0.065)`);
+    ambGrad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+    ctx.fillStyle = ambGrad;
+    ctx.fillRect(0, 0, w, h);
+  }
+
+  // ---- 背景奥行き層：無人兵器廠 ARSENAL-2232 の区画別構造トラス＆ダクト ----
+  const camMode = userSettings.cameraMode || 'fixed';
+  const pDeepX = camMode === 'full' ? (tacticalState.camX || 0) * 0.72 : 0;
+  const pDeepY = camMode === 'full' ? (tacticalState.camY || 0) * 0.72 : 0;
+  const [gr0, gg0, gb0] = theme.grid;
+  const [ar0, ag0, ab0] = theme.accent;
+  const cr = Math.round(ar0 + (255 - ar0) * alert);
+  const cg = Math.round(ag0 + (82 - ag0) * alert);
+  const cb = Math.round(ab0 + (68 - ab0) * alert);
+
+  ctx.save();
+  ctx.translate(pDeepX, pDeepY);
+  // 巨大主桁ビーム（極暗スレート：弾幕視認性を1%も落とさない輝度）
+  ctx.fillStyle = theme.truss;
+  ctx.fillRect(-40, h * 0.16, w + 80, 18);
+  ctx.fillRect(-40, h * 0.82, w + 80, 18);
+  ctx.fillRect(w * 0.18, -40, 16, h + 80);
+  ctx.fillRect(w * 0.81, -40, 16, h + 80);
+
+  // 斜めトラス筋交い
+  ctx.strokeStyle = `rgba(${Math.round(gr0 + 70 * alert)}, ${Math.round(gg0 - 20 * alert)}, ${Math.round(gb0 - 30 * alert)}, 0.14)`;
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  for (let x = -60; x < w + 80; x += 110) {
+    ctx.moveTo(x, h * 0.16);
+    ctx.lineTo(x + 55, h * 0.16 + 18);
+    ctx.lineTo(x + 110, h * 0.16);
+    ctx.moveTo(x, h * 0.82);
+    ctx.lineTo(x + 55, h * 0.82 + 18);
+    ctx.lineTo(x + 110, h * 0.82);
+  }
+  ctx.stroke();
+
+  // 床下の淡いダクトスリット
+  ctx.fillStyle = `rgba(${cr}, ${cg}, ${cb}, ${0.048 + alert * 0.035 * alertPulse})`;
+  ctx.fillRect(w * 0.24, h * 0.16 + 7, w * 0.52, 4);
+  ctx.fillRect(w * 0.24, h * 0.82 + 7, w * 0.52, 4);
+
+  // 区画ごとの固有アーキテクチャ・床モチーフ（極低不透明度）
+  ctx.strokeStyle = `rgba(${cr}, ${cg}, ${cb}, ${0.095 + alert * 0.06 * alertPulse})`;
+  ctx.lineWidth = 1.6;
+  const cx = w * 0.5;
+  const cy = h * 0.5;
+  if (theme.motif === 'calibration') {
+    // キャリブレーション：距離目盛り軸＋同心スケール
+    for (let r = 100; r <= 300; r += 100) {
+      ctx.beginPath();
+      ctx.arc(cx, cy, r, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    ctx.beginPath();
+    ctx.moveTo(40, cy); ctx.lineTo(w - 40, cy);
+    ctx.moveTo(cx, 40); ctx.lineTo(cx, h - 40);
+    ctx.stroke();
+  } else if (theme.motif === 'sentinel') {
+    // M2 試験場：二重試験リング＋対角照準線
+    ctx.beginPath();
+    ctx.arc(cx, cy, 180, 0, Math.PI * 2);
+    ctx.arc(cx, cy, 245, 0, Math.PI * 2);
+    ctx.moveTo(cx - 280, cy - 160); ctx.lineTo(cx + 280, cy + 160);
+    ctx.moveTo(cx + 280, cy - 160); ctx.lineTo(cx - 280, cy + 160);
+    ctx.stroke();
+  } else if (theme.motif === 'silo') {
+    // M3 弾薬サイロ：六角サイロハッチ群
+    const drawHex = (hx, hy, hr) => {
+      ctx.beginPath();
+      for (let k = 0; k < 6; k++) {
+        const a = (k * Math.PI) / 3 + Math.PI / 6;
+        const px = hx + Math.cos(a) * hr;
+        const py = hy + Math.sin(a) * hr;
+        if (k === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+      }
+      ctx.closePath();
+      ctx.stroke();
+    };
+    drawHex(cx, cy, 130);
+    drawHex(cx - 260, cy - 120, 74);
+    drawHex(cx + 260, cy - 120, 74);
+    drawHex(cx - 260, cy + 120, 74);
+    drawHex(cx + 260, cy + 120, 74);
+  } else if (theme.motif === 'yard') {
+    // M4 解体場：大型コンベア＆目標枠
+    ctx.strokeRect(cx - 320, cy - 180, 640, 360);
+    ctx.beginPath();
+    for (let x = cx - 280; x <= cx + 280; x += 70) {
+      ctx.moveTo(x, cy - 180); ctx.lineTo(x + 28, cy - 160);
+      ctx.moveTo(x, cy + 180); ctx.lineTo(x + 28, cy + 160);
+    }
+    ctx.stroke();
+  } else if (theme.motif === 'furnace') {
+    // M5 灼熱炉心：排熱スリット格子＋炉心同心円
+    ctx.fillStyle = `rgba(255, 92, 48, ${0.04 + 0.025 * Math.sin(elapsedTime * 2.8)})`;
+    for (let y = h * 0.28; y <= h * 0.72; y += 64) {
+      ctx.fillRect(w * 0.26, y, w * 0.48, 8);
+    }
+    ctx.beginPath();
+    ctx.arc(cx, cy, 150, 0, Math.PI * 2);
+    ctx.arc(cx, cy, 240, 0, Math.PI * 2);
+    ctx.stroke();
+  } else if (theme.motif === 'forge') {
+    // M6 鍛造室：鋭角ダイアモンド紋＆精密プレート分割
+    ctx.beginPath();
+    ctx.moveTo(cx, cy - 220); ctx.lineTo(cx + 260, cy); ctx.lineTo(cx, cy + 220); ctx.lineTo(cx - 260, cy); ctx.closePath();
+    ctx.moveTo(cx, cy - 140); ctx.lineTo(cx + 165, cy); ctx.lineTo(cx, cy + 140); ctx.lineTo(cx - 165, cy); ctx.closePath();
+    ctx.stroke();
+  } else if (theme.motif === 'pit') {
+    // M7 封鎖ピット：多重隔離円＋回転レーダースイープ
+    for (let r = 110; r <= 270; r += 80) {
+      ctx.beginPath();
+      ctx.arc(cx, cy, r, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    const sweepA = elapsedTime * 0.45;
+    ctx.beginPath();
+    ctx.moveTo(cx, cy);
+    ctx.lineTo(cx + Math.cos(sweepA) * 270, cy + Math.sin(sweepA) * 270);
+    ctx.stroke();
+  } else if (theme.motif === 'twin') {
+    // M8 ツイン同期ホール：左右対称ツインサークル＋シアン／マゼンタ分割
+    ctx.beginPath();
+    ctx.moveTo(cx, 24); ctx.lineTo(cx, h - 24);
+    ctx.stroke();
+    ctx.strokeStyle = `rgba(56, 217, 255, ${0.11 + alert * 0.05})`;
+    ctx.beginPath();
+    ctx.arc(w * 0.32, cy, 145, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.strokeStyle = `rgba(244, 114, 182, ${0.11 + alert * 0.05})`;
+    ctx.beginPath();
+    ctx.arc(w * 0.68, cy, 145, 0, Math.PI * 2);
+    ctx.stroke();
+  } else if (theme.motif === 'relay') {
+    // M9 中継アレイ：通信ノード結線＋パルス環
+    const nodes = [[w * 0.25, h * 0.3], [w * 0.75, h * 0.3], [w * 0.25, h * 0.7], [w * 0.75, h * 0.7], [cx, cy]];
+    ctx.beginPath();
+    for (let i = 0; i < 4; i++) {
+      ctx.moveTo(cx, cy); ctx.lineTo(nodes[i][0], nodes[i][1]);
+    }
+    ctx.stroke();
+    for (const [nx, ny] of nodes) {
+      ctx.beginPath();
+      ctx.arc(nx, ny, 34, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+  } else if (theme.motif === 'gravity') {
+    // M10 高圧圧縮室：八角形プレッシャー枠＋内向き収束線
+    ctx.beginPath();
+    for (let k = 0; k < 8; k++) {
+      const a = (k * Math.PI) / 4 + Math.PI / 8;
+      const ox = cx + Math.cos(a) * 255;
+      const oy = cy + Math.sin(a) * 230;
+      if (k === 0) ctx.moveTo(ox, oy); else ctx.lineTo(ox, oy);
+    }
+    ctx.closePath();
+    ctx.stroke();
+    for (let k = 0; k < 8; k++) {
+      const a = (k * Math.PI) / 4;
+      ctx.beginPath();
+      ctx.moveTo(cx + Math.cos(a) * 260, cy + Math.sin(a) * 210);
+      ctx.lineTo(cx + Math.cos(a) * 120, cy + Math.sin(a) * 95);
+      ctx.stroke();
+    }
+  } else if (theme.motif === 'launch') {
+    // M11 軌道出荷ゲート：封印された巨大円形ハッチ＋黄金軌道アーク
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.beginPath();
+    ctx.arc(0, 0, 260, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.setLineDash([18, 12]);
+    ctx.beginPath();
+    ctx.arc(0, 0, 200, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    // 封印ハッチの放射ロックライン
+    for (let k = 0; k < 6; k++) {
+      const a = (k * Math.PI) / 3 + elapsedTime * 0.03;
+      ctx.beginPath();
+      ctx.moveTo(Math.cos(a) * 90, Math.sin(a) * 90);
+      ctx.lineTo(Math.cos(a) * 260, Math.sin(a) * 260);
+      ctx.stroke();
+    }
+    ctx.restore();
+  } else if (theme.motif === 'endless') {
+    // M12 無限試験：ゆっくり回転する量子六角フレーム
+    ctx.save();
+    ctx.translate(cx, cy);
+    for (let layer = 0; layer < 2; layer++) {
+      ctx.save();
+      ctx.rotate(elapsedTime * (layer === 0 ? 0.08 : -0.06));
+      const r = layer === 0 ? 235 : 155;
+      ctx.beginPath();
+      for (let k = 0; k < 6; k++) {
+        const a = (k * Math.PI) / 3;
+        if (k === 0) ctx.moveTo(Math.cos(a) * r, Math.sin(a) * r);
+        else ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r);
+      }
+      ctx.closePath();
+      ctx.stroke();
+      ctx.restore();
+    }
+    ctx.restore();
+  } else {
+    // M1 標準戦術リング
+    ctx.beginPath();
+    ctx.arc(cx, cy, 220, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+
+  // 床中央の極薄区画ステンシル表記
+  ctx.font = '900 42px Consolas, "Segoe UI", monospace';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillStyle = `rgba(${cr}, ${cg}, ${cb}, 0.042)`;
+  ctx.fillText(theme.code, cx, cy - 10);
+  ctx.font = '800 13px Consolas, "Segoe UI", monospace';
+  ctx.fillText(theme.name, cx, cy + 26);
+  ctx.restore();
+
+  // ---- 軌道ダスト／区画パーティクル層 ----
+  const dustParallax = camMode === 'full' ? 0.45 : camMode === 'subtle' ? 0.25 : 0;
+  const pMidX = (tacticalState.camX || 0) * dustParallax;
+  const pMidY = (tacticalState.camY || 0) * dustParallax;
+  ctx.save();
+  ctx.translate(pMidX, pMidY);
+  const [dr0, dg0, db0] = theme.dust;
+  const dustColorBase = alert > 0.3
+    ? `${Math.round(dr0 + (245 - dr0) * alert)}, ${Math.round(dg0 - 70 * alert)}, ${Math.round(db0 - 95 * alert)}`
+    : `${dr0}, ${dg0}, ${db0}`;
+  const isFurnace = theme.motif === 'furnace';
+  const isLaunch = theme.motif === 'launch';
+  for (let i = 0; i < PARALLAX_DUST_SEEDS.length; i++) {
+    const d = PARALLAX_DUST_SEEDS[i];
+    let dx, dy;
+    if (isFurnace) {
+      // 灼熱炉心：下から上へ漂う極微細な火の粉
+      dx = ((d.nx * w + Math.sin(elapsedTime * 1.1 + i) * 16) % w + w) % w;
+      dy = ((d.ny * h - elapsedTime * (d.speed * 1.15)) % h + h) % h;
+    } else if (isLaunch) {
+      // 出荷ゲート：深宇宙の星屑のように静かに瞬く
+      dx = d.nx * w;
+      dy = d.ny * h;
+    } else {
+      dx = ((d.nx * w - elapsedTime * d.speed) % w + w) % w;
+      dy = ((d.ny * h + elapsedTime * d.speed * 0.24) % h + h) % h;
+    }
+    const alpha = isLaunch ? d.alpha * (0.7 + 0.55 * Math.sin(elapsedTime * 2.1 + i * 1.7)) : d.alpha;
+    ctx.fillStyle = `rgba(${dustColorBase}, ${Math.min(0.45, alpha)})`;
+    ctx.fillRect(dx, dy, d.r, d.r);
+  }
+  ctx.restore();
+
+  // グリッド線（テーマ色→警戒時クリムゾンへシフト）
+  const gr = Math.round(gr0 + (220 - gr0) * alert);
+  const gg = Math.round(gg0 + (62 - gg0) * alert);
+  const gb = Math.round(gb0 + (76 - gb0) * alert);
+  ctx.strokeStyle = `rgba(${gr}, ${gg}, ${gb}, ${0.11 + alert * 0.045 * alertPulse})`;
   ctx.lineWidth = 1;
   const grid = 55;
   ctx.beginPath();
@@ -7259,15 +11127,224 @@ function drawArenaBackground() {
   }
   ctx.stroke();
 
-  ctx.strokeStyle = 'rgba(76, 232, 255, 0.08)';
-  ctx.lineWidth = 2;
-  ctx.beginPath();
-  ctx.arc(w * 0.5, h * 0.5, 220, 0, Math.PI * 2);
-  ctx.stroke();
+  // 四隅の極薄戦術区画テレメトリ
+  ctx.save();
+  ctx.font = '700 9.5px Consolas, "Segoe UI", monospace';
+  ctx.fillStyle = `rgba(${cr}, ${cg}, ${cb}, ${0.19 + alert * 0.08})`;
+  ctx.textAlign = 'left';
+  ctx.fillText(`ARSENAL-2232 // ${theme.code} ${theme.name}`, 18, 22);
+  ctx.textAlign = 'right';
+  ctx.fillText(isUberBg ? 'DEEP-SIM // UBER OVERRIDE' : alert > 0.35 ? 'THERMAL / OUTPUT ALERT' : 'SIM-GRID ACTIVE', w - 18, 22);
+  ctx.restore();
 
-  ctx.strokeStyle = 'rgba(92, 160, 220, 0.32)';
+  ctx.strokeStyle = `rgba(${Math.round(ar0 + (255 - ar0) * alert)}, ${Math.round(ag0 + (66 - ag0) * alert)}, ${Math.round(ab0 + (76 - ab0) * alert)}, ${0.32 + alert * 0.28 * alertPulse})`;
   ctx.lineWidth = 3;
   ctx.strokeRect(8, 8, w - 16, h - 16);
+
+  // ボスHP50%以下時の外周アンバー／クリムゾン警戒照明グロー
+  if (alert > 0.02) {
+    const rim = 44;
+    const a = 0.16 * alert * alertPulse;
+    ctx.save();
+    let g = ctx.createLinearGradient(0, 0, 0, rim);
+    g.addColorStop(0, `rgba(255, 68, 56, ${a})`);
+    g.addColorStop(1, 'rgba(255, 68, 56, 0)');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, w, rim);
+    g = ctx.createLinearGradient(0, h, 0, h - rim);
+    g.addColorStop(0, `rgba(255, 68, 56, ${a})`);
+    g.addColorStop(1, 'rgba(255, 68, 56, 0)');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, h - rim, w, rim);
+    ctx.restore();
+  }
+}
+
+/**
+ * ボスブレイク中および体幹残25%以下（リーチ）のターゲットロックオン演出
+ */
+function drawBrokenBossTargetLock() {
+  if (stagePhase !== 'boss_fight' || isTrainingMode) return;
+  const units = getBossUnits();
+  const t = performance.now() * 0.001;
+  for (const u of units) {
+    if (!u || u.hp <= 0) continue;
+
+    // 1. 体幹残25%以下（ブレイク・リーチ）：不安定に脈打つ琥珀の臨界リング＋[ ACS CRITICAL ]
+    if (!u.isBroken && u.maxPosture > 0 && u.posture > 0 && u.posture / u.maxPosture <= 0.25) {
+      const reachRatio = 1 - u.posture / (u.maxPosture * 0.25); // 0..1
+      const pulse = 0.55 + 0.45 * Math.sin(t * (10 + reachRatio * 10));
+      const r = (u.radius || 50) + 17;
+      ctx.save();
+      ctx.translate(u.x, u.y);
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.save();
+      ctx.rotate(-t * (1.8 + reachRatio * 2.2));
+      ctx.strokeStyle = `rgba(255, 196, 72, ${(0.36 + reachRatio * 0.42) * pulse})`;
+      ctx.lineWidth = 2.0 + reachRatio * 1.1;
+      ctx.setLineDash([7, 7]);
+      ctx.beginPath();
+      ctx.arc(0, 0, r, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.restore();
+
+      ctx.font = '800 9.5px Consolas, "Segoe UI", monospace';
+      ctx.textAlign = 'center';
+      ctx.fillStyle = `rgba(255, 212, 102, ${(0.58 + reachRatio * 0.36) * pulse})`;
+      ctx.fillText('[ ACS CRITICAL ]', 0, r + 18);
+      ctx.restore();
+      continue;
+    }
+
+    if (!u.isBroken) continue;
+    const pulse = 0.78 + 0.22 * Math.sin(t * 14);
+    const r = (u.radius || 50) + 22 + Math.sin(t * 10) * 3;
+    const arm = 16;
+
+    ctx.save();
+    ctx.translate(u.x, u.y);
+    ctx.globalCompositeOperation = 'lighter';
+
+    // 回転する琥珀色の外周点線リング
+    ctx.save();
+    ctx.rotate(t * 2.4);
+    ctx.strokeStyle = `rgba(255, 224, 102, ${0.55 * pulse})`;
+    ctx.lineWidth = 2.2;
+    ctx.setLineDash([12, 8]);
+    ctx.beginPath();
+    ctx.arc(0, 0, r + 8, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.restore();
+
+    // 四隅ロックオンブラケット
+    ctx.strokeStyle = `rgba(255, 224, 102, ${0.95 * pulse})`;
+    ctx.lineWidth = 3.2;
+    ctx.beginPath();
+    ctx.moveTo(-r, -r + arm); ctx.lineTo(-r, -r); ctx.lineTo(-r + arm, -r);
+    ctx.moveTo(r - arm, -r); ctx.lineTo(r, -r); ctx.lineTo(r, -r + arm);
+    ctx.moveTo(r, r - arm); ctx.lineTo(r, r); ctx.lineTo(r - arm, r);
+    ctx.moveTo(-r + arm, r); ctx.lineTo(-r, r); ctx.lineTo(-r, r - arm);
+    ctx.stroke();
+
+    // 下部タグ
+    ctx.font = '900 10.5px "Segoe UI", system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#ffe066';
+    ctx.fillText('[ POSTURE BROKEN // LOCK ]', 0, r + 24);
+    ctx.restore();
+  }
+}
+
+/**
+ * 戦闘中リアルタイム無線（ウィンドウなし・画面下部に文字のみ表示）
+ */
+function drawCombatSubtitle() {
+  if (gameState !== 'playing') return;
+  const sub = tacticalState.combatSubtitle;
+  if (!sub || sub.timer <= 0) return;
+
+  const w = GAME_CONFIG.arenaWidth;
+  const h = GAME_CONFIG.arenaHeight;
+  const inP = Math.min(1, (sub.maxTimer - sub.timer) / 0.18);
+  const outP = Math.min(1, sub.timer / 0.6);
+  const alpha = inP * outP;
+  if (alpha <= 0.01) return;
+
+  const slideY = (1 - inP) * 6;
+  const cx = w * 0.5;
+  const textY = h - 22 + slideY;
+  const speakerY = h - 42 + slideY;
+
+  ctx.save();
+  ctx.globalAlpha = alpha;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.lineJoin = 'round';
+  ctx.shadowColor = 'rgba(0, 0, 0, 0.94)';
+  ctx.shadowBlur = 7;
+  ctx.shadowOffsetX = 0;
+  ctx.shadowOffsetY = 1.5;
+
+  // 話者ラベル（極小・アクセントカラー）
+  ctx.font = '800 10.5px Consolas, "Segoe UI", monospace';
+  ctx.strokeStyle = 'rgba(4, 8, 16, 0.88)';
+  ctx.lineWidth = 3.0;
+  ctx.strokeText(sub.speaker, cx, speakerY, w - 64);
+  ctx.fillStyle = sub.color || '#6ef7ff';
+  ctx.fillText(sub.speaker, cx, speakerY, w - 64);
+
+  // 本文1行（ウィンドウ・枠なし、高コントラスト文字のみ）
+  ctx.font = '700 14.5px "Segoe UI", "Hiragino Kaku Gothic ProN", "Yu Gothic UI", sans-serif';
+  ctx.strokeStyle = 'rgba(4, 8, 16, 0.92)';
+  ctx.lineWidth = 3.8;
+  ctx.strokeText(sub.text, cx, textY, w - 64);
+  ctx.fillStyle = '#f4f9ff';
+  ctx.fillText(sub.text, cx, textY, w - 64);
+  ctx.restore();
+}
+
+/**
+ * AP30%以下のコックピット赤ビネット＋HT-09 0.8秒無機質システムコール
+ */
+function drawCockpitOverlay() {
+  if (gameState !== 'playing') return;
+  const w = GAME_CONFIG.arenaWidth;
+  const h = GAME_CONFIG.arenaHeight;
+
+  // 1. AP 30%以下：画面外縁のみに呼吸する赤ビネット（中央の視界は一切妨げない）
+  const hpRatio = player.maxHp > 0 ? player.hp / player.maxHp : 1;
+  if (player.hp > 0 && hpRatio <= 0.3) {
+    const severity = 1 - hpRatio / 0.3; // 0〜1
+    const pulse = 0.65 + 0.35 * Math.sin(elapsedTime * 8.5);
+    const alpha = (0.16 + severity * 0.16) * pulse;
+    ctx.save();
+    const vig = ctx.createRadialGradient(
+      w * 0.5,
+      h * 0.5,
+      Math.min(w, h) * 0.36,
+      w * 0.5,
+      h * 0.5,
+      Math.max(w, h) * 0.68
+    );
+    vig.addColorStop(0, 'rgba(255, 24, 48, 0)');
+    vig.addColorStop(1, `rgba(220, 20, 48, ${alpha})`);
+    ctx.fillStyle = vig;
+    ctx.fillRect(0, 0, w, h);
+    ctx.restore();
+  }
+
+  // 2. HT-09 無機質システムコール（画面左上に短く鋭く表示）
+  if (tacticalState.cockpitCalls.length > 0) {
+    let curY = 56;
+    for (const c of tacticalState.cockpitCalls) {
+      const inP = Math.min(1, (c.maxTimer - c.timer) / 0.08);
+      const outP = Math.min(1, c.timer / 0.28);
+      const alpha = inP * outP;
+      const slideX = (1 - inP) * -18;
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      ctx.font = '900 11.5px Consolas, "Segoe UI", monospace';
+      const tw = ctx.measureText(c.text).width;
+      const bx = 18 + slideX;
+      const bw = tw + 24;
+      const bh = 24;
+      ctx.fillStyle = 'rgba(6, 12, 22, 0.82)';
+      ctx.fillRect(bx, curY, bw, bh);
+      ctx.fillStyle = c.color;
+      ctx.fillRect(bx, curY, 3.5, bh);
+      ctx.strokeStyle = 'rgba(148, 163, 184, 0.25)';
+      ctx.lineWidth = 1;
+      ctx.strokeRect(bx, curY, bw, bh);
+      ctx.fillStyle = c.color;
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(c.text, bx + 11, curY + bh * 0.5 + 0.5);
+      ctx.restore();
+      curY += bh + 6;
+    }
+  }
 }
 
 function drawFocusLockOn(target) {
@@ -7407,9 +11484,11 @@ function drawBossWarningBanner() {
   ctx.textBaseline = 'middle';
   ctx.fillStyle = `rgba(255, 224, 102, ${0.95 * flash})`;
   ctx.fillText(
-    currentMission === 11
-      ? 'WARNING  //  ★ FINAL BOSS APPROACHING ★'
-      : 'WARNING  //  BOSS APPROACHING',
+    activeMissionKey && activeMissionKey.isUber
+      ? `WARNING  //  ★ UBER ${boss.bossName.replace(/^★\s*UBER\s*/i, '')} DETECTED ★`
+      : currentMission === 11
+        ? 'WARNING  //  ★ FINAL BOSS APPROACHING ★'
+        : 'WARNING  //  BOSS APPROACHING',
     w * 0.5,
     h * 0.5
   );
@@ -7470,6 +11549,69 @@ function drawMissionStartIntro() {
   ctx.restore();
 }
 
+/**
+ * フォーカス中／ボス戦中の自機⇔対象間の極薄戦術距離ライン（FCS空間レンジ演出）
+ */
+function drawTacticalRangeLink() {
+  if (gameState !== 'playing') return;
+  let target = isTargetAlive(lockedTarget) ? lockedTarget : null;
+  if (!target && stagePhase === 'boss_fight' && !isTrainingMode) {
+    const units = getBossUnits().filter((u) => u && u.hp > 0);
+    if (units.length > 0) {
+      target = units.reduce((best, u) => {
+        const d = Math.hypot(u.x - player.x, u.y - player.y);
+        return !best || d < best.d ? { u, d } : best;
+      }, null)?.u;
+    }
+  }
+  if (!target) return;
+
+  const dx = target.x - player.x;
+  const dy = target.y - player.y;
+  const dist = Math.hypot(dx, dy);
+  if (dist < (target.radius || 24) + player.radius + 24) return;
+
+  const ux = dx / dist;
+  const uy = dy / dist;
+  const sx = player.x + ux * (player.radius + 24);
+  const sy = player.y + uy * (player.radius + 24);
+  const ex = target.x - ux * ((target.radius || 28) + 20);
+  const ey = target.y - uy * ((target.radius || 28) + 20);
+  const isBroken = Boolean(target.isBroken);
+  const inMelee = dist <= (player.saberRange || 100) + (target.radius || 28) + 12;
+
+  ctx.save();
+  ctx.strokeStyle = isBroken
+    ? 'rgba(255, 224, 102, 0.22)'
+    : inMelee
+      ? 'rgba(110, 247, 255, 0.22)'
+      : 'rgba(110, 247, 255, 0.11)';
+  ctx.lineWidth = 1.1;
+  ctx.setLineDash([5, 9]);
+  ctx.beginPath();
+  ctx.moveTo(sx, sy);
+  ctx.lineTo(ex, ey);
+  ctx.stroke();
+  ctx.setLineDash([]);
+
+  // 距離目盛（中点から少しオフセット）
+  const mx = (sx + ex) * 0.5;
+  const my = (sy + ey) * 0.5;
+  const nx = -uy;
+  const ny = ux;
+  const meters = Math.round(dist * 0.5);
+  ctx.font = '700 9.5px Consolas, "Segoe UI", monospace';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillStyle = isBroken
+    ? 'rgba(255, 224, 102, 0.65)'
+    : inMelee
+      ? 'rgba(110, 247, 255, 0.62)'
+      : 'rgba(148, 210, 240, 0.36)';
+  ctx.fillText(`${meters}m`, mx + nx * 11, my + ny * 11);
+  ctx.restore();
+}
+
 function drawReticle() {
   if (gameState !== 'playing') return;
   let x = inputState.mouseX;
@@ -7479,18 +11621,45 @@ function drawReticle() {
     y = player.y + Math.sin(inputState.stickAimAngle) * 115;
   }
 
+  // FCS照準対象（フォーカス対象 > 最寄りターゲット）
+  const fcsTarget = isTargetAlive(lockedTarget) ? lockedTarget : findNearestEnemy();
+  const targetDist = fcsTarget ? Math.hypot(fcsTarget.x - player.x, fcsTarget.y - player.y) : null;
+  const targetRad = fcsTarget ? fcsTarget.radius || 24 : 0;
+  const inMeleeRange = targetDist !== null && !player.dualGunOnly && targetDist <= (player.saberRange || 100) + targetRad + 16;
+  const inOptimalRange =
+    targetDist !== null &&
+    (inMeleeRange ||
+      (player.isHeatWeaponEquipped() && targetDist <= ((player.equippedMainWeapon?.range || 460) + targetRad)) ||
+      (player.equippedWeapon && targetDist <= 420 + targetRad));
+  const targetBroken = Boolean(fcsTarget && fcsTarget.isBroken);
+  const now = performance.now() * 0.001;
+
+  const mainColor = player.isParrying()
+    ? '#ffffff'
+    : targetBroken
+      ? '#ffe066'
+      : inMeleeRange
+        ? '#7df9ff'
+        : inOptimalRange
+          ? 'rgba(110, 247, 255, 0.92)'
+          : 'rgba(110, 247, 255, 0.62)';
+
+  const ringR = inOptimalRange ? 10 : 12.5;
+  const bracketR = inMeleeRange ? 15 : inOptimalRange ? 17.5 : 20.5;
+
   ctx.save();
   ctx.translate(x, y);
-  ctx.globalAlpha = focusMode && lockedTarget ? 0.3 : 0.9;
-  ctx.strokeStyle = player.isParrying() ? '#ffffff' : 'rgba(110, 247, 255, 0.85)';
-  ctx.lineWidth = 1.8;
+  ctx.globalAlpha = focusMode && lockedTarget ? 0.48 : 0.92;
 
+  // 中心リング＆精密十字
+  ctx.strokeStyle = mainColor;
+  ctx.lineWidth = inOptimalRange ? 1.8 : 1.4;
   ctx.beginPath();
-  ctx.arc(0, 0, 9, 0, Math.PI * 2);
+  ctx.arc(0, 0, ringR, 0, Math.PI * 2);
   ctx.stroke();
 
-  const len = 5;
-  const gap = 12;
+  const len = 4.5;
+  const gap = ringR + 2.5;
   ctx.beginPath();
   ctx.moveTo(-gap - len, 0);
   ctx.lineTo(-gap, 0);
@@ -7501,17 +11670,133 @@ function drawReticle() {
   ctx.moveTo(0, gap);
   ctx.lineTo(0, gap + len);
   ctx.stroke();
+
+  // FCS四隅コンバージェンス・ブラケット（有効射程内でキュッと内側に締まる）
+  const arm = 4.5;
+  ctx.strokeStyle = targetBroken
+    ? 'rgba(255, 224, 102, 0.9)'
+    : inOptimalRange
+      ? 'rgba(110, 247, 255, 0.78)'
+      : 'rgba(148, 163, 184, 0.35)';
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.moveTo(-bracketR, -bracketR + arm); ctx.lineTo(-bracketR, -bracketR); ctx.lineTo(-bracketR + arm, -bracketR);
+  ctx.moveTo(bracketR - arm, -bracketR); ctx.lineTo(bracketR, -bracketR); ctx.lineTo(bracketR, -bracketR + arm);
+  ctx.moveTo(bracketR, bracketR - arm); ctx.lineTo(bracketR, bracketR); ctx.lineTo(bracketR - arm, bracketR);
+  ctx.moveTo(-bracketR + arm, bracketR); ctx.lineTo(-bracketR, bracketR); ctx.lineTo(-bracketR, bracketR - arm);
+  ctx.stroke();
+
+  // 右アーク：サブ武装 残弾 / リロード進捗（画面端を見ずに手元で把握）
+  const arcR = 23;
+  ctx.lineCap = 'round';
+  if (player.equippedWeapon && !player.noGunAllowed && player.subMaxAmmo > 0) {
+    const startA = -Math.PI * 0.32;
+    const spanA = Math.PI * 0.64;
+    ctx.strokeStyle = 'rgba(10, 18, 32, 0.48)';
+    ctx.lineWidth = 2.4;
+    ctx.beginPath();
+    ctx.arc(0, 0, arcR, startA, startA + spanA);
+    ctx.stroke();
+
+    if (player.subReloadTimer > 0 && player.subReloadDuration > 0) {
+      const rp = Math.max(0, Math.min(1, 1 - player.subReloadTimer / player.subReloadDuration));
+      ctx.strokeStyle = '#fbbf24';
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      ctx.arc(0, 0, arcR, startA + spanA * (1 - rp), startA + spanA);
+      ctx.stroke();
+      // 回転リロードティック
+      const tickA = now * 8;
+      ctx.strokeStyle = 'rgba(251, 191, 36, 0.65)';
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.arc(0, 0, ringR - 3.5, tickA, tickA + Math.PI * 0.9);
+      ctx.stroke();
+    } else {
+      const ammoR = Math.max(0, Math.min(1, player.subAmmo / player.subMaxAmmo));
+      if (ammoR > 0.01) {
+        ctx.strokeStyle = ammoR <= 0.25 ? '#fbbf24' : '#5cf2ff';
+        ctx.lineWidth = 2.2;
+        ctx.beginPath();
+        ctx.arc(0, 0, arcR, startA + spanA * (1 - ammoR), startA + spanA);
+        ctx.stroke();
+      }
+    }
+  }
+
+  // 左アーク：二丁時は2枠目残弾、通常時は回避CDステータス
+  const leftStart = Math.PI * 0.68;
+  const leftSpan = Math.PI * 0.64;
+  if (player.dualGunOnly && player.equippedWeapon2 && player.sub2MaxAmmo > 0) {
+    ctx.strokeStyle = 'rgba(10, 18, 32, 0.48)';
+    ctx.lineWidth = 2.4;
+    ctx.beginPath();
+    ctx.arc(0, 0, arcR, leftStart, leftStart + leftSpan);
+    ctx.stroke();
+    if (player.sub2ReloadTimer > 0 && player.sub2ReloadDuration > 0) {
+      const rp2 = Math.max(0, Math.min(1, 1 - player.sub2ReloadTimer / player.sub2ReloadDuration));
+      ctx.strokeStyle = '#fbbf24';
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      ctx.arc(0, 0, arcR, leftStart, leftStart + leftSpan * rp2);
+      ctx.stroke();
+    } else {
+      const ammo2R = Math.max(0, Math.min(1, player.sub2Ammo / player.sub2MaxAmmo));
+      if (ammo2R > 0.01) {
+        ctx.strokeStyle = ammo2R <= 0.25 ? '#fbbf24' : '#c084fc';
+        ctx.lineWidth = 2.2;
+        ctx.beginPath();
+        ctx.arc(0, 0, arcR, leftStart, leftStart + leftSpan * ammo2R);
+        ctx.stroke();
+      }
+    }
+  } else if (player.dodgeCooldownTimer > 0 && player.dodgeCooldown > 0) {
+    const cdReady = Math.max(0, Math.min(1, 1 - player.dodgeCooldownTimer / player.dodgeCooldown));
+    ctx.strokeStyle = 'rgba(10, 18, 32, 0.42)';
+    ctx.lineWidth = 2.0;
+    ctx.beginPath();
+    ctx.arc(0, 0, arcR, leftStart, leftStart + leftSpan);
+    ctx.stroke();
+    ctx.strokeStyle = 'rgba(251, 191, 36, 0.72)';
+    ctx.lineWidth = 2.0;
+    ctx.beginPath();
+    ctx.arc(0, 0, arcR, leftStart, leftStart + leftSpan * cdReady);
+    ctx.stroke();
+  }
+
+  // 下部極小FCSテレメトリ（距離m / 状態タグ）
+  if (targetDist !== null) {
+    const meters = Math.round(targetDist * 0.5);
+    const tag = player.subReloadTimer > 0
+      ? 'RLD'
+      : targetBroken
+        ? 'LOCK'
+        : inMeleeRange
+          ? 'CQB'
+          : `${meters}m`;
+    ctx.font = '800 9px Consolas, "Segoe UI", monospace';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'top';
+    ctx.fillStyle = player.subReloadTimer > 0
+      ? '#fbbf24'
+      : targetBroken
+        ? '#ffe066'
+        : inMeleeRange
+          ? '#7df9ff'
+          : 'rgba(186, 230, 253, 0.68)';
+    ctx.fillText(tag, 0, bracketR + 5);
+  }
   ctx.restore();
 }
 
 function render() {
-  if (gameState === 'base') return;
+  if (gameState === 'base' || gameState === 'title') return;
   const w = GAME_CONFIG.arenaWidth;
   const h = GAME_CONFIG.arenaHeight;
 
   ctx.save();
   const shake = effects.getShakeOffset();
-  // AC6風ボス撃破スローモーション時のシネマティック微ズーム
+  // ボス撃破スローモーション時のシネマティック微ズーム
   if (stagePhase === 'boss_dying' && bossDeathSeq) {
     const p = Math.min(1, bossDeathSeq.elapsed / bossDeathSeq.detonateAt);
     const zoom = bossDeathSeq.shattered
@@ -7523,19 +11808,36 @@ function render() {
     ctx.scale(zoom, zoom);
     ctx.translate(-focusX, -focusY);
   } else {
-    ctx.translate(shake.x, shake.y);
+    // 通常戦闘時の極小カメラG追従＋ブレイク／パリィ時の極小ズームパンチ
+    const cx = shake.x - tacticalState.camX;
+    const cy = shake.y - tacticalState.camY;
+    if (tacticalState.zoomPunchTimer > 0 && tacticalState.zoomPunchAmt > 0.001) {
+      const zp = tacticalState.zoomPunchTimer / Math.max(0.01, tacticalState.zoomPunchMax);
+      const easeOut = zp * zp;
+      const zoom = 1 + tacticalState.zoomPunchAmt * easeOut;
+      const fx = w * 0.5 + (tacticalState.zoomFocusX - w * 0.5) * 0.25;
+      const fy = h * 0.5 + (tacticalState.zoomFocusY - h * 0.5) * 0.25;
+      ctx.translate(fx + cx, fy + cy);
+      ctx.scale(zoom, zoom);
+      ctx.translate(-fx, -fy);
+    } else {
+      ctx.translate(cx, cy);
+    }
   }
 
   drawArenaBackground();
 
-  // M9（占領）エリア描画
+  // M9（占領）エリア描画 ＋ ランクI以降 オーバードライブ・ビーコン描画
   drawCaptureZone(ctx);
+  drawOverdriveBeacon(ctx);
 
   // 竜巻・ノヴァ熱エリアなどの設置ハザード描画
   for (const h of hazards) {
     h.draw(ctx);
   }
   drawNovaHeatAreas(ctx);
+  effects.drawBackgroundTraces(ctx);
+  drawTacticalRangeLink();
 
   // ミサイル装備時の多重ロックオン候補インジケータ
   if (
@@ -7593,13 +11895,81 @@ function render() {
   } else if (stagePhase === 'boss_dying') {
     drawBossCollapsing(ctx);
   }
+  if (randomEventState.anomalyElite && randomEventState.anomalyElite.alive) {
+    randomEventState.anomalyElite.draw(ctx);
+  }
+  // オーバードライブ発動中：敵機に淡い紅蓮の狂暴化オーラを重ね描画
+  if (randomEventState.overdriveActive && gameState === 'playing') {
+    const odPulse = 0.65 + 0.35 * Math.sin(elapsedTime * 9);
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.strokeStyle = `rgba(249, 115, 22, ${0.38 * odPulse})`;
+    ctx.lineWidth = 2.4;
+    for (const t of getTargetableEnemies()) {
+      if (!t || t === destructibleTarget) continue;
+      ctx.beginPath();
+      ctx.arc(t.x, t.y, (t.radius || 22) + 5 + odPulse * 2, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
 
   drawEnemyHeatEffects(ctx);
   drawEnemyAilments(ctx);
+  drawBrokenBossTargetLock();
   drawFocusLockOn(lockedTarget);
   drawMirages(ctx);
+  // Uターンパリィバリア描画（短い黄金の弧状エネルギー障壁）
+  if (parryBarriers.length > 0) {
+    const nowT = performance.now() * 0.001;
+    for (const pb of parryBarriers) {
+      const ratio = Math.max(0, Math.min(1, pb.life / Math.max(0.1, pb.maxLife)));
+      const pulse = 0.85 + 0.15 * Math.sin(nowT * 20);
+      const halfArc = (pb.arcAngle || Math.PI * 0.48) * 0.5;
+      const startA = pb.angle - halfArc;
+      const endA = pb.angle + halfArc;
+      const gaugeHalf = halfArc * ratio;
+
+      ctx.save();
+      ctx.translate(pb.x, pb.y);
+      ctx.globalCompositeOperation = 'lighter';
+
+      // 外側グロー帯（短い弧）
+      ctx.strokeStyle = `rgba(251, 191, 36, ${0.28 * ratio * pulse})`;
+      ctx.lineWidth = (pb.thickness || 13) * 1.45;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.arc(0, 0, pb.radius, startA, endA);
+      ctx.stroke();
+
+      // メイン黄金アーク（全体枠）
+      ctx.strokeStyle = `rgba(253, 224, 71, ${0.55 * ratio})`;
+      ctx.lineWidth = 5.5;
+      ctx.beginPath();
+      ctx.arc(0, 0, pb.radius, startA, endA);
+      ctx.stroke();
+
+      // 残り時間に応じた白金コアゲージ（中央から両端へ収縮）
+      ctx.strokeStyle = `rgba(255, 251, 235, ${0.95 * pulse})`;
+      ctx.lineWidth = 3.2;
+      ctx.beginPath();
+      ctx.arc(0, 0, pb.radius, pb.angle - gaugeHalf, pb.angle + gaugeHalf);
+      ctx.stroke();
+
+      // 弧の両端エミッタキャップ
+      for (const ea of [startA, endA]) {
+        const ex = Math.cos(ea) * pb.radius;
+        const ey = Math.sin(ea) * pb.radius;
+        ctx.fillStyle = `rgba(254, 240, 138, ${0.9 * ratio})`;
+        ctx.beginPath();
+        ctx.arc(ex, ey, 4.2, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+  }
   drawShadowVisuals(ctx);
-  player.draw(ctx);
+  player.draw(ctx, computeNearestDangerInfo());
 
   for (const b of bullets) {
     b.draw(ctx);
@@ -7613,10 +11983,13 @@ function render() {
   ctx.restore();
 
   drawFocusEdgeLightUp();
+  drawCockpitOverlay();
+  drawRandomEventHudOverlay();
+  drawCombatSubtitle();
   drawEventBanners();
   drawBossWarningBanner();
   drawMissionStartIntro();
-  // AC6風ボス撃破スローモーションの周辺ビネット＆シネマティックレターボックス演出
+  // ボス撃破スローモーションの周辺ビネット＆シネマティックレターボックス演出
   if (stagePhase === 'boss_dying' && bossDeathSeq) {
     const p = Math.min(1, bossDeathSeq.elapsed / bossDeathSeq.detonateAt);
     const fadeOut = bossDeathSeq.shattered
@@ -7652,7 +12025,25 @@ function loop(now) {
   const padInput = pollGamepad();
 
   try {
-    if (
+    if (storyCommState) {
+      if (!storyCommState.hovered) {
+        storyCommState.timer -= dt;
+      }
+      const fillEl = document.getElementById('story-comm-bar-fill');
+      if (fillEl && storyCommState.maxTimer > 0) {
+        fillEl.style.width = `${Math.max(0, Math.min(100, (storyCommState.timer / storyCommState.maxTimer) * 100))}%`;
+      }
+      if (storyCommState.timer <= 0) hideStoryComm();
+    }
+    if (archiveToastState) {
+      archiveToastState.timer -= dt;
+      if (archiveToastState.timer <= 0) _showNextArchiveRecordPopup();
+    }
+    if (gameState === 'base') {
+      ambientTickerTimer -= dt;
+      if (ambientTickerTimer <= 0) refreshBaseAmbientTicker(true);
+    }
+    const isCombatRunning =
       gameState === 'playing' &&
       !skillTreeUI.isTestModalOpen &&
       !skillTreeUI.isOpen &&
@@ -7660,8 +12051,13 @@ function loop(now) {
       !isShopOpen &&
       !isGarageOpen &&
       !isModModalOpen &&
-      !endgameUI?.hasAnyOpenModal()
-    ) {
+      !endgameUI?.hasAnyOpenModal();
+
+    updateTacticalTension(dt, isCombatRunning);
+
+    if (gameState === 'title') {
+      renderTitleBackground(now);
+    } else if (isCombatRunning) {
       for (let i = eventBanners.length - 1; i >= 0; i--) {
         eventBanners[i].timer -= dt;
         if (eventBanners[i].timer <= 0) eventBanners.splice(i, 1);
@@ -7713,8 +12109,14 @@ function loop(now) {
             missionStartIntro = null;
           }
         }
-        updateCombat(dt, padInput);
-        effects.update(dt, false);
+        // ボスブレイク瞬間の一拍スローモーション（0.18秒：0.24倍速→1.0倍速へ滑らか復帰）
+        let combatDt = dt;
+        if (tacticalState.breakSlowTimer > 0) {
+          const sp = tacticalState.breakSlowTimer / Math.max(0.01, tacticalState.breakSlowMax);
+          combatDt = dt * (1 - 0.76 * sp);
+        }
+        updateCombat(combatDt, padInput);
+        effects.update(combatDt, false);
       }
     } else if (gameState === 'victory' || gameState === 'defeat') {
       endScreenTimer += dt;
@@ -7728,6 +12130,587 @@ function loop(now) {
   }
   requestAnimationFrame(loop);
 }
+
+// ============================================================
+// RECORDS / COLLECTION / KEY CONFIG / 節目ログ / スタッフロール / UI SE
+// ============================================================
+function formatKeyCodeLabel(code) {
+  if (!code) return '未設定';
+  if (code === 'Space') return 'SPACE';
+  if (code.startsWith('Key')) return code.slice(3);
+  if (code.startsWith('Digit')) return code.slice(5);
+  if (code.startsWith('Arrow')) return code.replace('Arrow', '↑↓←→ '.includes(code) ? '' : 'ARROW ');
+  return code.toUpperCase();
+}
+
+function formatPadButtonLabel(idx) {
+  const map = {
+    0: 'A / × (Btn 0)',
+    1: 'B / ○ (Btn 1)',
+    2: 'X / □ (Btn 2)',
+    3: 'Y / △ (Btn 3)',
+    4: 'LB / L1 (Btn 4)',
+    5: 'RB / R1 (Btn 5)',
+    6: 'LT / L2 (Btn 6)',
+    7: 'RT / R2 (Btn 7)',
+    8: 'BACK / SHARE',
+    9: 'START / OPTIONS',
+    10: 'L3 (Btn 10)',
+    11: 'R3 (Btn 11)',
+    12: 'D-PAD UP',
+    13: 'D-PAD DOWN',
+    14: 'D-PAD LEFT',
+    15: 'D-PAD RIGHT',
+  };
+  if (idx === null || idx === undefined || idx < 0) return '未設定';
+  return map[idx] || `BUTTON ${idx}`;
+}
+
+function formatDurationClock(sec) {
+  const s = Math.max(0, Math.floor(Number(sec) || 0));
+  const h = Math.floor(s / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  const rem = s % 60;
+  if (h > 0) return `${h}h ${String(m).padStart(2, '0')}m`;
+  return `${m}m ${String(rem).padStart(2, '0')}s`;
+}
+
+function openRecordsModal() {
+  closeBaseModals();
+  isRecordsModalOpen = true;
+  renderRecordsModal();
+  ui.recordsModal?.classList.remove('hidden');
+}
+
+function renderRecordsModal() {
+  if (!ui.recordsModalBody) return;
+  const escHtml = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  const rec = endgame.combatRecords || {};
+  const uberClearedIds = endgame.getClearedUberMissionIds ? endgame.getClearedUberMissionIds() : [];
+  const allUberCleared = endgame.isAllUberCleared ? endgame.isAllUberCleared() : false;
+  if (ui.btnRecordsReplayCredits) {
+    ui.btnRecordsReplayCredits.classList.toggle('hidden', !allUberCleared);
+  }
+
+  const totalUniq = Array.isArray(NS.UNIQUE_EQUIPMENT_LIST) ? NS.UNIQUE_EQUIPMENT_LIST.length : 0;
+  const gotUniq = endgame.discoveredUniqueIds ? endgame.discoveredUniqueIds.size : 0;
+
+  // 1. 総合KPIカード
+  const kpiHtml = `
+    <div class="records-kpi-grid">
+      <div class="records-kpi-card"><span class="records-kpi-label">総出撃 / クリア</span><span class="records-kpi-val">${(rec.totalRuns || 0).toLocaleString()} / ${(rec.totalClears || 0).toLocaleString()}</span></div>
+      <div class="records-kpi-card"><span class="records-kpi-label">総撃破数</span><span class="records-kpi-val">${(rec.totalKills || 0).toLocaleString()}</span></div>
+      <div class="records-kpi-card"><span class="records-kpi-label">総パリィ / 最大連続</span><span class="records-kpi-val">${(rec.totalParries || 0).toLocaleString()} / ×${rec.bestParryChain || 0}</span></div>
+      <div class="records-kpi-card"><span class="records-kpi-label">最大瞬間DPS</span><span class="records-kpi-val" style="color:#fde047;">${(rec.bestPeakDps || 0).toLocaleString()}</span></div>
+      <div class="records-kpi-card"><span class="records-kpi-label">UBER試験官制覇</span><span class="records-kpi-val" style="color:${allUberCleared ? '#fde047' : '#e9d5ff'};">${uberClearedIds.length} / 7</span></div>
+      <div class="records-kpi-card"><span class="records-kpi-label">ENDLESS 最高WAVE</span><span class="records-kpi-val" style="color:#6ef7ff;">W${endgame.endlessBestWave || 0}</span></div>
+      <div class="records-kpi-card"><span class="records-kpi-label">ユニーク収集</span><span class="records-kpi-val" style="color:#fbbf24;">${gotUniq} / ${totalUniq}</span></div>
+      <div class="records-kpi-card"><span class="records-kpi-label">総戦闘時間</span><span class="records-kpi-val">${formatDurationClock(rec.totalPlaySeconds || 0)}</span></div>
+    </div>
+  `;
+
+  // 2. ミッション・ボス別レコード表
+  const missionRows = [];
+  for (let m = 1; m <= 11; m++) {
+    const mr = rec.missions?.[String(m)] || {};
+    const mName = (NS.MISSION_NAMES && NS.MISSION_NAMES[m]) || `M${m}`;
+    const isBoss = NS.UBER_BOSS_MISSIONS && NS.UBER_BOSS_MISSIONS.has(m);
+    const bestTxt = mr.bestTimeSec !== null && mr.bestTimeSec !== undefined ? `${Number(mr.bestTimeSec).toFixed(1)}s` : '—';
+    const rankTxt = mr.highestRank > 0 ? `Rank ${NS.toRoman(mr.highestRank)}` : mr.clears > 0 ? 'NORMAL' : '—';
+    const noDmgBadge = mr.noDamage ? '<span style="color:#34d399;font-weight:900;">✦ 達成</span>' : '<span style="color:#526a8a;">—</span>';
+    let uberCell = '<span style="color:#455b78;">対象外</span>';
+    if (isBoss) {
+      const uDone = uberClearedIds.includes(m);
+      const uBest = mr.uberBestTimeSec !== null && mr.uberBestTimeSec !== undefined ? `${Number(mr.uberBestTimeSec).toFixed(1)}s` : '';
+      const uNoDmg = mr.uberNoDamage ? ' ✦ND' : '';
+      uberCell = uDone
+        ? `<span style="color:#fde68a;font-weight:900;">★ 撃破 (${mr.uberClears || 1}回${uBest ? ` / ${uBest}` : ''}${uNoDmg})</span>`
+        : '<span style="color:#6d84a6;">未撃破</span>';
+    }
+    missionRows.push(`
+      <tr>
+        <td style="font-weight:800;color:#e2f0ff;">${escHtml(mName)}</td>
+        <td>${mr.clears || 0}</td>
+        <td style="font-family:Consolas,monospace;color:#8cfaff;">${bestTxt}</td>
+        <td>${rankTxt}</td>
+        <td>${noDmgBadge}</td>
+        <td>${uberCell}</td>
+      </tr>
+    `);
+  }
+
+  // 3. 全9スターゲイザー制覇マトリクス
+  const allSgs = (skillManager.stargazers || skillManager.data?.stargazers || []);
+  const sgCards = allSgs.map((sg) => {
+    const sRec = rec.stargazerClears?.[sg.id] || { rank16: false, uberMissions: [] };
+    const uCnt = Array.isArray(sRec.uberMissions) ? sRec.uberMissions.length : 0;
+    const isAllU = uCnt >= 7;
+    const cls = isAllU ? 'records-sg-card all-uber' : sRec.rank16 ? 'records-sg-card cleared' : 'records-sg-card';
+    return `
+      <div class="${cls}">
+        <div style="font-size:12px;font-weight:900;color:${isAllU ? '#fde68a' : '#eaf4ff'};">★ ${escHtml(sg.name || sg.id)}</div>
+        <div style="font-size:10.5px;color:#9bb6d9;display:flex;justify-content:space-between;">
+          <span>Rank XVI: <b style="color:${sRec.rank16 ? '#38d9ff' : '#64748b'};">${sRec.rank16 ? '済' : '未'}</b></span>
+          <span>UBER: <b style="color:${isAllU ? '#fbbf24' : '#e9d5ff'};">${uCnt}/7</b></span>
+        </div>
+      </div>
+    `;
+  }).join('');
+
+  ui.recordsModalBody.innerHTML = `
+    ${kpiHtml}
+    <div>
+      <div class="tm-section-title" style="margin-bottom:6px;">MISSIONS &amp; EXAMINERS // ミッション別レコード</div>
+      <div style="overflow-x:auto;border:1px solid #1e3354;border-radius:10px;background:rgba(8,15,28,0.85);">
+        <table class="records-table">
+          <thead>
+            <tr>
+              <th>ミッション</th><th>クリア数</th><th>最速タイム</th><th>最高ランク</th><th>ノーダメ</th><th>UBER討伐</th>
+            </tr>
+          </thead>
+          <tbody>${missionRows.join('')}</tbody>
+        </table>
+      </div>
+    </div>
+    <div>
+      <div class="tm-section-title" style="margin-bottom:6px;">STARGAZER MASTERY // 全9スターゲイザー制覇表</div>
+      <div class="records-sg-grid">${sgCards || '<div class="st-empty-note">スターゲイザーデータ読込中</div>'}</div>
+    </div>
+  `;
+}
+
+function openCollectionModal() {
+  closeBaseModals();
+  isCollectionModalOpen = true;
+  renderCollectionModal();
+  ui.collectionModal?.classList.remove('hidden');
+}
+
+function renderCollectionModal() {
+  if (!ui.collectionModalBody) return;
+  const escHtml = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  ui.btnColTabUniques?.classList.toggle('active', collectionActiveTab === 'uniques');
+  ui.btnColTabBosses?.classList.toggle('active', collectionActiveTab === 'bosses');
+
+  if (collectionActiveTab === 'uniques') {
+    const list = Array.isArray(NS.UNIQUE_EQUIPMENT_LIST) ? NS.UNIQUE_EQUIPMENT_LIST : [];
+    const discovered = endgame.discoveredUniqueIds || new Set();
+    let gotCount = 0;
+    const cards = list.map((u) => {
+      const hasIt = discovered.has(u.id);
+      if (hasIt) gotCount++;
+      const modLines = (u.uniqueModDefs || []).map((d) => {
+        const txt = d.min === d.max ? d.fmt(d.min) : `${d.fmt(d.min)} (${d.min}〜${d.max})`;
+        return `<div style="font-size:11px;color:#fde68a;">🔒 ${escHtml(txt)}</div>`;
+      }).join('');
+      if (hasIt) {
+        return `
+          <div class="collection-card owned">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
+              <span style="font-size:10px;font-weight:900;color:#fbbf24;">${escHtml(u.categoryLabel || 'UNIQUE')}</span>
+              <span style="font-size:10px;font-weight:900;color:#34d399;">✓ 登録済</span>
+            </div>
+            <div style="font-size:14.5px;font-weight:900;color:#fffbeb;">★ ${escHtml(u.name)}</div>
+            <div style="display:flex;flex-direction:column;gap:3px;">${modLines}</div>
+            <div style="font-size:11px;color:#cbd5e1;line-height:1.5;margin-top:4px;border-top:1px solid rgba(251,191,36,0.2);padding-top:6px;">${escHtml(u.flavor || '')}</div>
+          </div>
+        `;
+      }
+      return `
+        <div class="collection-card locked">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
+            <span style="font-size:10px;font-weight:800;color:#7ea1cc;">${escHtml(u.categoryLabel || 'UNIQUE')}</span>
+            <span style="font-size:10px;font-weight:800;color:#64748b;">未入手</span>
+          </div>
+          <div style="font-size:14px;font-weight:900;color:#94a3b8;">？？？</div>
+          <div style="font-size:11px;color:#7c96b8;line-height:1.5;">
+            入手ヒント：UBERボス撃破（全7種いずれかのUBERキー戦闘、またはENDLESS Wave 40+）でランダム確定ドロップ。
+          </div>
+        </div>
+      `;
+    });
+    if (ui.collectionProgressText) {
+      const pct = list.length > 0 ? Math.round((gotCount / list.length) * 100) : 0;
+      ui.collectionProgressText.textContent = `黄金ユニーク収集: ${gotCount} / ${list.length} (${pct}%)`;
+    }
+    ui.collectionModalBody.innerHTML = `<div class="collection-grid">${cards.join('')}</div>`;
+  } else {
+    const bossIds = [2, 3, 5, 6, 8, 10, 11];
+    const uberClearedIds = endgame.getClearedUberMissionIds ? endgame.getClearedUberMissionIds() : [];
+    let normalClearedCount = 0;
+    const cards = bossIds.map((mId) => {
+      const bLine = NS.BOSS_BATTLE_LINES && NS.BOSS_BATTLE_LINES[mId];
+      const uLine = NS.UBER_BOSS_BATTLE_LINES && NS.UBER_BOSS_BATTLE_LINES[mId];
+      const mr = endgame.combatRecords?.missions?.[String(mId)] || {};
+      const clearedNormal = progression.clearedMissions.has(mId) || (mr.clears || 0) > 0;
+      const clearedUber = uberClearedIds.includes(mId);
+      if (clearedNormal) normalClearedCount++;
+      const name = (bLine && bLine.name) || (NS.MISSION_NAMES && NS.MISSION_NAMES[mId]) || `M${mId} BOSS`;
+      const accent = (bLine && bLine.accent) || '#38d9ff';
+      const quote = clearedUber && uLine?.clearLines?.[0]
+        ? uLine.clearLines[0]
+        : clearedNormal && bLine?.enter?.[0]
+          ? bLine.enter[0]
+          : '未交戦のため戦術プロファイルは未登録。';
+      return `
+        <div class="collection-card ${clearedUber ? 'owned' : clearedNormal ? '' : 'locked'}" style="${clearedNormal && !clearedUber ? `border-color:${accent};` : ''}">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
+            <span style="font-size:10px;font-weight:900;color:${accent};">M${mId} // EXAMINER</span>
+            <span style="font-size:10px;font-weight:900;color:${clearedUber ? '#fde047' : clearedNormal ? '#38d9ff' : '#64748b'};">${clearedUber ? '★ UBER撃破済' : clearedNormal ? '✓ 通常撃破済' : '未撃破'}</span>
+          </div>
+          <div style="font-size:14.5px;font-weight:900;color:#f8fafc;">${clearedNormal ? escHtml(name) : '？？？'}</div>
+          <div style="font-size:11px;color:#9bb6d9;display:flex;gap:12px;">
+            <span>通常撃破: <b>${mr.clears || (clearedNormal ? 1 : 0)}</b></span>
+            <span>UBER撃破: <b style="color:#fde68a;">${mr.uberClears || (clearedUber ? 1 : 0)}</b></span>
+          </div>
+          <div style="font-size:11px;color:#cbd5e1;line-height:1.55;margin-top:3px;border-top:1px solid rgba(148,163,184,0.18);padding-top:6px;">
+            ${escHtml(quote)}
+          </div>
+        </div>
+      `;
+    });
+    if (ui.collectionProgressText) {
+      ui.collectionProgressText.textContent = `試験官撃破: 通常 ${normalClearedCount}/7 ｜ UBER ${uberClearedIds.length}/7`;
+    }
+    ui.collectionModalBody.innerHTML = `<div class="collection-grid">${cards.join('')}</div>`;
+  }
+}
+
+// ---- キーコンフィグモーダル ----
+const KEYBIND_KB_ITEMS = [
+  { key: 'moveUp', label: '上移動' },
+  { key: 'moveDown', label: '下移動' },
+  { key: 'moveLeft', label: '左移動' },
+  { key: 'moveRight', label: '右移動' },
+  { key: 'dodge', label: '回避ブースト' },
+  { key: 'heal', label: 'ライフ回復' },
+  { key: 'subWeapon', label: 'サブ武器（メイン）' },
+  { key: 'subWeaponAlt', label: 'サブ武器（予備 / Backspaceで解除）' },
+  { key: 'focus', label: 'ロックオン切替' },
+  { key: 'attackKey', label: '攻撃（キー補助 / Backspaceで解除）' },
+  { key: 'guardKey', label: '防御・パリィ（キー補助 / Backspaceで解除）' },
+];
+
+const KEYBIND_PAD_ITEMS = [
+  { key: 'dodge', label: '回避ブースト' },
+  { key: 'saber', label: '攻撃（メイン）' },
+  { key: 'saberAlt', label: '攻撃（予備）' },
+  { key: 'shield', label: '防御・パリィ（メイン）' },
+  { key: 'shieldAlt', label: '防御・パリィ（予備）' },
+  { key: 'heal', label: 'ライフ回復' },
+  { key: 'subWeapon', label: 'サブ武器' },
+  { key: 'focus', label: 'ロックオン切替' },
+];
+
+function openKeybindModal() {
+  isKeybindModalOpen = true;
+  keybindListeningAction = null;
+  renderKeybindModal();
+  ui.keybindModal?.classList.remove('hidden');
+}
+
+function closeKeybindModal() {
+  isKeybindModalOpen = false;
+  keybindListeningAction = null;
+  ui.keybindModal?.classList.add('hidden');
+}
+
+function renderKeybindModal() {
+  if (!ui.keybindList) return;
+  ui.btnKbTabKeyboard?.classList.toggle('active', keybindActiveTab === 'keyboard');
+  ui.btnKbTabGamepad?.classList.toggle('active', keybindActiveTab === 'gamepad');
+  const items = keybindActiveTab === 'keyboard' ? KEYBIND_KB_ITEMS : KEYBIND_PAD_ITEMS;
+  const mapObj = keybindActiveTab === 'keyboard' ? userSettings.keybinds : userSettings.padBinds;
+  ui.keybindList.innerHTML = items.map((it) => {
+    const isListening = keybindListeningAction === it.key;
+    const valTxt = isListening
+      ? (keybindActiveTab === 'keyboard' ? 'キーを押してください...' : 'パッドボタンを押す...')
+      : (keybindActiveTab === 'keyboard' ? formatKeyCodeLabel(mapObj[it.key]) : formatPadButtonLabel(mapObj[it.key]));
+    return `
+      <div class="keybind-row">
+        <span>${it.label}</span>
+        <button type="button" class="st-btn keybind-btn ${isListening ? 'listening' : ''}" data-kb-action="${it.key}">${valTxt}</button>
+      </div>
+    `;
+  }).join('');
+  if (ui.keybindHintText) {
+    ui.keybindHintText.textContent = keybindListeningAction
+      ? '割り当てたい入力を押してください（Esc でキャンセル）'
+      : '変更したいボタンをクリックしてください';
+  }
+}
+
+// ---- 節目ログ演出モーダル（キャンペーンクリア / 最終ログ後UBER導線） ----
+let cinematicState = null;
+
+function openCinematicLog(cinematicId) {
+  const data = NS.CINEMATIC_LOGS && NS.CINEMATIC_LOGS[cinematicId];
+  if (!data || !ui.cinematicLogModal) return;
+  endgame.markCinematicSeen(cinematicId);
+  isCinematicLogOpen = true;
+  if (ui.cinematicLogKicker) {
+    ui.cinematicLogKicker.textContent = data.kicker || 'ARSENAL-2232 // LOG';
+    ui.cinematicLogKicker.style.color = data.accent || '#fbbf24';
+  }
+  if (ui.cinematicLogTitle) ui.cinematicLogTitle.textContent = data.title || '';
+  if (ui.cinematicLogFooter) ui.cinematicLogFooter.textContent = data.footerNote || 'ARSENAL-2232';
+
+  const escHtml = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  if (ui.cinematicLogBody) {
+    ui.cinematicLogBody.innerHTML = (data.lines || []).map((ln, idx) => {
+      const cls = ln.isAlert ? 'cinematic-line alert' : ln.isHighlight ? 'cinematic-line highlight' : 'cinematic-line';
+      return `<div class="${cls}" data-cin-idx="${idx}"><span class="cinematic-speaker">[${escHtml(ln.speaker || 'SYS')}]</span>${escHtml(ln.text || '')}</div>`;
+    }).join('');
+  }
+  ui.cinematicLogModal.classList.remove('hidden');
+  effects.unlockAudio();
+  effects.playUiUnlock();
+
+  if (cinematicState && cinematicState.timer) clearInterval(cinematicState.timer);
+  const total = (data.lines || []).length;
+  cinematicState = { shown: 0, total, timer: null };
+  const revealNext = () => {
+    if (!cinematicState) return;
+    const el = ui.cinematicLogBody?.querySelector(`[data-cin-idx="${cinematicState.shown}"]`);
+    if (el) {
+      el.classList.add('visible');
+      if (ui.cinematicLogBody) ui.cinematicLogBody.scrollTop = ui.cinematicLogBody.scrollHeight;
+      effects.playRadioChirp(true);
+    }
+    cinematicState.shown += 1;
+    if (cinematicState.shown >= cinematicState.total) {
+      if (cinematicState.timer) {
+        clearInterval(cinematicState.timer);
+        cinematicState.timer = null;
+      }
+    }
+  };
+  revealNext();
+  cinematicState.timer = setInterval(revealNext, 950);
+}
+
+function revealAllCinematicLines() {
+  if (!cinematicState) return;
+  if (cinematicState.timer) {
+    clearInterval(cinematicState.timer);
+    cinematicState.timer = null;
+  }
+  ui.cinematicLogBody?.querySelectorAll('.cinematic-line').forEach((el) => el.classList.add('visible'));
+  cinematicState.shown = cinematicState.total;
+}
+
+function advanceOrCloseCinematicLog() {
+  if (cinematicState && cinematicState.shown < cinematicState.total) {
+    revealAllCinematicLines();
+    effects.playUiClick();
+  } else {
+    closeCinematicLog();
+  }
+}
+
+function closeCinematicLog() {
+  if (cinematicState && cinematicState.timer) clearInterval(cinematicState.timer);
+  cinematicState = null;
+  isCinematicLogOpen = false;
+  ui.cinematicLogModal?.classList.add('hidden');
+  effects.playUiCancel();
+}
+
+// ---- 全UBER制覇スタッフロール（人名欄空白） ----
+let creditsRafId = null;
+let creditsOffsetY = 0;
+let creditsSpeedMult = 1;
+let creditsLastTs = 0;
+
+function openCreditsModal(markSeen = false) {
+  const data = NS.STAFF_CREDITS;
+  if (!data || !ui.creditsModal || !ui.creditsTrack) return;
+  if (markSeen) endgame.markCinematicSeen('all_uber_credits');
+  closeBaseModals();
+  isCreditsOpen = true;
+  creditsOffsetY = 0;
+  creditsSpeedMult = 1;
+  creditsLastTs = 0;
+  if (ui.btnCreditsSpeed) ui.btnCreditsSpeed.textContent = '速度: 1x';
+
+  const escHtml = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  const prologueHtml = `<div class="credits-prologue">${(data.prologueLines || []).map((l) => `<div>${escHtml(l)}</div>`).join('')}</div>`;
+  const headerHtml = `
+    <div style="margin:24px 0 36px;">
+      <div style="font-size:11px;letter-spacing:0.3em;color:#6ef7ff;font-weight:900;">ARSENAL-2232 // COMPLETE</div>
+      <div style="font-size:38px;font-weight:900;letter-spacing:0.2em;color:#f8fafc;margin-top:8px;">${escHtml(data.title)}</div>
+      <div style="font-size:12px;letter-spacing:0.22em;color:#94a3b8;margin-top:6px;">${escHtml(data.subtitle)}</div>
+    </div>
+  `;
+  const rolesHtml = (data.sections || []).map((sec) => {
+    const slots = (sec.names && sec.names.length > 0 ? sec.names : ['']).map((nm) => `<div class="credits-name-slot">${escHtml(nm)}</div>`).join('');
+    return `<div class="credits-role-block"><div class="credits-role">${escHtml(sec.role)}</div>${slots}</div>`;
+  }).join('');
+  const epilogueHtml = `
+    <div style="margin-top:48px;font-size:14px;font-weight:900;letter-spacing:0.22em;color:#fde68a;">
+      ${escHtml(data.epilogue || 'THANK YOU FOR PLAYING')}
+    </div>
+  `;
+
+  ui.creditsTrack.innerHTML = prologueHtml + headerHtml + rolesHtml + epilogueHtml;
+  ui.creditsTrack.style.transform = 'translateY(0px)';
+  ui.creditsModal.classList.remove('hidden');
+  effects.unlockAudio();
+  effects.playUiUnlock();
+
+  const stepCredits = (ts) => {
+    if (!isCreditsOpen) return;
+    if (!creditsLastTs) creditsLastTs = ts;
+    const dt = Math.min(0.05, (ts - creditsLastTs) * 0.001);
+    creditsLastTs = ts;
+    creditsOffsetY += 42 * creditsSpeedMult * dt;
+    const maxScroll = Math.max(600, (ui.creditsTrack?.scrollHeight || 1600) - window.innerHeight * 0.65);
+    if (creditsOffsetY >= maxScroll) {
+      creditsOffsetY = maxScroll;
+      ui.creditsTrack.style.transform = `translateY(-${creditsOffsetY.toFixed(1)}px)`;
+      return;
+    }
+    ui.creditsTrack.style.transform = `translateY(-${creditsOffsetY.toFixed(1)}px)`;
+    creditsRafId = requestAnimationFrame(stepCredits);
+  };
+  if (creditsRafId) cancelAnimationFrame(creditsRafId);
+  creditsRafId = requestAnimationFrame(stepCredits);
+}
+
+function toggleCreditsSpeed() {
+  creditsSpeedMult = creditsSpeedMult === 1 ? 2.5 : creditsSpeedMult === 2.5 ? 5 : 1;
+  if (ui.btnCreditsSpeed) ui.btnCreditsSpeed.textContent = `速度: ${creditsSpeedMult}x`;
+  effects.playUiClick();
+}
+
+function closeCreditsModal() {
+  if (creditsRafId) {
+    cancelAnimationFrame(creditsRafId);
+    creditsRafId = null;
+  }
+  isCreditsOpen = false;
+  ui.creditsModal?.classList.add('hidden');
+  effects.playUiCancel();
+}
+
+// ---- 新規モーダルイベント配線 ----
+ui.btnOpenRecords?.addEventListener('click', () => {
+  effects.unlockAudio();
+  openRecordsModal();
+});
+ui.btnRecordsClose?.addEventListener('click', () => {
+  closeBaseModals();
+  effects.playUiCancel();
+});
+ui.recordsModal?.addEventListener('click', (e) => {
+  if (e.target === ui.recordsModal) {
+    closeBaseModals();
+    effects.playUiCancel();
+  }
+});
+ui.btnRecordsReplayCredits?.addEventListener('click', () => {
+  openCreditsModal(false);
+});
+
+ui.btnOpenCollection?.addEventListener('click', () => {
+  effects.unlockAudio();
+  openCollectionModal();
+});
+ui.btnCollectionClose?.addEventListener('click', () => {
+  closeBaseModals();
+  effects.playUiCancel();
+});
+ui.collectionModal?.addEventListener('click', (e) => {
+  if (e.target === ui.collectionModal) {
+    closeBaseModals();
+    effects.playUiCancel();
+  }
+});
+ui.btnColTabUniques?.addEventListener('click', () => {
+  collectionActiveTab = 'uniques';
+  effects.playUiTab();
+  renderCollectionModal();
+});
+ui.btnColTabBosses?.addEventListener('click', () => {
+  collectionActiveTab = 'bosses';
+  effects.playUiTab();
+  renderCollectionModal();
+});
+
+ui.btnKeybindClose?.addEventListener('click', () => {
+  closeKeybindModal();
+  effects.playUiCancel();
+});
+ui.keybindModal?.addEventListener('click', (e) => {
+  if (e.target === ui.keybindModal) {
+    closeKeybindModal();
+    effects.playUiCancel();
+  }
+});
+ui.btnKbTabKeyboard?.addEventListener('click', () => {
+  keybindActiveTab = 'keyboard';
+  keybindListeningAction = null;
+  effects.playUiTab();
+  renderKeybindModal();
+});
+ui.btnKbTabGamepad?.addEventListener('click', () => {
+  keybindActiveTab = 'gamepad';
+  keybindListeningAction = null;
+  effects.playUiTab();
+  renderKeybindModal();
+});
+ui.keybindList?.addEventListener('click', (e) => {
+  const btn = e.target.closest('[data-kb-action]');
+  if (!btn) return;
+  const act = btn.getAttribute('data-kb-action');
+  keybindListeningAction = keybindListeningAction === act ? null : act;
+  effects.unlockAudio();
+  effects.playUiClick();
+  renderKeybindModal();
+});
+ui.btnKeybindReset?.addEventListener('click', () => {
+  userSettings.keybinds = { ...DEFAULT_KEYBINDS };
+  userSettings.padBinds = { ...DEFAULT_PADBINDS };
+  keybindListeningAction = null;
+  saveUserSettings();
+  effects.playUiEquip();
+  renderKeybindModal();
+});
+
+ui.btnCinematicSkip?.addEventListener('click', () => advanceOrCloseCinematicLog());
+ui.btnCinematicContinue?.addEventListener('click', () => advanceOrCloseCinematicLog());
+ui.btnCreditsSpeed?.addEventListener('click', () => toggleCreditsSpeed());
+ui.btnCreditsClose?.addEventListener('click', () => closeCreditsModal());
+
+// ---- UI操作SEのグローバル自動配線（ボタン・タブ・装備・パッチ・MOD回転） ----
+document.addEventListener('click', (e) => {
+  const btn = e.target && e.target.closest ? e.target.closest('button, a.facility-btn, a.st-btn, a.title-menu-btn') : null;
+  if (!btn || btn.disabled) return;
+  effects.unlockAudio();
+  const id = (btn.id || '').toLowerCase();
+  const cls = String(btn.className || '').toLowerCase();
+  if (id.includes('rotate') || cls.includes('rotate')) {
+    effects.playUiModRotate();
+  } else if (id.includes('patch') && !id.includes('open') && !id.includes('close') && !id.includes('tutorial')) {
+    effects.playUiPatch();
+  } else if (id.includes('equip') || id.includes('loadout') || cls.includes('equip-btn')) {
+    effects.playUiEquip();
+  } else if (cls.includes('tab') || id.includes('tab')) {
+    effects.playUiTab();
+  } else if (id.includes('close') || id.includes('cancel') || id.includes('back') || id.includes('eject')) {
+    effects.playUiCancel();
+  } else {
+    effects.playUiClick();
+  }
+}, true);
+
+document.addEventListener('pointerenter', (e) => {
+  const el = e.target && e.target.closest ? e.target.closest('.facility-btn, .mission-card, .title-menu-btn') : null;
+  if (!el) return;
+  if (el.dataset.lastHoverSound && Date.now() - Number(el.dataset.lastHoverSound) < 120) return;
+  el.dataset.lastHoverSound = String(Date.now());
+  effects.playUiHover();
+}, true);
 
 // テスト・外部参照用に公開して基地画面から開始
 NS.GAME_CONFIG = GAME_CONFIG;
@@ -7760,8 +12743,15 @@ NS._debug = {
   endgame,
   endgameUI,
   startTrainingMode,
+  spawnOverdriveBeacon,
+  spawnAnomalyElite,
+  openCinematicLog,
+  openCreditsModal,
+  openRecordsModal,
+  openCollectionModal,
+  openKeybindModal,
 };
 skillManager.load('./src/data/skillTree.json');
-goToBase();
+goToTitle();
 requestAnimationFrame(loop);
 })(window.DanmakuProto = window.DanmakuProto || {});

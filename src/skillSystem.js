@@ -61,7 +61,7 @@ function toHalfWidth(str) {
 }
 
 // ============================================================
-// Path of Exile 式バケット計算
+// 加算・乗算バケット計算
 // 増加/減少 = 加算 (inc), 上昇/低下 = 乗算 (more)
 // ============================================================
 function createBucket() {
@@ -85,7 +85,7 @@ function evalBucket(base, bucket, minVal = 0) {
 }
 
 /**
- * 動詞からPoE演算種別・符号を判定
+ * 動詞から加算/乗算の演算種別・符号を判定
  * 増加/延長 -> inc (+)
  * 減少/軽減/短縮 -> inc (-)
  * 上昇 -> more (+)
@@ -99,7 +99,7 @@ function verbToOp(verb) {
 }
 
 // ============================================================
-// ステータス集計オブジェクト（PoEバケット + 能力値 + 特殊機構）
+// ステータス集計オブジェクト（加算/乗算バケット + 能力値 + 特殊機構）
 // ============================================================
 function createEmptySkillStats() {
   return {
@@ -161,6 +161,7 @@ function createEmptySkillStats() {
     gunExtraProjectileChancePct: 0,
     pulseEchoChancePct: 0,
     riflePierce: false,
+    rifleWallBounce: false,
     rifleSplit: false,
     missileClusterSplit: false,
     gunShrapnelOnHit: false,
@@ -419,6 +420,23 @@ function createEmptySkillStats() {
     repairHoTDuration: 0, // CL-63-05: リペアがX秒かけてライフを回復
     repairEffectBuildupMorePct: 0, // CL-63-06: リペア効果時間中、状態異常蓄積効率+X%上昇
 
+    // ユニーク装備固有効果
+    triggerHappyGainAdd: 0,
+    mentalScarSelfDmgMult: 1,
+    rifleBounceDmgMorePct: 0,
+    rifleBounceSpeedMorePct: 0,
+    aftershockCooldownRedSec: 0,
+    mirageMaxAdd: 0,
+    heatCritGrantsIncinerator: false,
+    dodgeCountsAsEvade: false,
+    evadeBreakWave: false,
+    uTurnParryBarrier: false,
+    cannotDodge: false,
+    immuneToAilmentEffects: false,
+    selfAlwaysTraumaMagnet: false,
+    modEffectMorePct: 0,
+    goldVisualParts: null,
+
     flags: new Set(),
     allocatedCount: 0,
     activeEffectCount: 0,
@@ -441,7 +459,7 @@ function getIncineratorBonus(stacks) {
 }
 
 /**
- * PoE式ダメージ計算（武器カテゴリ + ダメージタイプ別枠 + 達人チャージ + 状態異常特効 + ブレイク倍率）
+ * 統合ダメージ計算（武器カテゴリ + ダメージタイプ別枠 + 達人チャージ + 状態異常特効 + ブレイク倍率）
  */
 function calculateDamage(stats, baseDamage, opts = {}) {
   const s = stats || createEmptySkillStats();
@@ -605,7 +623,7 @@ function calculateBreakMultiplier(stats, baseBreakMult, masterCharges = 0, isMel
 }
 
 /**
- * プレイヤーのクリティカル確率・クリティカル倍率を計算（PoE式：基礎率 × (1+inc) × more / 基礎150% + inc × more）
+ * プレイヤーのクリティカル確率・クリティカル倍率を計算（基礎率 × (1+inc) × more / 基礎150% + inc × more）
  */
 function calculateCriticalStats(stats, baseCritChancePct = 0, opts = {}) {
   const s = stats || createEmptySkillStats();
@@ -809,8 +827,12 @@ function parseMeritTextToModifiers(meritText) {
       mods.push({ special: 'championChargeEnabled', value: ch ? Number(ch[1]) : 5, label: line });
       continue;
     }
-    if (/ライフルの弾丸は敵を貫通する/.test(line)) {
+    if (/ライフル(?:の)?弾丸(?:は|が)敵を貫通する/.test(line)) {
       mods.push({ special: 'riflePierce', label: line });
+      continue;
+    }
+    if (/ライフル(?:の)?弾丸(?:は|が)画面端で反射する/.test(line)) {
+      mods.push({ special: 'rifleWallBounce', label: line });
       continue;
     }
     if (/ライフルがヒットしたとき.*スプリット/.test(line)) {
@@ -885,7 +907,7 @@ function parseMeritTextToModifiers(meritText) {
       mods.push({ special: 'breakAssaultMelee', label: line });
       continue;
     }
-    if (/(?:敵をブレイクした(?:際|とき|時)|ブレイク時)[、,\s]*.*波動が発生.*ブレイク/.test(line)) {
+    if (/(?:敵をブレイクした(?:際|とき|時)|ブレイク時)[、,\s]*.*波動(?:[（(][^）)]*[）)])?が発生.*ブレイク/.test(line)) {
       mods.push({ special: 'breakChainWave', label: line });
       continue;
     }
@@ -918,7 +940,7 @@ function parseMeritTextToModifiers(meritText) {
       mods.push({ special: 'noGunAllowed', label: line });
       continue;
     }
-    if (/竜巻が周囲の敵を引き寄せる/.test(line)) {
+    if (/竜巻が周囲(?:[（(][^）)]*[）)])?の敵を引き寄せる/.test(line)) {
       mods.push({ special: 'tornadoPullsEnemies', label: line });
       continue;
     }
@@ -953,7 +975,7 @@ function parseMeritTextToModifiers(meritText) {
       mods.push({ special: 'immuneToThermalDamage', label: line });
       continue;
     }
-    if (/すべての(?:種類の|ヒット)?ダメージは[、,\s]*熱エリアを/.test(line)) {
+    if (/すべての(?:種類の|ヒット)?ダメージは[、,\s]*熱エリア(?:[（(][^）)]*[）)])?を/.test(line)) {
       mods.push({ special: 'allDamageSpawnsHeatArea', label: line });
       lastHeatAreaMode = 'allDamage';
       const durM = line.match(/(\d+(?:\.\d+)?)\s*秒間/);
@@ -1287,7 +1309,7 @@ function parseMeritTextToModifiers(meritText) {
       continue;
     }
 
-    // ---- PoE式バケット（増加/減少=加算, 上昇/低下=乗算） ----
+    // ---- 加算/乗算バケット（増加/減少=加算, 上昇/低下=乗算） ----
     const VERB = '(増加|減少|軽減|延長|短縮|上昇|低下)';
 
     // 状態異常対象へのダメージ
@@ -1662,12 +1684,12 @@ function parseMeritTextToModifiers(meritText) {
       mods.push({ prop: 'maxEnergyToReloadRatioPct', mode: 'add', value: Number(m[1]), label: line });
       continue;
     }
-    m = line.match(/自機周辺の敵に対し[、,\s]*クリティカル確率\s*(\d+(?:\.\d+)?)\s*%\s*上昇/);
+    m = line.match(/自機周辺(?:[（(][^）)]*[）)])?の敵に対し[、,\s]*クリティカル確率\s*(\d+(?:\.\d+)?)\s*%\s*上昇/);
     if (m) {
       mods.push({ prop: 'nearbyCritChanceMorePct', mode: 'add', value: Number(m[1]), label: line });
       continue;
     }
-    if (/自機周辺の敵に対し[、,\s]*クリティカルを発生させない/.test(line)) {
+    if (/自機周辺(?:[（(][^）)]*[）)])?の敵に対し[、,\s]*クリティカルを発生させない/.test(line)) {
       mods.push({ special: 'noNearbyCrit', label: line });
       continue;
     }
@@ -3085,12 +3107,14 @@ class SkillTreeManager {
     return needed.size;
   }
 
-  computeStats() {
+  computeStats(overrideAllocatedSet = null, overrideStargazerId = undefined) {
+    const allocSet = overrideAllocatedSet || this.allocatedIds;
     const stats = createEmptySkillStats();
-    stats.allocatedCount = this.allocatedIds.size;
-    stats.selectedStargazerId = this.selectedStargazerId || null;
+    stats.allocatedCount = allocSet.size;
+    stats.selectedStargazerId =
+      overrideStargazerId !== undefined ? overrideStargazerId : this.selectedStargazerId || null;
 
-    for (const id of this.allocatedIds) {
+    for (const id of allocSet) {
       const node = this.nodeMap.get(id);
       if (!node) continue;
 
@@ -3301,6 +3325,7 @@ class SkillTreeManager {
     pushIf(hasBucket(stats.gunRange), '機銃射程', fmtBucket(stats.gunRange), 'cyan');
     pushIf(hasBucket(stats.gunArea), '機銃攻撃範囲', fmtBucket(stats.gunArea), 'cyan');
     pushIf(hasBucket(stats.pulseArea), 'パルス攻撃範囲', fmtBucket(stats.pulseArea), 'cyan');
+    pushIf(hasBucket(stats.allProjectileSpeed), 'すべての弾速', fmtBucket(stats.allProjectileSpeed), 'cyan');
     pushIf(hasBucket(stats.rifleBulletSpeed), 'ライフル弾速', fmtBucket(stats.rifleBulletSpeed), 'cyan');
     pushIf(hasBucket(stats.missileHoming), 'ミサイル誘導性能', fmtBucket(stats.missileHoming), 'amber');
     pushIf(hasBucket(stats.magazineSize), 'マガジンサイズ', fmtBucket(stats.magazineSize), 'cyan');
@@ -3437,6 +3462,7 @@ class SkillTreeManager {
     pushIf(stats.chargeSyncKeystone, 'キーストーン: チャージ共鳴', '獲得時50%で全種+1 / 喪失で全喪失', 'gold');
     pushIf(stats.incineratorKeystone, 'キーストーン: 焼却者', '熱武器継続1秒毎 2次関数上昇（熱ダメージ(15n+8n²)%上昇 / 消費(12n+6n²)%上昇）', 'danger');
     pushIf(stats.riflePierce, 'ライフル貫通', '敵を貫通', 'cyan');
+    pushIf(stats.rifleWallBounce, 'ライフル画面端反射', '画面端で反射しヒット判定復活', 'cyan');
     pushIf(stats.rifleSplit, 'ライフルスプリット', 'ヒット時最大3体へ1/4小弾', 'cyan');
     pushIf(stats.missileClusterSplit, 'ミサイル分裂', 'ヒット時小ミサイルx4 (5%)', 'amber');
     pushIf(stats.gunShrapnelOnHit, '機銃破片', 'ヒット時3破片 (100%)', 'gold');
@@ -3488,42 +3514,42 @@ class SkillTreeManager {
     pushIf(stats.dodgeCleansesAilments, '★ 回避状態異常解除', '回避時すべての状態異常を解除', 'green');
     pushIf(stats.evadeGrantsGale, '★ 疾風 (GALE)', '敵攻撃回避時4秒間 移動/全攻撃速度/リロード50%上昇', 'gold');
     pushIf(stats.breakAssaultMelee, '★ ブレイク突撃', '溜め→全エネルギー消費でブレイク敵へ順次突撃 (4倍ダメージ×4倍対ブレイク倍率)', 'gold');
-    pushIf(stats.breakChainWave, '★ ブレイク連鎖波動', '敵ブレイク時、中範囲波動で周囲の敵もブレイク', 'gold');
+    pushIf(stats.breakChainWave, '★ ブレイク連鎖波動', '敵ブレイク時、波動（基礎半径240px）で周囲の敵もブレイク', 'gold');
     pushIf(stats.parryInflictsMagnet, '★ パリィ帯磁付与', 'パリィ時、敵を帯磁状態にする', 'cyan');
-    pushIf(stats.chargeNovaMelee, '★ チャージノヴァ', '長押しチャネリング(移動速度50%低下)→離して円形範囲攻撃(2秒最大)', 'amber');
+    pushIf(stats.chargeNovaMelee, '★ チャージノヴァ', '長押しチャネリング(移動速度50%低下)→離して円形範囲攻撃（基礎半径48〜260px・2秒最大）', 'amber');
     pushIf(stats.guardWhileChanneling, '★ チャネリング防御', 'チャネリング中、防御状態を維持', 'cyan');
     pushIf(stats.guardGrantsIronCharge, '★ 防御時鉄人チャージ', '敵攻撃防御で鉄人チャージ獲得', 'green');
     pushIf(stats.chargeNovaLeavesHeatArea, '★ チャージノヴァ熱エリア', '発動範囲に2秒熱エリア発生 (50%熱DPS)', 'amber');
     pushIf(stats.noGunAllowed, '★ 機銃装備不可', '機銃スロット使用不可 (近接特化)', 'danger');
-    pushIf(stats.tornadoPullsEnemies, '★ 竜巻吸引', '竜巻が周囲の敵を引き寄せる', 'cyan');
+    pushIf(stats.tornadoPullsEnemies, '★ 竜巻吸引', '竜巻が周囲（基礎半径192px）の敵を引き寄せる', 'cyan');
     pushIf(stats.meleeCanParry, '★ 近接パリィ', '近接攻撃でパリィ可能 / シールド使用不可', 'gold');
     pushIf(
       stats.meleeSpawnsShadows,
       '★ シャドウ近接攻撃',
       stats.shadowDamageLessPct > 0
-        ? `近接攻撃時、範囲内の敵2体の背後にシャドウ同時攻撃（ダメージ${stats.shadowDamageLessPct}%低下）`
-        : '近接攻撃時、範囲内の敵2体の背後にシャドウ同時攻撃',
+        ? `近接攻撃時、範囲内（基礎半径280px）の敵2体の背後にシャドウ同時攻撃（ダメージ${stats.shadowDamageLessPct}%低下）`
+        : '近接攻撃時、範囲内（基礎半径280px）の敵2体の背後にシャドウ同時攻撃',
       'purple'
     );
-    pushIf(stats.thermalKillSpreadsHeatArea, '★ 熱撃破伝播エリア', `熱ダメージ撃破時、周囲に同DPSの熱エリアを${stats.thermalKillHeatDuration || 2}秒間発生`, 'amber');
+    pushIf(stats.thermalKillSpreadsHeatArea, '★ 熱撃破伝播エリア', `熱ダメージ撃破時、敵中心に同DPSの熱エリア（基礎半径210px）を${stats.thermalKillHeatDuration || 2}秒間発生`, 'amber');
     pushIf(stats.heatLeechHighestPct > 0, '★ 最高熱ダメージ吸収', `現在与えている最高熱DPSの${stats.heatLeechHighestPct}%を毎秒ライフ回復`, 'green');
     pushIf(stats.immuneToThermalDamage, '★ 熱ダメージ無効', '敵の熱ダメージを受けない', 'cyan');
-    pushIf(stats.allDamageSpawnsHeatArea, '★ 全攻撃熱エリア化', `全ダメージが元ダメージの${Math.round((stats.allDamageHeatDpsRatio || 0.8) * 100)}%DPSの熱エリアを${stats.allDamageHeatDuration || 2}秒間発生`, 'amber');
+    pushIf(stats.allDamageSpawnsHeatArea, '★ 全攻撃熱エリア化', `全ダメージが元ダメージの${Math.round((stats.allDamageHeatDpsRatio || 0.8) * 100)}%DPSの熱エリア（基礎半径150px）を${stats.allDamageHeatDuration || 2}秒間発生`, 'amber');
     pushIf(stats.maxHpToAllDamageRatioPct > 0, '★ 最大ライフ→すべてのダメージ', `最大ライフ増減の${stats.maxHpToAllDamageRatioPct}%がすべてのダメージへ影響`, 'gold');
     pushIf(stats.hitDamageRecoupPct > 0, '★ ヒット被弾回収', `ヒット被弾時、軽減前ダメージの${stats.hitDamageRecoupPct}%を${stats.hitDamageRecoupDuration || 2}秒かけて回復`, 'green');
     pushIf(stats.missingHpRecoveryMorePerPct > 0, '★ 減少ライフ回復上昇', `減少ライフ1%ごとにライフ回復量${stats.missingHpRecoveryMorePerPct}%上昇`, 'green');
     pushIf(stats.mentalScarEnabled, '★ 心の傷', '攻撃ヒットで獲得（既所持1つごとに最大ライフ1%物理ヒット自傷 / すべてのダメージ4%上昇・ライフ40%未満で全喪失）', 'danger');
     pushIf(stats.repairAutoUseEnabled, '★ 自動リペア', '回数最大 or ライフ40%未満で自動使用（クールダウン2秒）', 'green');
-    pushIf(stats.repairFullHpHeatAreaPct > 0, '★ リペア熱エリア', `ライフ最大時、リペア毎秒回復量の${stats.repairFullHpHeatAreaPct}%を自機周囲の大型熱エリア化`, 'amber');
+    pushIf(stats.repairFullHpHeatAreaPct > 0, '★ リペア熱エリア', `ライフ最大時、リペア毎秒回復量の${stats.repairFullHpHeatAreaPct}%を自機中心の熱エリア（基礎半径260px）化`, 'amber');
     pushIf(stats.repairGrantsAllCharges, '★ リペア全チャージ', 'リペア使用時、全種類のチャージを+1獲得', 'gold');
     pushIf(stats.repairGrantsAilmentImmune, '★ リペア異常回避', 'リペア効果時間中、状態異常を100%回避', 'cyan');
     pushIf(stats.repairAutoGainInterval > 0, '★ リペア自動補充', `${stats.repairAutoGainInterval}秒ごとにリペア使用回数+1`, 'green');
     pushIf(stats.repairHoTDuration > 0, '★ リペア継続回復', `リペアが${stats.repairHoTDuration}秒かけてライフを継続回復`, 'green');
     pushIf(stats.repairEffectBuildupMorePct > 0, '★ リペア蓄積加速', `リペア効果時間中、蓄積効率${stats.repairEffectBuildupMorePct}%上昇`, 'amber');
-    pushIf(stats.meleeTornadoOn3Hits, '3連ヒット竜巻', '発動有効', 'gold');
+    pushIf(stats.meleeTornadoOn3Hits, '3連ヒット竜巻', '発動有効（基礎半径80px）', 'gold');
     pushIf(stats.fullHpLightWave, '最大ライフ光波', 'セイバー1/2ダメージ', 'cyan');
-    pushIf(stats.guardExplosion, '防御時爆発', '周囲に体幹ダメージ', 'amber');
-    pushIf(stats.parryExplosion, 'パリィ時爆発', '周囲に体幹ダメージ', 'gold');
+    pushIf(stats.guardExplosion, '防御時爆発', '爆発（基礎半径175px）で体幹ダメージ', 'amber');
+    pushIf(stats.parryExplosion, 'パリィ時爆発', '爆発（基礎半径195px）で体幹ダメージ', 'gold');
 
     return lines;
   }

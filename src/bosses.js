@@ -120,11 +120,13 @@ class BaseBoss {
     const diff = H.getDiffScale();
     this.damageMult = diff.damageMult;
     this.baseDamageReductionPct = H.ENEMY_BASE_DR_BOSS ?? 40;
-    this.maxHp = Math.round(this.cfg.maxHp * diff.hpMult);
+    const baseHp = this.isUber ? (this.cfg.uberBaseHp || 1440) : this.cfg.maxHp;
+    this.maxHp = Math.round(baseHp * diff.hpMult);
     this.hp = this.maxHp;
     this.maxPosture = Math.round(this.cfg.maxPosture * diff.postureMult);
     this.posture = this.maxPosture;
     this.postureRegenDelayTimer = 0;
+    this.uberComboStreak = 0;
 
     this.isBroken = false;
     this.breakTimer = 0;
@@ -317,7 +319,11 @@ class BaseBoss {
       }
     }
 
-    effects.playHitEnemy(this.x, this.y, finalDamage, isBreakCrit);
+    const postureReach =
+      !this.isBroken && this.maxPosture > 0 && this.posture > 0 && this.posture / this.maxPosture <= 0.25
+        ? 1 - this.posture / (this.maxPosture * 0.25)
+        : 0;
+    effects.playHitEnemy(this.x, this.y, finalDamage, isBreakCrit, postureReach);
     const executed = this.isBroken ? H.tryBreakExecute(this, effects) : false;
     return { finalDamage, isBreakCrit, broke, executed };
   }
@@ -349,8 +355,50 @@ class BaseBoss {
     H.tryBreakExecute(this, effects);
   }
 
+  enableUberMode() {
+    this.isUber = true;
+    const diff = H.getDiffScale();
+    this.damageMult = diff.damageMult;
+    this.maxHp = Math.round((this.cfg.uberBaseHp || 1440) * diff.hpMult);
+    this.hp = this.maxHp;
+    this.maxPosture = Math.round(this.cfg.maxPosture * diff.postureMult);
+    this.posture = this.maxPosture;
+    this.uberComboStreak = 0;
+    if (this.bossName && !this.bossName.includes('UBER')) {
+      this.bossName = `★ UBER ${this.bossName}`;
+    }
+  }
+
+  _uberNeutralDelay(normalDelay, streakLimit = 4, restDelay = 0.9) {
+    if (!this.isUber) return normalDelay;
+    this.uberComboStreak = (this.uberComboStreak || 0) + 1;
+    if (this.uberComboStreak >= streakLimit) {
+      this.uberComboStreak = 0;
+      return restDelay;
+    }
+    return 0.1 + Math.random() * 0.08;
+  }
+
   drawBreakAura(ctx) {
-    if (!this.isBroken) return;
+    if (!this.isBroken) {
+      if (this.isUber) {
+        const pulse = 0.72 + 0.28 * Math.sin(performance.now() * 0.009);
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.strokeStyle = `rgba(251, 191, 36, ${0.46 * pulse})`;
+        ctx.lineWidth = 3.2;
+        ctx.beginPath();
+        ctx.arc(0, 0, this.radius + 12, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.strokeStyle = `rgba(255, 77, 90, ${0.32 * pulse})`;
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.arc(0, 0, this.radius + 18, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      }
+      return;
+    }
     const effDur = this.currentBreakDuration || 3.0;
     const baseMult = (this.cfg && this.cfg.breakDamageMultiplier) || 2.75;
     const effMult = H.getEffectiveBreakMultiplier ? H.getEffectiveBreakMultiplier(baseMult) : baseMult;
@@ -410,6 +458,11 @@ class HeaterBoss extends BaseBoss {
     this.beamAngle = Math.PI;
     this.beamTickTimer = 0;
     this.missileShotsLeft = 0;
+    this.uberMagmaZones = [];
+    this.uberMagmaDropTimer = 0;
+    this.uberNovaRings = [];
+    this.uberNovaCd = 4.5;
+    this.uberBurnAccum = 0;
   }
 
   getActiveMeleeAttack() {
@@ -431,6 +484,53 @@ class HeaterBoss extends BaseBoss {
     if (this.state === 'entering') {
       this._updateEntrance(dt, effects);
       return;
+    }
+    // UBER: 灼熱マグマ床 ＆ サーマル・ノヴァ二重熱波リングの更新
+    if (this.isUber) {
+      if (this.uberNovaCd > 0) this.uberNovaCd = Math.max(0, this.uberNovaCd - dt);
+      for (let i = this.uberMagmaZones.length - 1; i >= 0; i--) {
+        const mz = this.uberMagmaZones[i];
+        mz.timer -= dt;
+        if (mz.timer <= 0) {
+          this.uberMagmaZones.splice(i, 1);
+          continue;
+        }
+        mz.tickTimer -= dt;
+        if (mz.tickTimer <= 0 && Math.hypot(player.x - mz.x, player.y - mz.y) <= mz.radius + player.radius * 0.5) {
+          mz.tickTimer = 0.28;
+          const res = player.resolveIncomingAttack(mz.x, mz.y, Math.round(11 * this.damageMult), 'dot', effects, 'thermal', true);
+          if (res.outcome === 'hit' || res.outcome === 'guard') {
+            if (typeof player.applyUberDebuff === 'function') {
+              player.applyUberDebuff('scorch', { duration: 8.0 }, effects);
+            }
+          }
+        }
+      }
+      for (let i = this.uberNovaRings.length - 1; i >= 0; i--) {
+        const nr = this.uberNovaRings[i];
+        nr.radius += nr.vel * dt;
+        if (!nr.hitPlayer) {
+          const d = Math.hypot(player.x - nr.x, player.y - nr.y);
+          if (Math.abs(d - nr.radius) <= player.radius + 15) {
+            nr.hitPlayer = true;
+            const res = player.resolveIncomingAttack(nr.x, nr.y, Math.round(20 * this.damageMult), 'bullet', effects, 'thermal', true);
+            if (res.outcome === 'parry') {
+              effects.playParryBullet(res.contactX, res.contactY, res.attackAngle);
+              this.applyPostureDamage(14, effects);
+            } else if (res.outcome === 'guard') {
+              effects.playGuardBlock(res.contactX, res.contactY, res.attackAngle, false);
+            } else if (res.outcome === 'hit') {
+              if (typeof player.applyUberDebuff === 'function') {
+                player.applyUberDebuff('scorch', { duration: 8.0 }, effects);
+              }
+              effects.playHitPlayer(player.x, player.y);
+            }
+          }
+        }
+        if ((nr.vel > 0 && nr.radius > 720) || (nr.vel < 0 && nr.radius < 28)) {
+          this.uberNovaRings.splice(i, 1);
+        }
+      }
     }
     if (this._updateCommonTimers(dt)) return;
 
@@ -496,7 +596,14 @@ class HeaterBoss extends BaseBoss {
       this.stateTimer -= dt;
       if (this.stateTimer <= 0) {
         const r = Math.random();
-        if (dist < 175 && r < 0.28) {
+        if (this.isUber && this.uberNovaCd <= 0 && this.hp <= this.maxHp * 0.85 && r < 0.46) {
+          this.uberNovaCd = 4.2;
+          this.state = 'uber_thermal_nova';
+          this.phase = 'charge';
+          this.phaseDuration = 0.88;
+          this.phaseTimer = 0.88;
+          this.uberNovaWaveStep = 0;
+        } else if (dist < 175 && r < 0.28) {
           this.state = 'melee';
           this.phase = 'telegraph';
           this.phaseDuration = 0.5;
@@ -556,24 +663,55 @@ class HeaterBoss extends BaseBoss {
 
         effects.audio.playBeamHum();
 
-        // ビームヒット判定（熱ダメージ・0.15s間隔）
+        // ビームヒット判定（熱ダメージ・0.15s間隔 / UBER時は4本扇状収束ビーム＋灼熱マグマ床）
+        const fireProg = 1 - Math.max(0, this.phaseTimer) / Math.max(0.01, this.phaseDuration);
+        const beamSpread = this.isUber ? 0.62 - 0.34 * fireProg : 0;
+        const beamAngles = this.isUber
+          ? [
+              this.beamAngle - beamSpread,
+              this.beamAngle - beamSpread * 0.36,
+              this.beamAngle + beamSpread * 0.36,
+              this.beamAngle + beamSpread,
+            ]
+          : [this.beamAngle];
+
+        if (this.isUber) {
+          this.uberMagmaDropTimer -= dt;
+          if (this.uberMagmaDropTimer <= 0) {
+            this.uberMagmaDropTimer = 0.24;
+            const dropDist = clamp(dist * (0.68 + Math.random() * 0.42), 130, 580);
+            for (const ba of beamAngles) {
+              const mx = clamp(this.x + Math.cos(ba) * dropDist, 55, arenaW - 55);
+              const my = clamp(this.y + Math.sin(ba) * dropDist, 55, arenaH - 55);
+              if (this.uberMagmaZones.length >= 26) this.uberMagmaZones.shift();
+              this.uberMagmaZones.push({ x: mx, y: my, radius: 54, timer: 4.8, maxTimer: 4.8, tickTimer: 0.14 });
+            }
+          }
+        }
+
         this.beamTickTimer -= dt;
         if (this.beamTickTimer <= 0) {
           this.beamTickTimer = 0.15;
-          const x1 = this.x + Math.cos(this.beamAngle) * this.radius;
-          const y1 = this.y + Math.sin(this.beamAngle) * this.radius;
-          const x2 = x1 + Math.cos(this.beamAngle) * 1200;
-          const y2 = y1 + Math.sin(this.beamAngle) * 1200;
-          if (segmentCircleIntersects(x1, y1, x2, y2, player.x, player.y, player.radius + 22)) {
-            const dmg = Math.round(13 * this.damageMult);
-            const res = player.resolveIncomingAttack(this.x, this.y, dmg, 'bullet', effects, 'thermal', true);
-            if (res.outcome === 'parry') {
-              effects.playParryBullet(res.contactX, res.contactY, this.beamAngle + Math.PI);
-              this.applyPostureDamage(8, effects);
-            } else if (res.outcome === 'guard') {
-              effects.playGuardBlock(res.contactX, res.contactY, res.attackAngle, false);
-            } else if (res.outcome === 'hit') {
-              effects.playHitPlayer(player.x, player.y);
+          for (const ba of beamAngles) {
+            const x1 = this.x + Math.cos(ba) * this.radius;
+            const y1 = this.y + Math.sin(ba) * this.radius;
+            const x2 = x1 + Math.cos(ba) * 1200;
+            const y2 = y1 + Math.sin(ba) * 1200;
+            if (segmentCircleIntersects(x1, y1, x2, y2, player.x, player.y, player.radius + 22)) {
+              const dmg = Math.round(13 * this.damageMult);
+              const res = player.resolveIncomingAttack(this.x, this.y, dmg, 'bullet', effects, 'thermal', true);
+              if (res.outcome === 'parry') {
+                effects.playParryBullet(res.contactX, res.contactY, ba + Math.PI);
+                this.applyPostureDamage(8, effects);
+              } else if (res.outcome === 'guard') {
+                effects.playGuardBlock(res.contactX, res.contactY, res.attackAngle, false);
+              } else if (res.outcome === 'hit') {
+                if (this.isUber && typeof player.applyUberDebuff === 'function') {
+                  player.applyUberDebuff('scorch', { duration: 8.0 }, effects);
+                }
+                effects.playHitPlayer(player.x, player.y);
+              }
+              break;
             }
           }
         }
@@ -581,14 +719,14 @@ class HeaterBoss extends BaseBoss {
         this.phaseTimer -= dt;
         if (this.phaseTimer <= 0) {
           this.phase = 'recover';
-          this.phaseTimer = 0.55;
+          this.phaseTimer = this.isUber ? 0.22 : 0.55;
         }
       } else {
         orbitMove(0.5);
         this.phaseTimer -= dt;
         if (this.phaseTimer <= 0) {
           this.state = 'neutral';
-          this.stateTimer = 0.8;
+          this.stateTimer = this._uberNeutralDelay(0.8, 4, 0.9);
         }
       }
     } else if (this.state === 'missiles') {
@@ -609,7 +747,7 @@ class HeaterBoss extends BaseBoss {
         this.phaseTimer = 0.14;
         if (this.missileShotsLeft <= 0) {
           this.state = 'neutral';
-          this.stateTimer = 0.95;
+          this.stateTimer = this._uberNeutralDelay(0.95, 4, 0.9);
         }
       }
     } else if (this.state === 'melee') {
@@ -625,22 +763,139 @@ class HeaterBoss extends BaseBoss {
       } else if (this.phase === 'active') {
         if (this.phaseTimer <= 0) {
           this.phase = 'recover';
-          this.phaseTimer = 0.4;
+          this.phaseTimer = this.isUber ? 0.2 : 0.4;
         }
       } else if (this.phaseTimer <= 0) {
         this.state = 'neutral';
-        this.stateTimer = 0.7;
+        this.stateTimer = this._uberNeutralDelay(0.7, 4, 0.9);
+      }
+    } else if (this.state === 'uber_thermal_nova') {
+      this.angle = angleToPlayer;
+      this.phaseTimer -= dt;
+      const fireNovaEmbers = (offsetA = 0) => {
+        if (!bullets) return;
+        for (let k = 0; k < 12; k++) {
+          const ea = offsetA + (k / 12) * Math.PI * 2;
+          bullets.push(
+            new Bullet(this.x + Math.cos(ea) * (this.radius + 6), this.y + Math.sin(ea) * (this.radius + 6), ea, {
+              owner: 'enemy',
+              sourceEnemy: this,
+              speed: 370,
+              radius: 8,
+              damage: Math.round(14 * this.damageMult),
+              color: '#ff6b35',
+              onHitDebuff: { kind: 'scorch', duration: 8.0 },
+            })
+          );
+        }
+      };
+      if (this.phase === 'charge') {
+        if (Math.random() < 0.7) {
+          effects.spawnGatherParticles(this.x, this.y, 3, {
+            color: '#ffe066',
+            secondaryColor: '#ff4d5a',
+            radiusMin: 40,
+            radiusMax: 120,
+          });
+        }
+        if (this.phaseTimer <= 0) {
+          this.phase = 'wave2_wait';
+          this.uberNovaWaveStep = 1;
+          this.phaseTimer = 0.48;
+          this.uberNovaRings.push({ x: this.x, y: this.y, radius: this.radius + 10, vel: 480, hitPlayer: false, color: '#ff5a1f' });
+          fireNovaEmbers(0);
+          effects.spawnRing(this.x, this.y, 20, 140, '#ffe066', 6, 0.28);
+          effects.audio.playPulse(true);
+        }
+      } else if (this.phase === 'wave2_wait') {
+        if (this.phaseTimer <= 0) {
+          this.uberNovaWaveStep = (this.uberNovaWaveStep || 1) + 1;
+          if (this.uberNovaWaveStep === 2) {
+            this.uberNovaRings.push({ x: this.x, y: this.y, radius: 660, vel: -460, hitPlayer: false, color: '#ffe066' });
+            fireNovaEmbers(Math.PI / 12);
+            effects.audio.playPulse(true);
+            this.phaseTimer = 0.48;
+          } else if (this.uberNovaWaveStep === 3) {
+            this.uberNovaRings.push({ x: this.x, y: this.y, radius: this.radius + 10, vel: 510, hitPlayer: false, color: '#ff4d5a' });
+            fireNovaEmbers(0);
+            effects.audio.playPulse(true);
+            this.phaseTimer = 0.48;
+          } else {
+            this.phase = 'recover';
+            this.phaseTimer = 0.3;
+            this.uberNovaRings.push({ x: this.x, y: this.y, radius: 660, vel: -480, hitPlayer: false, color: '#ffe066' });
+            fireNovaEmbers(Math.PI / 12);
+            effects.audio.playPulse(true);
+          }
+        }
+      } else if (this.phaseTimer <= 0) {
+        this.state = 'neutral';
+        this.stateTimer = this._uberNeutralDelay(0.8, 4, 0.9);
       }
     }
   }
 
   drawTelegraph(ctx) {
+    if (this.isUber) {
+      // 灼熱マグマ床
+      for (const mz of this.uberMagmaZones) {
+        const a = Math.min(1, mz.timer / 0.8);
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.fillStyle = `rgba(255, 72, 24, ${0.22 * a})`;
+        ctx.strokeStyle = `rgba(255, 196, 61, ${0.65 * a})`;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(mz.x, mz.y, mz.radius, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
+      }
+      // サーマル・ノヴァ二重熱波リング
+      for (const nr of this.uberNovaRings) {
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.strokeStyle = nr.color;
+        ctx.lineWidth = 10;
+        ctx.beginPath();
+        ctx.arc(nr.x, nr.y, nr.radius, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.arc(nr.x, nr.y, nr.radius, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      }
+      if (!this.isBroken && this.state === 'uber_thermal_nova' && this.phase === 'charge') {
+        const p = 1 - Math.max(0, this.phaseTimer) / Math.max(0.01, this.phaseDuration);
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.strokeStyle = '#ffe066';
+        ctx.lineWidth = 3 + p * 4;
+        ctx.beginPath();
+        ctx.arc(this.x, this.y, this.radius + 16 + (1 - p) * 90, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      }
+    }
     if (this.isBroken) return;
     if (this.state === 'heat_beam' && (this.phase === 'charge' || this.phase === 'fire')) {
-      const startX = this.x + Math.cos(this.beamAngle) * this.radius;
-      const startY = this.y + Math.sin(this.beamAngle) * this.radius;
       const ratio = 1 - Math.max(0, this.phaseTimer) / Math.max(0.01, this.phaseDuration);
-      drawBossBeam(ctx, startX, startY, this.beamAngle, 1200, 44, this.phase === 'charge', ratio);
+      const spread = this.isUber ? (this.phase === 'charge' ? 0.62 : 0.62 - 0.34 * ratio) : 0;
+      const beamAngles = this.isUber
+        ? [
+            this.beamAngle - spread,
+            this.beamAngle - spread * 0.36,
+            this.beamAngle + spread * 0.36,
+            this.beamAngle + spread,
+          ]
+        : [this.beamAngle];
+      for (const ba of beamAngles) {
+        const startX = this.x + Math.cos(ba) * this.radius;
+        const startY = this.y + Math.sin(ba) * this.radius;
+        drawBossBeam(ctx, startX, startY, ba, 1200, 44, this.phase === 'charge', ratio);
+      }
     } else if (this.state === 'melee' && this.phase === 'telegraph') {
       const half = ((145 * Math.PI) / 180) * 0.5;
       ctx.save();
@@ -721,6 +976,9 @@ class SteelBoss extends BaseBoss {
     this.stepAngle = Math.PI;
     this.comboHitsLeft = 0;
     this.summonedSwords = []; // [{ x, y, angle, timer, state:'aim'|'fly'|'reflected', vx, vy, damage, alive }]
+    this.uberActionCd = 2.6;
+    this._lastPlayerPos = null;
+    this._uberCounterTriggered = false;
   }
 
   getActiveMeleeAttack() {
@@ -734,26 +992,95 @@ class SteelBoss extends BaseBoss {
         range: 162,
         arcAngle: (140 * Math.PI) / 180,
         damage: Math.round((this.state === 'combo4' ? 17 : 23) * this.damageMult),
+        onHitDebuff: this.isUber ? { kind: 'corrosion', duration: 8.0, drSubPct: 45, guardSubPct: 35 } : null,
+        onHitAilment: this.isUber ? { kind: 'trauma', amount: 80 } : null,
+      };
+    }
+    if (this.state === 'uber_iai_wave' || this.state === 'uber_counter_stance') {
+      return {
+        id: this.activeAttackId,
+        x: this.x,
+        y: this.y,
+        angle: this.attackAngle,
+        range: 195,
+        arcAngle: (165 * Math.PI) / 180,
+        damage: Math.round(28 * this.damageMult),
+        onHitDebuff: { kind: 'corrosion', duration: 8.0, drSubPct: 45, guardSubPct: 35 },
+        onHitAilment: { kind: 'trauma', amount: 95 },
       };
     }
     return null;
   }
 
+  takeDamage(rawDamage, postureDamage, effects, isMelee = false) {
+    // UBER見切り構え中：正面攻撃で高速反撃斬り発動／背後攻撃で構え崩し＆大怯み
+    if (this.isUber && !this.isBroken && this.state === 'uber_counter_stance' && this.phase === 'stance' && !this._uberCounterTriggered && this.phaseTimer < 1.1) {
+      const lp = this._lastPlayerPos;
+      if (lp) {
+        const atkA = Math.atan2(lp.y - this.y, lp.x - this.x);
+        const diff = Math.abs(normalizeAngle(atkA - this.angle));
+        if (diff >= 1.35) {
+          // 背後からの攻撃：見切り構えを粉砕！
+          this._uberCounterTriggered = true;
+          this.state = 'neutral';
+          this.stateTimer = 0.9;
+          this.parryStaggerTimer = 0.5;
+          if (effects) {
+            effects.spawnRing(this.x, this.y, 14, 110, '#6ef7ff', 5, 0.28);
+            effects.spawnFloatingText(this.x, this.y - this.radius - 36, 'BACKSTAB BREAK!!', '#6ef7ff', 1.2, 0.72);
+          }
+          return super.takeDamage(rawDamage * 1.4, postureDamage + this.maxPosture * 0.14, effects, isMelee);
+        } else {
+          // 正面から攻撃を受けた：高速反撃斬りへ移行（パリィ返し可能！）
+          this._uberCounterTriggered = true;
+          this.phase = 'counter_telegraph';
+          this.phaseDuration = 0.36;
+          this.phaseTimer = 0.36;
+          this.attackAngle = atkA;
+          this.angle = atkA;
+          this.activeAttackId += 1;
+          this.attackHitResolved = false;
+          if (effects) {
+            effects.spawnRing(this.x, this.y, 10, 95, '#ff4d5a', 5, 0.24);
+            effects.spawnFloatingText(this.x, this.y - this.radius - 36, 'COUNTER SLASH!!', '#ffe066', 1.15, 0.6);
+          }
+          return super.takeDamage(rawDamage * 0.35, postureDamage * 0.25, effects, isMelee);
+        }
+      }
+    }
+    return super.takeDamage(rawDamage, postureDamage, effects, isMelee);
+  }
+
+  onMeleeParried(playerX, playerY, effects) {
+    const isCounterParry = this.isUber && this.state === 'uber_counter_stance';
+    const res = super.onMeleeParried(playerX, playerY, effects);
+    if (isCounterParry && !this.isBroken) {
+      this.applyPostureDamage(this.maxPosture * 0.16, effects);
+      this.parryStaggerTimer = 0.65;
+      this.state = 'neutral';
+      this.stateTimer = 1.05;
+      if (effects) {
+        effects.spawnFloatingText(this.x, this.y - this.radius - 42, 'COUNTER PARRY!!', '#ffe066', 1.25, 0.75);
+      }
+    }
+    return res;
+  }
+
   _spawnBehindSword(player, effects) {
-    // 自機の背後（左右に少し開いた2箇所）に剣を同時に2本召喚、1.0秒後に自機へ向けて同時発射
+    // 自機の背後に剣を召喚（通常2本 / UBER時は5本包囲召喚）、1.0秒後に自機へ向けて同時発射
     const behindAngle = player.angle + Math.PI;
-    const offsets = [-0.52, 0.52];
+    const offsets = this.isUber ? [-1.35, -0.68, 0, 0.68, 1.35] : [-0.52, 0.52];
     for (const off of offsets) {
       const a = behindAngle + off;
-      const sx = clamp(player.x + Math.cos(a) * 145, 45, 1055);
-      const sy = clamp(player.y + Math.sin(a) * 145, 45, 635);
+      const sx = clamp(player.x + Math.cos(a) * (this.isUber ? 168 : 145), 45, 1055);
+      const sy = clamp(player.y + Math.sin(a) * (this.isUber ? 168 : 145), 45, 635);
       this.summonedSwords.push({
         x: sx,
         y: sy,
         prevX: sx,
         prevY: sy,
         angle: Math.atan2(player.y - sy, player.x - sx),
-        timer: 1.0,
+        timer: this.isUber ? 0.88 : 1.0,
         state: 'aim',
         vx: 0,
         vy: 0,
@@ -762,7 +1089,14 @@ class SteelBoss extends BaseBoss {
       });
       effects.spawnRing(sx, sy, 6, 46, '#93c5fd', 3, 0.3);
     }
-    effects.spawnFloatingText(player.x, player.y - 46, 'TWIN SWORDS SUMMON!', '#cbd5e1', 0.95, 0.65);
+    effects.spawnFloatingText(
+      player.x,
+      player.y - 46,
+      this.isUber ? 'FIVE SWORDS SURROUND!' : 'TWIN SWORDS SUMMON!',
+      '#cbd5e1',
+      0.95,
+      0.65
+    );
   }
 
   _updateSummonedSwords(dt, player, arenaW, arenaH, effects) {
@@ -804,6 +1138,14 @@ class SteelBoss extends BaseBoss {
             sw.alive = false;
           } else if (res.outcome === 'hit') {
             sw.alive = false;
+            if (this.isUber) {
+              if (typeof player.applyUberDebuff === 'function') {
+                player.applyUberDebuff('corrosion', { duration: 8.0, drSubPct: 45, guardSubPct: 35 }, effects);
+              }
+              if (typeof player.addPlayerAilmentBuildup === 'function') {
+                player.addPlayerAilmentBuildup('trauma', 80, effects);
+              }
+            }
             effects.playHitPlayer(player.x, player.y);
           }
         }
@@ -825,11 +1167,13 @@ class SteelBoss extends BaseBoss {
     }
   }
 
-  update(dt, player, arenaW, arenaH, _bullets, effects) {
+  update(dt, player, arenaW, arenaH, bullets, effects) {
     if (this.state === 'entering') {
       this._updateEntrance(dt, effects);
       return;
     }
+    this._lastPlayerPos = { x: player.x, y: player.y };
+    if (this.isUber && this.uberActionCd > 0) this.uberActionCd = Math.max(0, this.uberActionCd - dt);
     this._updateSummonedSwords(dt, player, arenaW, arenaH, effects);
     if (this._updateCommonTimers(dt)) return;
 
@@ -865,7 +1209,28 @@ class SteelBoss extends BaseBoss {
 
       this.stateTimer -= dt;
       if (this.stateTimer <= 0) {
-        if (Math.random() < 0.72) {
+        if (this.isUber && this.uberActionCd <= 0 && Math.random() < 0.56) {
+          this.uberActionCd = 2.8;
+          if (Math.random() < 0.62) {
+            this.state = 'uber_iai_wave';
+            this.phase = 'telegraph';
+            this.phaseDuration = 0.68;
+            this.phaseTimer = 0.68;
+            this.attackAngle = angleToPlayer;
+            this.swingDir *= -1;
+            this.activeAttackId += 1;
+            this.attackHitResolved = false;
+          } else {
+            this.state = 'uber_counter_stance';
+            this.phase = 'stance';
+            this.phaseDuration = 1.1;
+            this.phaseTimer = 1.1;
+            this._uberCounterTriggered = false;
+            this.angle = angleToPlayer;
+            effects.spawnRing(this.x, this.y, 12, 85, '#ff4d5a', 3.5, 0.25);
+            effects.spawnFloatingText(this.x, this.y - this.radius - 32, 'COUNTER STANCE', '#ff8b94', 1.0, 0.6);
+          }
+        } else if (Math.random() < 0.72) {
           // メイン行動：距離詰め → 4連撃 → 離脱＋背後召喚剣
           this.state = 'combo4';
           this.phase = 'approach';
@@ -936,7 +1301,7 @@ class SteelBoss extends BaseBoss {
         this.phaseTimer -= dt;
         if (this.phaseTimer <= 0) {
           this.state = 'neutral';
-          this.stateTimer = 0.85;
+          this.stateTimer = this._uberNeutralDelay(0.85, 5, 0.85);
         }
       }
     } else if (this.state === 'single_slash') {
@@ -967,19 +1332,142 @@ class SteelBoss extends BaseBoss {
         this.phaseTimer -= dt;
         if (this.phaseTimer <= 0) {
           this.phase = 'recover';
-          this.phaseTimer = 0.36;
+          this.phaseTimer = this.isUber ? 0.16 : 0.36;
         }
       } else {
         this.phaseTimer -= dt;
         if (this.phaseTimer <= 0) {
           this.state = 'neutral';
-          this.stateTimer = 0.55;
+          this.stateTimer = this._uberNeutralDelay(0.55, 5, 0.85);
         }
+      }
+    } else if (this.state === 'uber_iai_wave') {
+      this.phaseTimer -= dt;
+      if (this.phase === 'telegraph') {
+        if (this.phaseTimer > 0.16) this.attackAngle = angleToPlayer;
+        this.angle = this.attackAngle;
+        // 居合バックステップ溜め
+        if (this.phaseTimer > 0.45) {
+          this.x -= Math.cos(this.attackAngle) * 260 * dt;
+          this.y -= Math.sin(this.attackAngle) * 260 * dt;
+          this._clampArena(arenaW, arenaH);
+        }
+        if (this.phaseTimer <= 0) {
+          this.phase = 'active';
+          this.phaseTimer = 0.14;
+          this.x += Math.cos(this.attackAngle) * 68;
+          this.y += Math.sin(this.attackAngle) * 68;
+          this._clampArena(arenaW, arenaH);
+          effects.playEnemySwing(this.x, this.y, this.attackAngle, (165 * Math.PI) / 180, 195, this.swingDir, true);
+          // 白銀の七連三日月波（パリィ反射可能！）
+          if (bullets) {
+            for (const off of [-0.66, -0.44, -0.22, 0, 0.22, 0.44, 0.66]) {
+              const wa = this.attackAngle + off;
+              bullets.push(
+                new Bullet(this.x + Math.cos(wa) * (this.radius + 10), this.y + Math.sin(wa) * (this.radius + 10), wa, {
+                  owner: 'enemy',
+                  sourceEnemy: this,
+                  speed: 560,
+                  radius: 22,
+                  damage: Math.round(24 * this.damageMult),
+                  style: 'crescent_wave',
+                  onHitDebuff: { kind: 'corrosion', duration: 8.0, drSubPct: 45, guardSubPct: 35 },
+                  onHitAilment: { kind: 'trauma', amount: 90 },
+                })
+              );
+            }
+          }
+        }
+      } else if (this.phase === 'active') {
+        if (this.phaseTimer <= 0) {
+          this.phase = 'recover';
+          this.phaseTimer = 0.22;
+        }
+      } else if (this.phaseTimer <= 0) {
+        this.state = 'neutral';
+        this.stateTimer = this._uberNeutralDelay(0.7, 5, 0.85);
+      }
+    } else if (this.state === 'uber_counter_stance') {
+      this.phaseTimer -= dt;
+      if (this.phase === 'stance') {
+        // ゆっくり正面を向く（背後へ回り込める緩やかな旋回速度）
+        const diff = normalizeAngle(angleToPlayer - this.angle);
+        this.angle += clamp(diff, -1.6 * dt, 1.6 * dt);
+        if (this.phaseTimer <= 0) {
+          this.state = 'neutral';
+          this.stateTimer = this._uberNeutralDelay(0.55, 5, 0.85);
+        }
+      } else if (this.phase === 'counter_telegraph') {
+        if (this.phaseTimer > 0.16) this.attackAngle = angleToPlayer;
+        this.angle = this.attackAngle;
+        if (this.phaseTimer <= 0) {
+          this.phase = 'active';
+          this.phaseTimer = 0.14;
+          this.x += Math.cos(this.attackAngle) * 85;
+          this.y += Math.sin(this.attackAngle) * 85;
+          this._clampArena(arenaW, arenaH);
+          effects.playEnemySwing(this.x, this.y, this.attackAngle, (165 * Math.PI) / 180, 195, this.swingDir, true);
+          if (bullets) {
+            for (const off of [-0.46, -0.23, 0, 0.23, 0.46]) {
+              const wa = this.attackAngle + off;
+              bullets.push(
+                new Bullet(this.x + Math.cos(wa) * (this.radius + 10), this.y + Math.sin(wa) * (this.radius + 10), wa, {
+                  owner: 'enemy',
+                  sourceEnemy: this,
+                  speed: 580,
+                  radius: 21,
+                  damage: Math.round(24 * this.damageMult),
+                  style: 'crescent_wave',
+                  onHitDebuff: { kind: 'corrosion', duration: 8.0, drSubPct: 45, guardSubPct: 35 },
+                  onHitAilment: { kind: 'trauma', amount: 90 },
+                })
+              );
+            }
+          }
+        }
+      } else if (this.phase === 'active') {
+        if (this.phaseTimer <= 0) {
+          this.phase = 'recover';
+          this.phaseTimer = 0.2;
+        }
+      } else if (this.phaseTimer <= 0) {
+        this.state = 'neutral';
+        this.stateTimer = this._uberNeutralDelay(0.7, 5, 0.85);
       }
     }
   }
 
   drawTelegraph(ctx) {
+    if (!this.isBroken && this.state === 'uber_counter_stance' && this.phase === 'stance') {
+      ctx.save();
+      ctx.translate(this.x, this.y);
+      ctx.fillStyle = 'rgba(255, 77, 90, 0.18)';
+      ctx.strokeStyle = '#ff4d5a';
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.arc(0, 0, this.radius + 32, this.angle - 1.35, this.angle + 1.35);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+    }
+    if (!this.isBroken && ((this.state === 'uber_iai_wave' && this.phase === 'telegraph') || (this.state === 'uber_counter_stance' && this.phase === 'counter_telegraph'))) {
+      const half = ((165 * Math.PI) / 180) * 0.5;
+      const glint = this.phaseTimer <= 0.18;
+      ctx.save();
+      ctx.translate(this.x, this.y);
+      ctx.fillStyle = glint ? 'rgba(255, 224, 102, 0.34)' : 'rgba(226, 232, 240, 0.2)';
+      ctx.strokeStyle = glint ? '#ffe066' : '#ffffff';
+      ctx.lineWidth = glint ? 4.5 : 2.5;
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.arc(0, 0, 195, this.attackAngle - half, this.attackAngle + half);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+    }
     if (!this.isBroken && (this.state === 'combo4' || this.state === 'single_slash') && this.phase === 'telegraph') {
       const half = ((140 * Math.PI) / 180) * 0.5;
       const glint = this.phaseTimer <= 0.15;
@@ -1085,6 +1573,7 @@ class TwinUnit extends BaseBoss {
       bossName: label,
       radius: TWIN_CONFIG.radius,
       maxHp: TWIN_CONFIG.unitHp,
+      uberBaseHp: 720, // 2体合計1440（UBER SHOOTING STARと統一）
       maxPosture: TWIN_CONFIG.unitPosture,
       breakDuration: TWIN_CONFIG.breakDuration,
       breakDamageMultiplier: TWIN_CONFIG.breakDamageMultiplier,
@@ -1179,7 +1668,7 @@ class TwinUnit extends BaseBoss {
     }
   }
 
-  updateUnit(dt, player, arenaW, arenaH, effects, isActiveTurn, orbitSign) {
+  updateUnit(dt, player, arenaW, arenaH, effects, isActiveTurn, orbitSign, bullets = null) {
     if (!this.alive) return;
     if (this._updateCommonTimers(dt)) {
       this.actionDone = true;
@@ -1265,24 +1754,53 @@ class TwinUnit extends BaseBoss {
         this.beamTickTimer -= dt;
         if (this.beamTickTimer <= 0) {
           this.beamTickTimer = 0.15;
-          const x1 = this.x + Math.cos(this.beamAngle) * this.radius;
-          const y1 = this.y + Math.sin(this.beamAngle) * this.radius;
-          const x2 = x1 + Math.cos(this.beamAngle) * 1150;
-          const y2 = y1 + Math.sin(this.beamAngle) * 1150;
-          if (segmentCircleIntersects(x1, y1, x2, y2, player.x, player.y, player.radius + 14)) {
-            const res = player.resolveIncomingAttack(this.x, this.y, Math.round(12 * this.damageMult), 'bullet', effects, 'thermal', true);
-            if (res.outcome === 'parry') {
-              effects.playParryBullet(res.contactX, res.contactY, this.beamAngle + Math.PI);
-              this.applyPostureDamage(7, effects);
-            } else if (res.outcome === 'guard') {
-              effects.playGuardBlock(res.contactX, res.contactY, res.attackAngle, false);
-            } else if (res.outcome === 'hit') {
-              effects.playHitPlayer(player.x, player.y);
+          const beamAngles = this.isUber ? [this.beamAngle - 0.24, this.beamAngle, this.beamAngle + 0.24] : [this.beamAngle];
+          for (const ba of beamAngles) {
+            const x1 = this.x + Math.cos(ba) * this.radius;
+            const y1 = this.y + Math.sin(ba) * this.radius;
+            const x2 = x1 + Math.cos(ba) * 1150;
+            const y2 = y1 + Math.sin(ba) * 1150;
+            if (segmentCircleIntersects(x1, y1, x2, y2, player.x, player.y, player.radius + 14)) {
+              const res = player.resolveIncomingAttack(this.x, this.y, Math.round(12 * this.damageMult), 'bullet', effects, 'thermal', true);
+              if (res.outcome === 'parry') {
+                effects.playParryBullet(res.contactX, res.contactY, ba + Math.PI);
+                this.applyPostureDamage(7, effects);
+              } else if (res.outcome === 'guard') {
+                effects.playGuardBlock(res.contactX, res.contactY, res.attackAngle, false);
+              } else if (res.outcome === 'hit') {
+                if (this.isUber) {
+                  if (typeof player.addPlayerAilmentBuildup === 'function') {
+                    player.addPlayerAilmentBuildup('magnet', 75, effects);
+                  }
+                  if (typeof player.applyUberDebuff === 'function') {
+                    player.applyUberDebuff('slow', { duration: 6.0, slowPct: 50 }, effects);
+                  }
+                }
+                effects.playHitPlayer(player.x, player.y);
+              }
+              break;
             }
           }
         }
         this.phaseTimer -= dt;
         if (this.phaseTimer <= 0) {
+          if (this.isUber && bullets) {
+            for (let k = 0; k < 6; k++) {
+              const ba = this.beamAngle + (k - 2.5) * 0.24;
+              bullets.push(
+                new Bullet(this.x + Math.cos(ba) * (this.radius + 6), this.y + Math.sin(ba) * (this.radius + 6), ba, {
+                  owner: 'enemy',
+                  sourceEnemy: this,
+                  speed: 440,
+                  radius: 8,
+                  damage: Math.round(13 * this.damageMult),
+                  color: this.unitColor,
+                  onHitDebuff: { kind: 'slow', duration: 6.0, slowPct: 50 },
+                  onHitAilment: { kind: 'magnet', amount: 70 },
+                })
+              );
+            }
+          }
           this.state = 'neutral';
           this.actionDone = true;
         }
@@ -1293,10 +1811,13 @@ class TwinUnit extends BaseBoss {
   drawTelegraph(ctx) {
     if (!this.alive || this.isBroken) return;
     if (this.state === 'beam' && (this.phase === 'charge' || this.phase === 'fire')) {
-      const sx = this.x + Math.cos(this.beamAngle) * this.radius;
-      const sy = this.y + Math.sin(this.beamAngle) * this.radius;
       const ratio = 1 - Math.max(0, this.phaseTimer) / Math.max(0.01, this.phaseDuration);
-      drawBossBeam(ctx, sx, sy, this.beamAngle, 1150, 26, this.phase === 'charge', ratio);
+      const beamAngles = this.isUber ? [this.beamAngle - 0.24, this.beamAngle, this.beamAngle + 0.24] : [this.beamAngle];
+      for (const ba of beamAngles) {
+        const sx = this.x + Math.cos(ba) * this.radius;
+        const sy = this.y + Math.sin(ba) * this.radius;
+        drawBossBeam(ctx, sx, sy, ba, 1150, 26, this.phase === 'charge', ratio);
+      }
     } else if (this.state === 'melee' && this.phase === 'telegraph') {
       const half = ((140 * Math.PI) / 180) * 0.5;
       ctx.save();
@@ -1444,6 +1965,34 @@ class TwinBossController {
     this.dualDashPhase = 'none'; // 'none' | 'flyout' | 'aim' | 'dash'
     this.dualDashTimer = 0;
     this.entranceTimer = 0;
+    this.isUber = Boolean(this.isUber);
+    this.uberTetherCd = 5.5;
+    this.uberTetherPhase = 'none'; // 'none' | 'setup' | 'sweep'
+    this.uberTetherTimer = 0;
+    this.uberTetherAngle = 0;
+    this.uberTetherTick = 0;
+    this.uberDualDash2Triggered = false;
+    this.uberCrossX = x;
+    this.uberCrossY = y;
+    this.uberCrossPulse = null;
+    this.uberSyncBroken = false;
+  }
+
+  enableUberMode() {
+    this.isUber = true;
+    this.bossName = '★ UBER TWIN // ALPHA & BETA';
+    this.uberComboStreak = 0;
+    this.uberTetherShotTimer = 0.4;
+    for (const u of this.units) {
+      u.enableUberMode();
+      const origParry = u.onMeleeParried.bind(u);
+      u.onMeleeParried = (px, py, fx) => {
+        if (this.state === 'dual_dash') {
+          this.uberSyncBroken = true;
+        }
+        return origParry(px, py, fx);
+      };
+    }
   }
 
   startEntrance(startX, startY, targetX, targetY) {
@@ -1477,6 +2026,8 @@ class TwinBossController {
     this.dualDashPhase = 'flyout';
     this.dualDashTimer = 0.45;
     this.phantomUnit = null;
+    this.uberSyncBroken = false;
+    this.uberCrossPulse = null;
 
     const aliveUnits = this.units.filter((u) => u.alive);
     if (aliveUnits.length === 1) {
@@ -1484,6 +2035,7 @@ class TwinBossController {
       const deadIdx = this.units[0].alive ? 1 : 0;
       const ph = new TwinUnit(this.units[deadIdx].bossName, this.units[deadIdx].unitColor, aliveUnits[0].x, aliveUnits[0].y);
       ph.isPhantom = true;
+      ph.isUber = this.isUber;
       this.phantomUnit = ph;
     }
 
@@ -1494,11 +2046,36 @@ class TwinBossController {
       u.phase = 'flyout';
       u.attackHitResolved = false;
     }
-    effects.spawnFloatingText(player.x, player.y - 60, 'TWIN CROSS DASH!!', '#ffe066', 1.35, 1.0);
+    effects.spawnFloatingText(
+      player.x,
+      player.y - 60,
+      this.isUber ? 'MIRROR SCISSORS CROSS!!' : 'TWIN CROSS DASH!!',
+      '#ffe066',
+      1.35,
+      1.0
+    );
     effects.audio.playDodge();
   }
 
-  update(dt, player, arenaW, arenaH, _bullets, effects) {
+  _startUberTetherSweep(arenaW, arenaH, effects) {
+    this.state = 'uber_tether_sweep';
+    this.uberTetherPhase = 'setup';
+    this.uberTetherTimer = 0.85;
+    this.uberTetherAngle = Math.random() * Math.PI * 2;
+    this.uberTetherTick = 0;
+    this.phantomUnit = null;
+    const aliveUnits = this.units.filter((u) => u.alive);
+    if (aliveUnits.length === 1) {
+      const deadIdx = this.units[0].alive ? 1 : 0;
+      const ph = new TwinUnit(this.units[deadIdx].bossName, this.units[deadIdx].unitColor, aliveUnits[0].x, aliveUnits[0].y);
+      ph.isPhantom = true;
+      ph.isUber = true;
+      this.phantomUnit = ph;
+    }
+    effects.spawnFloatingText(arenaW * 0.5, arenaH * 0.25, 'SYNCHRO LASER CAGE!!', '#38d9ff', 1.25, 0.85);
+  }
+
+  update(dt, player, arenaW, arenaH, bullets, effects) {
     if (this.state === 'entering') {
       this.units[0]._updateEntrance(dt, effects);
       this.units[1]._updateEntrance(dt, effects);
@@ -1509,9 +2086,140 @@ class TwinBossController {
       return;
     }
 
-    // 合計ライフ50%以下になったとき、画面外に飛び去って縦＋横の2方向から同時突進！
-    if (!this.dualDashTriggered && this.hp > 0 && this.hp <= this.maxHp * 0.5) {
-      this._startDualDash(player, effects);
+    // UBER交差十字電磁衝撃波の更新
+    if (this.uberCrossPulse) {
+      const cp = this.uberCrossPulse;
+      cp.timer -= dt;
+      if (!cp.hitPlayer && cp.timer > 0) {
+        const hitH = Math.abs(player.y - cp.y) <= 22 + player.radius;
+        const hitV = Math.abs(player.x - cp.x) <= 22 + player.radius;
+        if (hitH || hitV) {
+          cp.hitPlayer = true;
+          const res = player.resolveIncomingAttack(cp.x, cp.y, Math.round(22 * (this.units[0]?.damageMult || 1)), 'bullet', effects, null, true);
+          if (res.outcome === 'parry') {
+            effects.playParryBullet(res.contactX, res.contactY, res.attackAngle);
+          } else if (res.outcome === 'guard') {
+            effects.playGuardBlock(res.contactX, res.contactY, res.attackAngle, false);
+          } else if (res.outcome === 'hit') {
+            if (typeof player.addPlayerAilmentBuildup === 'function') {
+              player.addPlayerAilmentBuildup('magnet', 90, effects);
+            }
+            if (typeof player.applyUberDebuff === 'function') {
+              player.applyUberDebuff('slow', { duration: 6.0, slowPct: 55 }, effects);
+            }
+            effects.playHitPlayer(player.x, player.y);
+          }
+        }
+      }
+      if (cp.timer <= 0) this.uberCrossPulse = null;
+    }
+
+    // 合計ライフ50%以下（UBER時は65%・30%の2回）になったとき、交差突進！
+    if (this.state === 'neutral') {
+      if (!this.dualDashTriggered && this.hp > 0 && this.hp <= this.maxHp * (this.isUber ? 0.65 : 0.5)) {
+        this._startDualDash(player, effects);
+      } else if (this.isUber && this.dualDashTriggered && !this.uberDualDash2Triggered && this.hp > 0 && this.hp <= this.maxHp * 0.3) {
+        this.uberDualDash2Triggered = true;
+        this._startDualDash(player, effects);
+      }
+    }
+
+    if (this.state === 'uber_tether_sweep') {
+      const actors = this.phantomUnit
+        ? [...this.units.filter((u) => u.alive), this.phantomUnit]
+        : this.units.filter((u) => u.alive);
+      if (actors.length < 2) {
+        this.phantomUnit = null;
+        this.state = 'neutral';
+        return;
+      }
+      const cx = arenaW * 0.5;
+      const cy = arenaH * 0.5;
+      const rad = Math.min(arenaW, arenaH) * 0.42;
+      const a0 = this.uberTetherAngle;
+      const a1 = a0 + Math.PI;
+      const t0x = cx + Math.cos(a0) * rad;
+      const t0y = cy + Math.sin(a0) * rad;
+      const t1x = cx + Math.cos(a1) * rad;
+      const t1y = cy + Math.sin(a1) * rad;
+      this.uberTetherTimer -= dt;
+      if (this.uberTetherPhase === 'setup') {
+        actors[0].x += (t0x - actors[0].x) * Math.min(1, dt * 7);
+        actors[0].y += (t0y - actors[0].y) * Math.min(1, dt * 7);
+        actors[1].x += (t1x - actors[1].x) * Math.min(1, dt * 7);
+        actors[1].y += (t1y - actors[1].y) * Math.min(1, dt * 7);
+        actors[0].angle = Math.atan2(actors[1].y - actors[0].y, actors[1].x - actors[0].x);
+        actors[1].angle = Math.atan2(actors[0].y - actors[1].y, actors[0].x - actors[1].x);
+        if (this.uberTetherTimer <= 0) {
+          this.uberTetherPhase = 'sweep';
+          this.uberTetherTimer = 2.65;
+          effects.audio.playBeamHum();
+        }
+      } else {
+        this.uberTetherAngle += 0.62 * dt;
+        actors[0].x = cx + Math.cos(this.uberTetherAngle) * rad;
+        actors[0].y = cy + Math.sin(this.uberTetherAngle) * rad;
+        actors[1].x = cx + Math.cos(this.uberTetherAngle + Math.PI) * rad;
+        actors[1].y = cy + Math.sin(this.uberTetherAngle + Math.PI) * rad;
+        actors[0].angle = Math.atan2(actors[1].y - actors[0].y, actors[1].x - actors[0].x);
+        actors[1].angle = Math.atan2(actors[0].y - actors[1].y, actors[0].x - actors[1].x);
+        this.uberTetherTick -= dt;
+        if (this.uberTetherTick <= 0) {
+          this.uberTetherTick = 0.2;
+          if (segmentCircleIntersects(actors[0].x, actors[0].y, actors[1].x, actors[1].y, player.x, player.y, player.radius + 14)) {
+            const res = player.resolveIncomingAttack(cx, cy, Math.round(14 * (actors[0].damageMult || 1)), 'bullet', effects, null, true);
+            if (res.outcome === 'parry') {
+              effects.playParryBullet(res.contactX, res.contactY, res.attackAngle);
+              actors[0].applyPostureDamage(10, effects);
+            } else if (res.outcome === 'guard') {
+              effects.playGuardBlock(res.contactX, res.contactY, res.attackAngle, false);
+            } else if (res.outcome === 'hit') {
+              if (typeof player.addPlayerAilmentBuildup === 'function') {
+                player.addPlayerAilmentBuildup('magnet', 80, effects);
+              }
+              if (typeof player.applyUberDebuff === 'function') {
+                player.applyUberDebuff('slow', { duration: 6.0, slowPct: 55 }, effects);
+              }
+              effects.playHitPlayer(player.x, player.y);
+            }
+          }
+        }
+        this.uberTetherShotTimer = (this.uberTetherShotTimer || 0) - dt;
+        if (this.uberTetherShotTimer <= 0 && bullets) {
+          this.uberTetherShotTimer = 0.55;
+          for (const actor of actors) {
+            const aimP = Math.atan2(player.y - actor.y, player.x - actor.x);
+            for (const off of [-0.26, 0, 0.26]) {
+              const ba = aimP + off;
+              bullets.push(
+                new Bullet(actor.x + Math.cos(ba) * (actor.radius + 6), actor.y + Math.sin(ba) * (actor.radius + 6), ba, {
+                  owner: 'enemy',
+                  sourceEnemy: actor,
+                  speed: 410,
+                  radius: 7.5,
+                  damage: Math.round(13 * (actor.damageMult || 1)),
+                  color: actor.unitColor,
+                  onHitDebuff: { kind: 'slow', duration: 6.0, slowPct: 50 },
+                  onHitAilment: { kind: 'magnet', amount: 70 },
+                })
+              );
+            }
+          }
+        }
+        if (this.uberTetherTimer <= 0) {
+          this.phantomUnit = null;
+          this.state = 'neutral';
+          this.uberTetherPhase = 'none';
+          this.turnCooldown = 0.2;
+          for (const u of this.units) {
+            if (u.alive) {
+              u.state = 'neutral';
+              u.phase = 'idle';
+            }
+          }
+        }
+      }
+      return;
     }
 
     if (this.state === 'dual_dash') {
@@ -1532,6 +2240,8 @@ class TwinBossController {
           const fromLeft = Math.random() < 0.5;
           const px = clamp(player.x, 120, arenaW - 120);
           const py = clamp(player.y, 120, arenaH - 120);
+          this.uberCrossX = px;
+          this.uberCrossY = py;
 
           if (actors[0]) {
             const u0 = actors[0];
@@ -1564,7 +2274,8 @@ class TwinBossController {
         for (const u of actors) u.phaseTimer = this.dualDashTimer;
         if (this.dualDashTimer <= 0) {
           this.dualDashPhase = 'dash';
-          this.dualDashTimer = 0.42;
+          this.dualDashTimer = this.isUber ? 0.72 : 0.42;
+          this._uberCrossFired = false;
           for (const u of actors) {
             u.phase = 'dash';
             u.activeAttackId += 1;
@@ -1573,12 +2284,53 @@ class TwinBossController {
           }
         }
       } else if (this.dualDashPhase === 'dash') {
-        const p = 1 - Math.max(0, this.dualDashTimer) / 0.42;
-        for (const u of actors) {
-          u.x = u.dashStartX + (u.dashEndX - u.dashStartX) * p;
-          u.y = u.dashStartY + (u.dashEndY - u.dashStartY) * p;
-          if (Math.random() < 0.5) {
-            effects.spawnAfterimage(u.x, u.y, u.radius * 0.8, u.angle, u.unitColor, 0.2);
+        const totalDur = this.isUber ? 0.72 : 0.42;
+        const elapsed = totalDur - Math.max(0, this.dualDashTimer);
+        if (actors[0]) {
+          const p0 = clamp(elapsed / 0.42, 0, 1);
+          actors[0].x = actors[0].dashStartX + (actors[0].dashEndX - actors[0].dashStartX) * p0;
+          actors[0].y = actors[0].dashStartY + (actors[0].dashEndY - actors[0].dashStartY) * p0;
+          if (p0 < 1 && Math.random() < 0.5) {
+            effects.spawnAfterimage(actors[0].x, actors[0].y, actors[0].radius * 0.8, actors[0].angle, actors[0].unitColor, 0.2);
+          }
+        }
+        if (actors[1]) {
+          const delay1 = this.isUber ? 0.3 : 0;
+          const p1 = clamp((elapsed - delay1) / 0.42, 0, 1);
+          actors[1].x = actors[1].dashStartX + (actors[1].dashEndX - actors[1].dashStartX) * p1;
+          actors[1].y = actors[1].dashStartY + (actors[1].dashEndY - actors[1].dashStartY) * p1;
+          if (p1 > 0 && p1 < 1 && Math.random() < 0.5) {
+            effects.spawnAfterimage(actors[1].x, actors[1].y, actors[1].radius * 0.8, actors[1].angle, actors[1].unitColor, 0.2);
+          }
+          if (this.isUber && !this._uberCrossFired && p1 >= 0.45) {
+            this._uberCrossFired = true;
+            if (this.uberSyncBroken) {
+              effects.spawnFloatingText(this.uberCrossX, this.uberCrossY - 30, 'SYNC BROKEN!!', '#6ef7ff', 1.25, 0.8);
+              if (actors[1].alive && !actors[1].isPhantom) {
+                actors[1].applyPostureDamage(actors[1].maxPosture * 0.14, effects);
+              }
+            } else {
+              this.uberCrossPulse = { x: this.uberCrossX, y: this.uberCrossY, timer: 0.36, maxTimer: 0.36, hitPlayer: false };
+              if (bullets) {
+                for (let k = 0; k < 8; k++) {
+                  const ba = (k / 8) * Math.PI * 2;
+                  bullets.push(
+                    new Bullet(this.uberCrossX, this.uberCrossY, ba, {
+                      owner: 'enemy',
+                      sourceEnemy: actors[0],
+                      speed: 400,
+                      radius: 8,
+                      damage: Math.round(14 * (actors[0]?.damageMult || 1)),
+                      color: '#c084fc',
+                      onHitDebuff: { kind: 'slow', duration: 6.0, slowPct: 55 },
+                      onHitAilment: { kind: 'magnet', amount: 75 },
+                    })
+                  );
+                }
+              }
+              effects.spawnRing(this.uberCrossX, this.uberCrossY, 16, 150, '#c084fc', 6, 0.3);
+              effects.audio.playPulse(true);
+            }
           }
         }
         if (this.dualDashTimer <= 0) {
@@ -1586,7 +2338,6 @@ class TwinBossController {
           this.state = 'neutral';
           this.dualDashPhase = 'none';
           this.turnCooldown = 0.7;
-          // アリーナ内へ着地復帰
           this.units.forEach((u, idx) => {
             if (u.alive) {
               u.x = clamp(u.x, 120, arenaW - 120);
@@ -1598,6 +2349,15 @@ class TwinBossController {
         }
       }
       return;
+    }
+
+    if (this.isUber) {
+      this.uberTetherCd -= dt;
+      if (this.uberTetherCd <= 0 && !this.units.some((u) => u.alive && (u.state === 'melee' || u.state === 'beam' || u.isBroken))) {
+        this.uberTetherCd = 4.8;
+        this._startUberTetherSweep(arenaW, arenaH, effects);
+        return;
+      }
     }
 
     // 通常時：2体が交互に行動（同時には行動しない）
@@ -1615,8 +2375,8 @@ class TwinBossController {
       }
     }
 
-    this.units[0].updateUnit(dt, player, arenaW, arenaH, effects, this.activeIndex === 0, 1);
-    this.units[1].updateUnit(dt, player, arenaW, arenaH, effects, this.activeIndex === 1, -1);
+    this.units[0].updateUnit(dt, player, arenaW, arenaH, effects, this.activeIndex === 0, 1, bullets);
+    this.units[1].updateUnit(dt, player, arenaW, arenaH, effects, this.activeIndex === 1, -1, bullets);
 
     if (curr && curr.actionDone) {
       curr.actionDone = false;
@@ -1624,11 +2384,82 @@ class TwinBossController {
       if (this.units[otherIdx].alive) {
         this.activeIndex = otherIdx;
       }
-      this.turnCooldown = 0.48;
+      if (this.isUber) {
+        this.uberComboStreak = (this.uberComboStreak || 0) + 1;
+        if (this.uberComboStreak >= 5) {
+          this.uberComboStreak = 0;
+          this.turnCooldown = 0.85;
+        } else {
+          this.turnCooldown = 0.08;
+        }
+      } else {
+        this.turnCooldown = 0.48;
+      }
     }
   }
 
   drawTelegraph(ctx) {
+    if (this.isUber) {
+      if (this.state === 'uber_tether_sweep') {
+        const actors = this.phantomUnit
+          ? [...this.units.filter((u) => u.alive), this.phantomUnit]
+          : this.units.filter((u) => u.alive);
+        if (actors.length >= 2) {
+          const u0 = actors[0];
+          const u1 = actors[1];
+          ctx.save();
+          ctx.globalCompositeOperation = 'lighter';
+          if (this.uberTetherPhase === 'setup') {
+            ctx.strokeStyle = 'rgba(192, 132, 252, 0.65)';
+            ctx.lineWidth = 4;
+            ctx.setLineDash([12, 8]);
+            ctx.beginPath();
+            ctx.moveTo(u0.x, u0.y);
+            ctx.lineTo(u1.x, u1.y);
+            ctx.stroke();
+            ctx.setLineDash([]);
+          } else {
+            const grad = ctx.createLinearGradient(u0.x, u0.y, u1.x, u1.y);
+            grad.addColorStop(0, '#38d9ff');
+            grad.addColorStop(0.5, '#f0abfc');
+            grad.addColorStop(1, '#f472b6');
+            ctx.strokeStyle = grad;
+            ctx.lineWidth = 20;
+            ctx.lineCap = 'round';
+            ctx.beginPath();
+            ctx.moveTo(u0.x, u0.y);
+            ctx.lineTo(u1.x, u1.y);
+            ctx.stroke();
+            ctx.strokeStyle = '#ffffff';
+            ctx.lineWidth = 6;
+            ctx.beginPath();
+            ctx.moveTo(u0.x, u0.y);
+            ctx.lineTo(u1.x, u1.y);
+            ctx.stroke();
+          }
+          ctx.restore();
+        }
+      }
+      if (this.uberCrossPulse) {
+        const cp = this.uberCrossPulse;
+        const a = Math.max(0, cp.timer / Math.max(0.01, cp.maxTimer));
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.globalAlpha = a;
+        ctx.strokeStyle = '#c084fc';
+        ctx.lineWidth = 34 * a;
+        ctx.beginPath();
+        ctx.moveTo(0, cp.y);
+        ctx.lineTo(1400, cp.y);
+        ctx.moveTo(cp.x, 0);
+        ctx.lineTo(cp.x, 900);
+        ctx.stroke();
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 10 * a;
+        ctx.stroke();
+        ctx.restore();
+      }
+    }
     for (const u of this.units) u.drawTelegraph(ctx);
     if (this.phantomUnit) this.phantomUnit.drawTelegraph(ctx);
   }
@@ -1672,9 +2503,13 @@ class CompressorBoss extends BaseBoss {
     this.rifleTickTimer = 0;
     this.mines = []; // [{ x, y, age, triggered, fuse, triggerRadius, blastRadius, alive }]
     this.expandingPulses = []; // [{ x, y, radius, speed, damage, hitPlayer }]
+    this.uberTeslaCd = 4.2;
+    this.uberTeslaLinks = [];
+    this.uberGravityCd = 6.8;
+    this.uberGravityCore = null;
   }
 
-  _detonateMine(mine, player, effects, fromArc = false) {
+  _detonateMine(mine, player, effects, fromArc = false, bullets = null) {
     if (!mine.alive) return;
     mine.alive = false;
     effects.spawnRing(mine.x, mine.y, 12, mine.blastRadius, fromArc ? '#ffe066' : '#22d3ee', 6, 0.28);
@@ -1694,11 +2529,29 @@ class CompressorBoss extends BaseBoss {
       x: mine.x,
       y: mine.y,
       radius: 14,
-      maxRadius: 270,
-      speed: 410,
+      maxRadius: this.isUber ? 310 : 270,
+      speed: this.isUber ? 440 : 410,
       damage: Math.round(19 * this.damageMult),
       hitPlayer: false,
     });
+    if (this.isUber && bullets) {
+      const baseA = Math.atan2(player.y - mine.y, player.x - mine.x);
+      for (let k = 0; k < 4; k++) {
+        const ba = baseA + (k / 4) * Math.PI * 2;
+        bullets.push(
+          new Bullet(mine.x, mine.y, ba, {
+            owner: 'enemy',
+            sourceEnemy: this,
+            speed: 395,
+            radius: 7.5,
+            damage: Math.round(13 * this.damageMult),
+            color: '#38d9ff',
+            onHitDebuff: { kind: 'en_leak', duration: 8.0 },
+            onHitAilment: { kind: 'magnet', amount: 75 },
+          })
+        );
+      }
+    }
   }
 
   _updateExpandingPulses(dt, player, effects) {
@@ -1717,6 +2570,14 @@ class CompressorBoss extends BaseBoss {
           } else if (res.outcome === 'guard') {
             effects.playGuardBlock(res.contactX, res.contactY, res.attackAngle, true);
           } else if (res.outcome === 'hit') {
+            if (this.isUber) {
+              if (typeof player.addPlayerAilmentBuildup === 'function') {
+                player.addPlayerAilmentBuildup('magnet', 80, effects);
+              }
+              if (typeof player.applyUberDebuff === 'function') {
+                player.applyUberDebuff('en_leak', { duration: 8.0 }, effects);
+              }
+            }
             effects.playHitPlayer(player.x, player.y);
           }
         }
@@ -1775,6 +2636,132 @@ class CompressorBoss extends BaseBoss {
 
     // 設置済みパルスマイン＆拡大パルス波の更新（ブレイク中でも進行）
     this._updateExpandingPulses(dt, player, effects);
+    if (this.isUber) {
+      if (this.uberTeslaCd > 0) this.uberTeslaCd = Math.max(0, this.uberTeslaCd - dt);
+      if (this.uberGravityCd > 0) this.uberGravityCd = Math.max(0, this.uberGravityCd - dt);
+      const aliveMines = this.mines.filter((m) => m.alive);
+      if (this.uberTeslaCd <= 0 && aliveMines.length >= 2 && this.uberTeslaLinks.length === 0) {
+        this.uberTeslaCd = 2.8;
+        const pairs = [];
+        for (let a = 0; a < aliveMines.length; a++) {
+          for (let b = a + 1; b < aliveMines.length; b++) {
+            const d = Math.hypot(aliveMines[a].x - aliveMines[b].x, aliveMines[a].y - aliveMines[b].y);
+            if (d <= 480) pairs.push({ m1: aliveMines[a], m2: aliveMines[b], d });
+          }
+        }
+        pairs.sort((p1, p2) => p1.d - p2.d);
+        for (const pr of pairs.slice(0, 7)) {
+          this.uberTeslaLinks.push({ m1: pr.m1, m2: pr.m2, phase: 'warn', timer: 0.68, maxTimer: 0.68, hitPlayer: false });
+        }
+      }
+      for (let i = this.uberTeslaLinks.length - 1; i >= 0; i--) {
+        const lk = this.uberTeslaLinks[i];
+        if (!lk.m1.alive || !lk.m2.alive) {
+          this.uberTeslaLinks.splice(i, 1);
+          continue;
+        }
+        lk.timer -= dt;
+        if (lk.phase === 'warn' && lk.timer <= 0) {
+          lk.phase = 'live';
+          lk.timer = 0.42;
+          lk.maxTimer = 0.42;
+          effects.audio.playPulse(false);
+        } else if (lk.phase === 'live') {
+          if (!lk.hitPlayer && segmentCircleIntersects(lk.m1.x, lk.m1.y, lk.m2.x, lk.m2.y, player.x, player.y, player.radius + 10)) {
+            lk.hitPlayer = true;
+            const res = player.resolveIncomingAttack(
+              (lk.m1.x + lk.m2.x) * 0.5,
+              (lk.m1.y + lk.m2.y) * 0.5,
+              Math.round(18 * this.damageMult),
+              'bullet',
+              effects,
+              null,
+              true
+            );
+            if (res.outcome === 'parry') {
+              effects.playParryBullet(res.contactX, res.contactY, res.attackAngle);
+              this._triggerPulseParryArc(player.x, player.y, player, effects);
+            } else if (res.outcome === 'guard') {
+              effects.playGuardBlock(res.contactX, res.contactY, res.attackAngle, false);
+            } else if (res.outcome === 'hit') {
+              if (typeof player.addPlayerAilmentBuildup === 'function') {
+                player.addPlayerAilmentBuildup('magnet', 85, effects);
+              }
+              if (typeof player.applyUberDebuff === 'function') {
+                player.applyUberDebuff('en_leak', { duration: 8.0 }, effects);
+              }
+              effects.playHitPlayer(player.x, player.y);
+            }
+          }
+          if (lk.timer <= 0) this.uberTeslaLinks.splice(i, 1);
+        }
+      }
+
+      if (!this.uberGravityCore && this.uberGravityCd <= 0 && !this.isBroken) {
+        this.uberGravityCd = 4.6;
+        const gx = clamp(arenaW * 0.5 + (Math.random() - 0.5) * 260, 180, arenaW - 180);
+        const gy = clamp(arenaH * 0.5 + (Math.random() - 0.5) * 180, 150, arenaH - 150);
+        this.uberGravityCore = { x: gx, y: gy, timer: 1.75, maxTimer: 1.75, radius: 285 };
+        effects.spawnRing(gx, gy, 10, 90, '#a855f7', 4, 0.3);
+        effects.spawnFloatingText(gx, gy - 30, 'GRAVITY CORE!', '#c084fc', 1.1, 0.7);
+      }
+      if (this.uberGravityCore) {
+        const gc = this.uberGravityCore;
+        gc.timer -= dt;
+        const pdx = gc.x - player.x;
+        const pdy = gc.y - player.y;
+        const pdist = Math.hypot(pdx, pdy);
+        if (pdist > 26 && pdist < gc.radius + 90) {
+          const pull = 165 * dt;
+          player.x = clamp(player.x + (pdx / pdist) * pull, 24, arenaW - 24);
+          player.y = clamp(player.y + (pdy / pdist) * pull, 24, arenaH - 24);
+        }
+        for (const m of this.mines) {
+          if (!m.alive) continue;
+          const mdx = gc.x - m.x;
+          const mdy = gc.y - m.y;
+          const md = Math.hypot(mdx, mdy);
+          if (md > 34 && md < gc.radius + 140) {
+            m.x += (mdx / md) * 110 * dt;
+            m.y += (mdy / md) * 110 * dt;
+          }
+        }
+        if (gc.timer <= 0) {
+          for (const spd of [380, 520]) {
+            this.expandingPulses.push({
+              x: gc.x,
+              y: gc.y,
+              radius: 18,
+              maxRadius: 460,
+              speed: spd,
+              damage: Math.round(23 * this.damageMult),
+              hitPlayer: false,
+              fromGravity: true,
+            });
+          }
+          if (bullets) {
+            for (let k = 0; k < 8; k++) {
+              const ba = (k / 8) * Math.PI * 2;
+              bullets.push(
+                new Bullet(gc.x, gc.y, ba, {
+                  owner: 'enemy',
+                  sourceEnemy: this,
+                  speed: 420,
+                  radius: 8,
+                  damage: Math.round(14 * this.damageMult),
+                  color: '#c084fc',
+                  onHitDebuff: { kind: 'en_leak', duration: 8.0 },
+                  onHitAilment: { kind: 'magnet', amount: 80 },
+                })
+              );
+            }
+          }
+          effects.spawnRing(gc.x, gc.y, 18, 160, '#c084fc', 6, 0.32);
+          effects.audio.playPulse(true);
+          this.uberGravityCore = null;
+        }
+      }
+    }
     for (let i = this.mines.length - 1; i >= 0; i--) {
       const m = this.mines[i];
       if (!m.alive) {
@@ -1792,11 +2779,11 @@ class CompressorBoss extends BaseBoss {
       if (m.triggered) {
         m.fuse -= dt;
         if (m.fuse <= 0) {
-          this._detonateMine(m, player, effects, false);
+          this._detonateMine(m, player, effects, false, bullets);
         }
       } else if (m.age >= 5.0) {
         // 設置から5秒経ったら爆発
-        this._detonateMine(m, player, effects, false);
+        this._detonateMine(m, player, effects, false, bullets);
       }
       if (!m.alive) this.mines.splice(i, 1);
     }
@@ -1829,8 +2816,9 @@ class CompressorBoss extends BaseBoss {
 
     // メイン行動：移動しながらパルスマイン設置
     this.mineDropTimer -= dt;
-    if (this.mineDropTimer <= 0 && this.mines.length < 7) {
-      this.mineDropTimer = 1.25;
+    const maxMines = this.isUber ? 11 : 7;
+    if (this.mineDropTimer <= 0 && this.mines.length < maxMines) {
+      this.mineDropTimer = this.isUber ? 0.72 : 1.25;
       this.mines.push({
         x: this.x,
         y: this.y,
@@ -1844,24 +2832,47 @@ class CompressorBoss extends BaseBoss {
       effects.spawnRing(this.x, this.y, 6, 36, '#a855f7', 3, 0.22);
     }
 
-    // サブ行動（低頻度）：ライフル連射 or ミサイル
+    // サブ行動（低頻度 / UBER時は高頻度連続射撃）：ライフル連射 or ミサイル
     if (this.rifleBurstLeft > 0) {
       this.rifleTickTimer -= dt;
       if (this.rifleTickTimer <= 0) {
-        this.rifleTickTimer = 0.13;
+        this.rifleTickTimer = this.isUber ? 0.1 : 0.13;
         this.rifleBurstLeft -= 1;
-        const bx = this.x + Math.cos(this.angle) * (this.radius + 6);
-        const by = this.y + Math.sin(this.angle) * (this.radius + 6);
-        bullets.push(new Bullet(bx, by, this.angle + (Math.random() - 0.5) * 0.08, 490, Math.round(12 * this.damageMult), 'enemy', this));
-        effects.playEnemyFire(bx, by, this.angle);
+        const offsets = this.isUber ? [-0.2, 0, 0.2] : [0];
+        for (const off of offsets) {
+          const ba = this.angle + off + (Math.random() - 0.5) * 0.06;
+          const bx = this.x + Math.cos(ba) * (this.radius + 6);
+          const by = this.y + Math.sin(ba) * (this.radius + 6);
+          bullets.push(
+            new Bullet(bx, by, ba, {
+              owner: 'enemy',
+              sourceEnemy: this,
+              speed: 500,
+              damage: Math.round(12 * this.damageMult),
+              onHitDebuff: this.isUber ? { kind: 'en_leak', duration: 8.0 } : null,
+              onHitAilment: this.isUber ? { kind: 'magnet', amount: 65 } : null,
+            })
+          );
+        }
+        effects.playEnemyFire(this.x + Math.cos(this.angle) * (this.radius + 6), this.y + Math.sin(this.angle) * (this.radius + 6), this.angle);
       }
     } else {
       this.subAttackTimer -= dt;
       if (this.subAttackTimer <= 0) {
-        this.subAttackTimer = 3.1 + Math.random() * 1.4;
-        if (Math.random() < 0.55) {
-          this.rifleBurstLeft = 5;
-          this.rifleTickTimer = 0.1;
+        if (this.isUber) {
+          this.uberComboStreak = (this.uberComboStreak || 0) + 1;
+          if (this.uberComboStreak >= 4) {
+            this.uberComboStreak = 0;
+            this.subAttackTimer = 1.9;
+          } else {
+            this.subAttackTimer = 0.85 + Math.random() * 0.35;
+          }
+        } else {
+          this.subAttackTimer = 3.1 + Math.random() * 1.4;
+        }
+        if (Math.random() < 0.6) {
+          this.rifleBurstLeft = this.isUber ? 8 : 5;
+          this.rifleTickTimer = 0.08;
         } else {
           for (let k = 0; k < 4; k++) {
             const a = this.angle + (k - 1.5) * 0.45;
@@ -1874,6 +2885,49 @@ class CompressorBoss extends BaseBoss {
   }
 
   drawTelegraph(ctx) {
+    if (this.isUber) {
+      if (this.uberGravityCore) {
+        const gc = this.uberGravityCore;
+        const p = 1 - Math.max(0, gc.timer) / Math.max(0.01, gc.maxTimer);
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.fillStyle = `rgba(168, 85, 247, ${0.1 + p * 0.14})`;
+        ctx.strokeStyle = `rgba(192, 132, 252, ${0.55 + p * 0.35})`;
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.arc(gc.x, gc.y, gc.radius, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        const pullR = gc.radius * (1 - ((performance.now() * 0.0014) % 1));
+        ctx.strokeStyle = 'rgba(233, 213, 255, 0.65)';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(gc.x, gc.y, Math.max(10, pullR), 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.fillStyle = '#e9d5ff';
+        ctx.beginPath();
+        ctx.arc(gc.x, gc.y, 10 + p * 8, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+      for (const lk of this.uberTeslaLinks) {
+        if (!lk.m1.alive || !lk.m2.alive) continue;
+        if (lk.phase === 'warn') {
+          ctx.save();
+          ctx.strokeStyle = lk.timer < 0.22 ? '#ffe066' : 'rgba(192, 132, 252, 0.72)';
+          ctx.lineWidth = lk.timer < 0.22 ? 3.5 : 2;
+          ctx.setLineDash([8, 6]);
+          ctx.beginPath();
+          ctx.moveTo(lk.m1.x, lk.m1.y);
+          ctx.lineTo(lk.m2.x, lk.m2.y);
+          ctx.stroke();
+          ctx.setLineDash([]);
+          ctx.restore();
+        } else {
+          drawLightningArc(ctx, lk.m1.x, lk.m1.y, lk.m2.x, lk.m2.y, '#c084fc', Math.min(1, lk.timer / 0.2));
+        }
+      }
+    }
     // 広がる電磁パルス波描画（中程度の射程・外縁ガイド付き）
     for (const p of this.expandingPulses) {
       const maxR = p.maxRadius || 270;
@@ -2022,12 +3076,35 @@ class ShootingStarBoss extends BaseBoss {
     this.isFinisherSlash = false;
     this.boostSide = 1;
     this.spinSlashFxTimer = 0;
+
+    // UBER: メテオ・アポカリプス ＆ オーバーリミット・プリズム
+    this.uberMeteor60Done = false;
+    this.uberMeteor25Done = false;
+    this.uberMeteorPoints = [];
+    this.uberMeteorStep = 0;
+    this.uberMeteorLasers = [];
+    this.uberPrismLeft = 0;
+    this.uberPrismTimer = 0;
   }
 
   getActiveMeleeAttack() {
-    if (this.isBroken || this.state !== 'main2_combo' || this.phase !== 'active' || this.attackHitResolved) {
+    if (this.isBroken || this.phase !== 'active' || this.attackHitResolved) {
       return null;
     }
+    if (this.state === 'uber_meteor' && this.phase === 'active') {
+      return {
+        id: this.activeAttackId,
+        x: this.x,
+        y: this.y,
+        angle: this.attackAngle,
+        range: 280,
+        arcAngle: Math.PI * 2,
+        damage: Math.round(32 * this.damageMult),
+        onHitDebuff: { kind: 'corrosion', duration: 8.0, drSubPct: 45, guardSubPct: 30 },
+        onHitAilment: { kind: 'trauma', amount: 90 },
+      };
+    }
+    if (this.state !== 'main2_combo') return null;
     if (this.isFinisherSlash) {
       return {
         id: this.activeAttackId,
@@ -2035,7 +3112,7 @@ class ShootingStarBoss extends BaseBoss {
         y: this.y,
         angle: this.attackAngle,
         range: 285,
-        arcAngle: Math.PI * 2, // 360°回転斬り！
+        arcAngle: Math.PI * 2,
         damage: Math.round(32 * this.damageMult),
       };
     }
@@ -2050,12 +3127,55 @@ class ShootingStarBoss extends BaseBoss {
     };
   }
 
-  _startNextMain1Pattern(player) {
-    if (this.patternQueue.length === 0) {
-      // 3パターン完了 → 数秒待機して大きな隙を作る！
+  onMeleeParried(playerX, playerY, effects) {
+    const isMeteorFinisher = this.isUber && this.state === 'uber_meteor';
+    const res = super.onMeleeParried(playerX, playerY, effects);
+    if (isMeteorFinisher && !this.isBroken) {
+      this.applyPostureDamage(this.maxPosture * 0.14, effects);
       this.state = 'cooldown_window';
       this.phase = 'wait';
-      this.phaseTimer = 3.2;
+      this.phaseTimer = 4.2;
+      if (effects) {
+        effects.spawnRing(this.x, this.y, 18, 160, '#ffe066', 6, 0.35);
+        effects.spawnFloatingText(this.x, this.y - this.radius - 42, 'OVERHEAT!! (4.2s)', '#ffe066', 1.35, 0.9);
+      }
+    }
+    return res;
+  }
+
+  _startUberMeteor(arenaW, arenaH, effects) {
+    this.state = 'uber_meteor';
+    this.phase = 'warp_seq';
+    this.phaseTimer = 0.2;
+    this.uberMeteorStep = 0;
+    this.uberMeteorPoints = [];
+    const padX = 150;
+    const padY = 120;
+    const corners = [
+      { x: padX, y: padY },
+      { x: arenaW - padX, y: padY },
+      { x: arenaW - padX, y: arenaH - padY },
+      { x: padX, y: arenaH - padY },
+    ];
+    for (let i = corners.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [corners[i], corners[j]] = [corners[j], corners[i]];
+    }
+    this._uberMeteorTargets = corners;
+    effects.spawnFloatingText(this.x, this.y - this.radius - 36, 'METEOR APOCALYPSE!!', '#fef08a', 1.35, 0.9);
+  }
+
+  _startNextMain1Pattern(player) {
+    if (this.patternQueue.length === 0) {
+      if (this.isUber && this.phase !== 'uber_prism') {
+        this.phase = 'uber_prism';
+        this.uberPrismLeft = 5;
+        this.uberPrismTimer = 0.2;
+        return;
+      }
+      this.state = 'cooldown_window';
+      this.phase = 'wait';
+      this.phaseTimer = this.isUber ? 1.05 : 3.2;
       return;
     }
     this.currentPattern = this.patternQueue.shift();
@@ -2077,10 +3197,10 @@ class ShootingStarBoss extends BaseBoss {
       this.beamRot = Math.atan2(player.y - this.y, player.x - this.x) + Math.PI / 4;
       this.beamTickTimer = 0;
     } else {
-      // (4) 3連続拡大パルス波
+      // (4) 3連続拡大パルス波（UBER時は5連続）
       this.phase = 'pulses';
-      this.pulsesLeft = 3;
-      this.subTimer = 0.25;
+      this.pulsesLeft = this.isUber ? 5 : 3;
+      this.subTimer = 0.2;
     }
   }
 
@@ -2110,6 +3230,12 @@ class ShootingStarBoss extends BaseBoss {
           } else if (res.outcome === 'guard') {
             effects.playGuardBlock(res.contactX, res.contactY, res.attackAngle, true);
           } else if (res.outcome === 'hit') {
+            if (p.ailmentKind && typeof player.addPlayerAilmentBuildup === 'function') {
+              player.addPlayerAilmentBuildup(p.ailmentKind, 90, effects);
+            }
+            if (this.isUber && typeof player.applyUberDebuff === 'function') {
+              player.applyUberDebuff('en_leak', { duration: 7.0 }, effects);
+            }
             effects.playHitPlayer(player.x, player.y);
           }
         }
@@ -2127,6 +3253,37 @@ class ShootingStarBoss extends BaseBoss {
     }
     if (this.spinSlashFxTimer > 0) this.spinSlashFxTimer = Math.max(0, this.spinSlashFxTimer - dt);
     this._updateExpandingPulses(dt, player, effects);
+    if (this.isUber && this.uberMeteorLasers.length > 0) {
+      for (let i = this.uberMeteorLasers.length - 1; i >= 0; i--) {
+        const ls = this.uberMeteorLasers[i];
+        ls.timer -= dt;
+        if (!ls.fired && ls.timer <= 0) {
+          ls.fired = true;
+          ls.fade = 0.28;
+          effects.audio.playBeamHum();
+          const x2 = ls.x1 + Math.cos(ls.angle) * 1400;
+          const y2 = ls.y1 + Math.sin(ls.angle) * 1400;
+          if (!ls.hitPlayer && segmentCircleIntersects(ls.x1, ls.y1, x2, y2, player.x, player.y, player.radius + 16)) {
+            ls.hitPlayer = true;
+            const res = player.resolveIncomingAttack(ls.x1, ls.y1, Math.round(22 * this.damageMult), 'bullet', effects, null, true);
+            if (res.outcome === 'parry') {
+              effects.playParryBullet(res.contactX, res.contactY, ls.angle + Math.PI);
+              this.applyPostureDamage(14, effects);
+            } else if (res.outcome === 'guard') {
+              effects.playGuardBlock(res.contactX, res.contactY, res.attackAngle, false);
+            } else if (res.outcome === 'hit') {
+              if (typeof player.applyUberDebuff === 'function') {
+                player.applyUberDebuff('corrosion', { duration: 8.0, drSubPct: 45, guardSubPct: 30 }, effects);
+              }
+              effects.playHitPlayer(player.x, player.y);
+            }
+          }
+        } else if (ls.fired) {
+          ls.fade -= dt;
+          if (ls.fade <= 0) this.uberMeteorLasers.splice(i, 1);
+        }
+      }
+    }
     if (this._updateCommonTimers(dt)) return;
 
     const dx = player.x - this.x;
@@ -2163,7 +3320,7 @@ class ShootingStarBoss extends BaseBoss {
       // ときおりワープ
       this.warpCooldown -= dt;
       if (this.warpCooldown <= 0) {
-        this.warpCooldown = 6.5 + Math.random() * 3.5;
+        this.warpCooldown = this.isUber ? 3.2 + Math.random() * 1.6 : 6.5 + Math.random() * 3.5;
         this.warpState = 'out';
         this.warpTimer = 0.22;
         this.warpTargetX = 185 + Math.random() * Math.max(80, arenaW - 370);
@@ -2174,7 +3331,15 @@ class ShootingStarBoss extends BaseBoss {
 
       this.stateTimer -= dt;
       if (this.stateTimer <= 0) {
-        if (Math.random() < 0.58) {
+        if (this.isUber && !this.uberMeteor60Done && this.hp <= this.maxHp * 0.6) {
+          this.uberMeteor60Done = true;
+          this._startUberMeteor(arenaW, arenaH, effects);
+        } else if (this.isUber && !this.uberMeteor25Done && this.hp <= this.maxHp * 0.25) {
+          this.uberMeteor25Done = true;
+          this._startUberMeteor(arenaW, arenaH, effects);
+        } else if (this.isUber && Math.random() < 0.3) {
+          this._startUberMeteor(arenaW, arenaH, effects);
+        } else if (Math.random() < 0.58) {
           // メイン行動1：4パターンのうちランダムな3パターンを連続実行
           const pool = [0, 1, 2, 3];
           for (let i = pool.length - 1; i > 0; i--) {
@@ -2197,13 +3362,13 @@ class ShootingStarBoss extends BaseBoss {
     } else if (this.state === 'main1_seq') {
       this.angle = angleToPlayer;
       if (this.phase === 'barrage') {
-        // (1) 全身弾幕乱射
+        // (1) 全身弾幕乱射（UBER時は20方向＆高連射）
         this.phaseTimer -= dt;
         this.subTimer -= dt;
         if (this.subTimer <= 0) {
-          this.subTimer = 0.16;
+          this.subTimer = this.isUber ? 0.12 : 0.16;
           const baseA = this.animTime * 2.1;
-          const spokes = 12;
+          const spokes = this.isUber ? 20 : 12;
           for (let k = 0; k < spokes; k++) {
             const a = baseA + (k / spokes) * Math.PI * 2;
             const bx = this.x + Math.cos(a) * (this.radius + 4);
@@ -2245,8 +3410,9 @@ class ShootingStarBoss extends BaseBoss {
         this.beamTickTimer -= dt;
         if (this.beamTickTimer <= 0) {
           this.beamTickTimer = 0.15;
-          for (let b = 0; b < 4; b++) {
-            const ba = this.beamRot + (b * Math.PI) / 2;
+          const beamCount = this.isUber ? 6 : 4;
+          for (let b = 0; b < beamCount; b++) {
+            const ba = this.beamRot + (b * Math.PI * 2) / beamCount;
             const x1 = this.x + Math.cos(ba) * this.radius;
             const y1 = this.y + Math.sin(ba) * this.radius;
             const x2 = x1 + Math.cos(ba) * 1250;
@@ -2259,6 +3425,9 @@ class ShootingStarBoss extends BaseBoss {
               } else if (res.outcome === 'guard') {
                 effects.playGuardBlock(res.contactX, res.contactY, res.attackAngle, false);
               } else if (res.outcome === 'hit') {
+                if (this.isUber && typeof player.applyUberDebuff === 'function') {
+                  player.applyUberDebuff('scorch', { duration: 7.5 }, effects);
+                }
                 effects.playHitPlayer(player.x, player.y);
               }
               break;
@@ -2268,10 +3437,10 @@ class ShootingStarBoss extends BaseBoss {
         this.phaseTimer -= dt;
         if (this.phaseTimer <= 0) this._startNextMain1Pattern(player);
       } else if (this.phase === 'pulses') {
-        // (4) 中心から画面外まで円形に広がる3連続パルス
+        // (4) 中心から画面外まで円形に広がる連続パルス
         this.subTimer -= dt;
         if (this.subTimer <= 0) {
-          this.subTimer = 0.68;
+          this.subTimer = this.isUber ? 0.52 : 0.68;
           this.expandingPulses.push({
             x: this.x,
             y: this.y,
@@ -2284,12 +3453,117 @@ class ShootingStarBoss extends BaseBoss {
           this.pulsesLeft -= 1;
           if (this.pulsesLeft <= 0) {
             this.phase = 'pattern_pause';
-            this.phaseTimer = 0.55;
+            this.phaseTimer = this.isUber ? 0.25 : 0.55;
           }
         }
       } else if (this.phase === 'pattern_pause') {
         this.phaseTimer -= dt;
         if (this.phaseTimer <= 0) this._startNextMain1Pattern(player);
+      } else if (this.phase === 'uber_prism') {
+        this.uberPrismTimer -= dt;
+        if (this.uberPrismTimer <= 0) {
+          const idx = (5 - this.uberPrismLeft) % 3;
+          const colors = ['#ff4d5a', '#38d9ff', '#ff9f43'];
+          const ailments = ['trauma', 'magnet', 'aftershock'];
+          this.expandingPulses.push({
+            x: this.x,
+            y: this.y,
+            radius: this.radius,
+            speed: 500,
+            damage: Math.round(18 * this.damageMult),
+            hitPlayer: false,
+            color: colors[idx] || '#ffe066',
+            ailmentKind: ailments[idx] || 'trauma',
+          });
+          effects.audio.playPulse(true);
+          this.uberPrismLeft -= 1;
+          this.uberPrismTimer = 0.42;
+          if (this.uberPrismLeft <= 0) {
+            this.state = 'cooldown_window';
+            this.phase = 'wait';
+            this.phaseTimer = 1.05;
+          }
+        }
+      }
+    } else if (this.state === 'uber_meteor') {
+      this.phaseTimer -= dt;
+      if (this.phase === 'warp_seq') {
+        if (this.phaseTimer <= 0) {
+          if (this.uberMeteorStep < 4) {
+            const pt = this._uberMeteorTargets[this.uberMeteorStep];
+            effects.spawnRing(this.x, this.y, this.radius * 1.4, 8, '#fde047', 4, 0.24);
+            this.x = pt.x;
+            this.y = pt.y;
+            this.uberMeteorPoints.push({ x: pt.x, y: pt.y });
+            const aimA = Math.atan2(player.y - this.y, player.x - this.x);
+            this.angle = aimA;
+            effects.spawnRing(this.x, this.y, 12, this.radius * 1.9, '#fef08a', 5, 0.28);
+            effects.audio.playDodge();
+            for (const lOff of [-0.22, 0, 0.22]) {
+              this.uberMeteorLasers.push({
+                x1: this.x,
+                y1: this.y,
+                angle: aimA + lOff,
+                timer: 0.68,
+                maxTimer: 0.68,
+                fired: false,
+                fade: 0.28,
+                hitPlayer: false,
+              });
+            }
+            const ailPool = ['trauma', 'magnet', 'aftershock'];
+            const colPool = ['#ff4d5a', '#38d9ff', '#ff9f43'];
+            for (let k = -4; k <= 4; k++) {
+              const sa = aimA + k * 0.2;
+              const ci = (this.uberMeteorStep + Math.abs(k)) % 3;
+              bullets.push(
+                new Bullet(this.x + Math.cos(sa) * 32, this.y + Math.sin(sa) * 32, sa, {
+                  owner: 'enemy',
+                  sourceEnemy: this,
+                  speed: 350,
+                  radius: 8,
+                  damage: Math.round(14 * this.damageMult),
+                  style: 'star_shard',
+                  color: colPool[ci],
+                  onHitAilment: { kind: ailPool[ci], amount: 70 },
+                })
+              );
+            }
+            this.uberMeteorStep += 1;
+            this.phaseTimer = 0.56;
+          } else {
+            const fx = clamp(player.x + (Math.random() < 0.5 ? 110 : -110), 140, arenaW - 140);
+            const fy = clamp(player.y, 120, arenaH - 120);
+            effects.spawnRing(this.x, this.y, this.radius * 1.4, 8, '#fde047', 4, 0.24);
+            this.x = fx;
+            this.y = fy;
+            this.uberMeteorPoints.push({ x: fx, y: fy });
+            this.attackAngle = Math.atan2(player.y - this.y, player.x - this.x);
+            this.angle = this.attackAngle;
+            this.phase = 'telegraph';
+            this.phaseTimer = 0.62;
+            this.activeAttackId += 1;
+            this.attackHitResolved = false;
+            effects.spawnRing(this.x, this.y, 16, this.radius * 2.2, '#ffe066', 6, 0.34);
+          }
+        }
+      } else if (this.phase === 'telegraph') {
+        if (this.phaseTimer > 0.16) this.attackAngle = Math.atan2(player.y - this.y, player.x - this.x);
+        this.angle = this.attackAngle;
+        if (this.phaseTimer <= 0) {
+          this.phase = 'active';
+          this.phaseTimer = 0.18;
+          this.spinSlashFxTimer = 0.38;
+          effects.playEnemySwing(this.x, this.y, this.attackAngle, Math.PI * 1.95, 280, 1, true);
+          effects.spawnRing(this.x, this.y, 50, 290, '#ffe066', 10, 0.34);
+        }
+      } else if (this.phase === 'active') {
+        this.angle += 24 * dt;
+        if (this.phaseTimer <= 0) {
+          this.uberMeteorPoints = [];
+          this.state = 'neutral';
+          this.stateTimer = this._uberNeutralDelay(1.1, 3, 1.0);
+        }
       }
     } else if (this.state === 'cooldown_window') {
       // 3パターン完了後の数秒待機（隙！）
@@ -2297,7 +3571,7 @@ class ShootingStarBoss extends BaseBoss {
       this.phaseTimer -= dt;
       if (this.phaseTimer <= 0) {
         this.state = 'neutral';
-        this.stateTimer = 0.65;
+        this.stateTimer = this.isUber ? 0.12 : 0.65;
       }
     } else if (this.state === 'main2_combo') {
       // 左右にブーストを繰り返しながら近接4〜6連撃 → 最後は派手な回転斬り
@@ -2364,7 +3638,7 @@ class ShootingStarBoss extends BaseBoss {
           } else {
             this.state = 'neutral';
             this.isFinisherSlash = false;
-            this.stateTimer = 1.25;
+            this.stateTimer = this._uberNeutralDelay(1.25, 3, 1.0);
           }
         }
       }
@@ -2372,11 +3646,69 @@ class ShootingStarBoss extends BaseBoss {
   }
 
   drawTelegraph(ctx) {
-    // 拡大パルス波描画
+    if (this.isUber) {
+      if (this.uberMeteorPoints.length > 1) {
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.strokeStyle = 'rgba(254, 240, 138, 0.42)';
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.moveTo(this.uberMeteorPoints[0].x, this.uberMeteorPoints[0].y);
+        for (let i = 1; i < this.uberMeteorPoints.length; i++) {
+          ctx.lineTo(this.uberMeteorPoints[i].x, this.uberMeteorPoints[i].y);
+        }
+        ctx.stroke();
+        ctx.restore();
+      }
+      for (const ls of this.uberMeteorLasers) {
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        const x2 = ls.x1 + Math.cos(ls.angle) * 1400;
+        const y2 = ls.y1 + Math.sin(ls.angle) * 1400;
+        if (!ls.fired) {
+          ctx.strokeStyle = ls.timer < 0.2 ? '#ffe066' : 'rgba(254, 240, 138, 0.55)';
+          ctx.lineWidth = ls.timer < 0.2 ? 4 : 2;
+          ctx.setLineDash([12, 8]);
+          ctx.beginPath();
+          ctx.moveTo(ls.x1, ls.y1);
+          ctx.lineTo(x2, y2);
+          ctx.stroke();
+          ctx.setLineDash([]);
+        } else {
+          const a = Math.max(0, ls.fade / 0.28);
+          ctx.globalAlpha = a;
+          ctx.strokeStyle = '#fef08a';
+          ctx.lineWidth = 26 * a;
+          ctx.beginPath();
+          ctx.moveTo(ls.x1, ls.y1);
+          ctx.lineTo(x2, y2);
+          ctx.stroke();
+          ctx.strokeStyle = '#ffffff';
+          ctx.lineWidth = 8 * a;
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+      if (!this.isBroken && this.state === 'uber_meteor' && this.phase === 'telegraph') {
+        const glint = this.phaseTimer <= 0.18;
+        ctx.save();
+        ctx.translate(this.x, this.y);
+        ctx.fillStyle = glint ? 'rgba(255, 224, 102, 0.36)' : 'rgba(255, 77, 90, 0.2)';
+        ctx.strokeStyle = glint ? '#ffe066' : '#fef08a';
+        ctx.lineWidth = glint ? 6 : 3.5;
+        ctx.beginPath();
+        ctx.arc(0, 0, 280, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
+      }
+    }
+
+    // 拡大パルス波描画（UBERプリズム時は紅・蒼・琥珀の3色対応）
     for (const p of this.expandingPulses) {
       ctx.save();
       ctx.globalCompositeOperation = 'lighter';
-      ctx.strokeStyle = 'rgba(56, 217, 255, 0.8)';
+      ctx.strokeStyle = p.color || 'rgba(56, 217, 255, 0.8)';
       ctx.lineWidth = 10;
       ctx.beginPath();
       ctx.arc(p.x, p.y, p.radius, 0, Math.PI * 2);
@@ -2390,11 +3722,12 @@ class ShootingStarBoss extends BaseBoss {
       ctx.restore();
     }
 
-    // 4本放射状熱ビーム描画
+    // 放射状熱ビーム描画（通常4本 / UBER6本）
     if (!this.isBroken && this.state === 'main1_seq' && (this.phase === 'beam_charge' || this.phase === 'beam_fire')) {
       const ratio = 1 - Math.max(0, this.phaseTimer) / Math.max(0.01, this.phaseDuration);
-      for (let b = 0; b < 4; b++) {
-        const ba = this.beamRot + (b * Math.PI) / 2;
+      const beamCount = this.isUber ? 6 : 4;
+      for (let b = 0; b < beamCount; b++) {
+        const ba = this.beamRot + (b * Math.PI * 2) / beamCount;
         const sx = this.x + Math.cos(ba) * this.radius;
         const sy = this.y + Math.sin(ba) * this.radius;
         drawBossBeam(ctx, sx, sy, ba, 1250, 40, this.phase === 'beam_charge', ratio);

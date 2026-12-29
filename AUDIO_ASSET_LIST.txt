@@ -1,0 +1,214 @@
+======================================================================
+  UNDELIVERED 2232 (danmaku-proto) 音声・音楽アセット実装リスト
+======================================================================
+推奨配置ディレクトリ:
+  BGM : ./assets/audio/bgm/
+  SE  : ./assets/audio/se/
+推奨フォーマット: .ogg または .mp3（軽量・ブラウザ互換性重視）
+
+優先度の目安:
+  [S] 最優先（差し替えるだけで作品の印象が一気にプロ品質になる）
+  [A] 高優先（戦闘の手応え・没入感が大きく跳ね上がる）
+  [B] 中優先（細部のリッチさ・世界観の厚みが増す）
+
+----------------------------------------------------------------------
+1. BGM（音楽・環境音）リスト
+----------------------------------------------------------------------
+
+[S] タイトル画面
+  推奨ファイル名 : bgm_title.ogg
+  ループ         : あり（60〜120秒）
+  再生タイミング : タイトル画面表示中
+  雰囲気・方向性 : 無人の軌道試験場、冷たく静謐なダークSFアンビエント。
+                   低音のドローン＋遠くで鳴る金属的な反響音。
+  検索キーワード : dark sci-fi ambient, orbital station drone, minimal cyberpunk title
+
+[S] 基地・整備画面（BASE / GARAGE / SKILL TREE / ARCHIVE）
+  推奨ファイル名 : bgm_base.ogg
+  ループ         : あり（90〜180秒）
+  再生タイミング : 基地画面・各種モーダル操作中
+  雰囲気・方向性 : 長時間装備やツリーをいじっても聴き疲れない、乾いた知的な
+                   エレクトロニカ／ローファイ・サイバーパンク／戦術端末系。
+  検索キーワード : sci-fi menu music, tactical briefing loop, dark electronic chill
+
+[S] 通常ミッション戦闘（M1 殲滅 / M4 破壊 / M7 耐久 / M9 占領）
+  推奨ファイル名 : bgm_mobs_normal.ogg
+  ループ         : あり（90〜150秒）
+  再生タイミング : 非ボスミッション戦闘中
+  雰囲気・方向性 : BPM 120〜132前後。集中力と疾走感を高めるインダストリアル／
+                   ダークシンセウェーブ／メカアクション系ビート。
+  検索キーワード : darksynth combat loop, industrial techno action, cyber mech battle
+
+[S] ボス戦（M2 / M3 / M5 / M6 / M8 / M10）
+  推奨ファイル名 : bgm_boss_normal.ogg
+  ループ         : あり（90〜150秒）
+  再生タイミング : 通常ボス出現〜HP50%まで
+  雰囲気・方向性 : BPM 132〜142前後。重厚なベースと鋭いリード、先輩機体との
+                   緊迫したタイマンを演出するメカボスバトル曲。
+  検索キーワード : mecha boss battle music, aggressive darksynth, cyber boss fight
+
+[A] ボス戦・佳境（フェーズ2 / HP50%以下）
+  推奨ファイル名 : bgm_boss_phase2.ogg
+  ループ         : あり（60〜120秒）
+  再生タイミング : ボスHP50%以下・高警戒移行時
+  雰囲気・方向性 : BPM 142〜155前後。通常ボス戦よりさらに切迫感のある高速リズムと
+                   高音アルペジオ／歪んだギターまたはシンセ。
+  検索キーワード : intense boss phase 2, fast industrial metal electronic, high speed bullet hell
+
+[S] ラスボス戦（M11 SHOOTING STAR）
+  推奨ファイル名 : bgm_boss_final.ogg
+  ループ         : あり（120〜180秒）
+  再生タイミング : M11 キャンペーン最終試験官戦
+  雰囲気・方向性 : 圧倒的なスピード感の中に「役目を終えたい先輩機」の切なさ・
+                   悲壮美が混じるハイテンポSFオーケストラ×エレクトロニック。
+  検索キーワード : tragic sci-fi final boss, electronic orchestral boss, armored core style boss
+
+[S] UBERボス戦（全UBERミッション共通 または 専用）
+  推奨ファイル名 : bgm_boss_uber.ogg
+  ループ         : あり（120〜180秒）
+  再生タイミング : UBERキー挿入時のボス戦
+  雰囲気・方向性 : 規格外の威圧感。グリッチ・ブレイクコア・重低音インダストリアル。
+                   深層シミュレーションの暴走を感じさせる極限決戦曲。
+  検索キーワード : glitch industrial boss, breakcore boss battle, extreme cyberpunk boss
+
+[B] エンドレス試験（M12 ENDLESS）
+  推奨ファイル名 : bgm_endless.ogg
+  ループ         : あり（120〜180秒）
+  再生タイミング : M12 無限試験戦闘中
+  雰囲気・方向性 : ゾーンに入るためのストイックなサイバー・トランス／高速テクノ。
+  検索キーワード : dark techno combat loop, futuristic cyber trance, endless arena music
+
+[A] 節目ログ演出（キャンペーン初クリア / 最終ログ / UBER導線ログ）
+  推奨ファイル名 : bgm_story_log.ogg
+  ループ         : あり（60〜120秒）
+  再生タイミング : キャンペーンクリア演出・最終ログ・UBER解放ログ閲覧時
+  雰囲気・方向性 : 乾いた哀愁。静かなピアノや淡いシンセパッド、かすかな無線ノイズ。
+  検索キーワード : melancholic sci-fi ambient, post apocalyptic piano pad, lonely space terminal
+
+[S] スタッフロール（全UBER制覇エンディング）
+  推奨ファイル名 : bgm_credits.ogg
+  ループ         : なし（120〜240秒、フェードアウト可）
+  再生タイミング : 全UBERボス制覇後のスタッフロール
+  雰囲気・方向性 : 長い試験からの解放と静かな希望・余韻。アンビエント×ポストロック
+                   または静謐なシンセ・オーケストラ。
+  検索キーワード : sci-fi ending credits, emotional ambient post rock, bittersweet space finale
+
+[B] リザルト・ジングル（勝利 / 敗北）
+  推奨ファイル名 : bgm_result_clear.ogg / bgm_result_fail.ogg
+  ループ         : なし（3〜8秒の短いジングル）
+  再生タイミング : STAGE CLEAR / MISSION FAILED 表示時
+  雰囲気・方向性 : クリアは澄んだ電子和音＋短い残響。失敗は電源遮断・システムダウン音。
+  検索キーワード : sci-fi mission clear jingle, system shutdown fail sound
+
+----------------------------------------------------------------------
+2. SE（効果音）リスト — 戦闘アクション（最優先・手触り直結）
+----------------------------------------------------------------------
+
+[S] 近接パリィ成功（MELEE PARRY）
+  推奨ファイル名 : se_parry_melee.ogg
+  長さ           : 0.3〜0.6秒
+  雰囲気・方向性 : 最も気持ちいい決め音！鋭い金属の弾き音＋重低音の衝撃＋短い残響。
+  検索キーワード : metallic sword parry clang, heavy deflection impact, sekiro style parry
+
+[S] 弾幕パリィ / ミサイルパリィ（BULLET / MISSILE PARRY）
+  推奨ファイル名 : se_parry_bullet.ogg / se_parry_missile.ogg
+  長さ           : 0.2〜0.4秒
+  雰囲気・方向性 : 弾は硬質で軽快な高音金属弾き。ミサイルは少し重みのある撃ち返し音。
+  検索キーワード : energy deflect ping, laser parry metallic, bullet ricochet synth
+
+[S] 敵体幹ブレイク（ENEMY BREAK）
+  推奨ファイル名 : se_enemy_break.ogg
+  長さ           : 0.6〜1.0秒
+  雰囲気・方向性 : 装甲が砕け散る重厚な破砕音＋サブベース衝撃波＋金属共鳴。
+  検索キーワード : armor shatter impact, posture break boom, heavy mech stagger
+
+[A] ブレイクアサルト（連撃 / フィニッシュ）
+  推奨ファイル名 : se_break_strike.ogg / se_break_finish.ogg
+  長さ           : 0.2秒 / 0.7秒
+  雰囲気・方向性 : 高速斬撃の鋭い風切り＆斬鉄音。フィニッシュは空間を裂くような大衝撃。
+  検索キーワード : anime high speed slash, cyber katana finisher, heavy energy cleave
+
+[A] ガード / 重ガード / ガードブレイク
+  推奨ファイル名 : se_guard.ogg / se_guard_heavy.ogg / se_guard_break.ogg
+  長さ           : 0.15〜0.5秒
+  雰囲気・方向性 : 鈍く硬い金属受け止め音。ガードブレイクはガラス/シールド破砕＋警告音。
+  検索キーワード : metal shield block, energy shield crack shatter
+
+[A] 回避ブースト / グレイズ（かすり）
+  推奨ファイル名 : se_dodge.ogg / se_graze.ogg
+  長さ           : 0.2秒 / 0.08秒
+  雰囲気・方向性 : 回避は鋭いスラスター噴射（シュッ＋低音キック）。グレイズは微細な静電気スパーク。
+  検索キーワード : mech thruster dash, sci-fi booster whoosh, electric spark tick
+
+[A] 武器攻撃音（プレイヤー側）
+  推奨ファイル名 :
+    - se_saber_swing.ogg       : セイバー斬撃（プラズマ＋金属の風切り）
+    - se_gun_fire.ogg          : ライフル／機銃（タイトで連射しても耳障りにならない銃声）
+    - se_missile_launch.ogg    : ミサイル発射（マイクロミサイルの連続シュパッ音）
+    - se_missile_explode.ogg   : ミサイル爆発（小気味よい連鎖爆発・低音控えめ）
+    - se_pulse_wave.ogg        : パルス衝撃波（電磁波の広がり・ドォン）
+    - se_beam_loop.ogg         : ビーム照射（高出力レーザーの唸り・ループ可）
+  検索キーワード : plasma sword swing, sci-fi assault rifle tight, micro missile launch, emp pulse, laser beam hum
+
+[A] ヒット音・クリティカル・被弾
+  推奨ファイル名 :
+    - se_hit_enemy.ogg         : 通常ヒット（軽く乾いた着弾音、連打でもうるさくないこと）
+    - se_hit_crit.ogg          : クリティカル／ブレイクヒット（硬質で抜ける高揚音）
+    - se_hit_player.ogg        : 自機被弾（重い装甲衝撃＋短いエラーノイズ）
+    - se_mob_defeat.ogg        : 雑魚撃破（小規模な電子爆発）
+  検索キーワード : sci-fi hit marker, metallic critical hit, mech hull damage impact
+
+[S] ボス撃破シーケンス（撃破瞬間 / 連続誘爆 / 最終大爆発）
+  推奨ファイル名 : se_boss_kill_impact.ogg / se_boss_blast.ogg / se_boss_final_boom.ogg
+  長さ           : 0.8秒 / 0.4秒 / 2.0秒
+  雰囲気・方向性 : 撃破瞬間は音が吸い込まれるような重衝撃→複数回の誘爆→圧巻の最終爆発。
+  検索キーワード : massive mech explosion, bass drop shockwave, sci-fi reactor detonation
+
+[A] ボス演出・警告・イベント
+  推奨ファイル名 :
+    - se_boss_warning.ogg      : ボス接近警告（重厚な戦術アラーム）
+    - se_boss_land.ogg         : ボス着地衝撃（重い金属着地ドスン）
+    - se_phase_shift.ogg       : フェーズ移行チャージ＆衝撃波
+    - se_radio_chirp.ogg       : 無線通信の開始ノイズ（ザッ・ピッ）
+    - se_overdrive_on.ogg      : オーバードライブビーコン起動（炉心出力上昇音）
+    - se_anomaly_warn.ogg      : 乱入エリート（BUG-404 / ERR-500）警告グリッチ音
+  検索キーワード : sci-fi warning alarm, heavy mech landing, military radio static chirp, glitch alert
+
+[S] 激レア・セミユニーク・UBERキードロップ
+  推奨ファイル名 : se_unique_drop.ogg
+  長さ           : 1.2〜1.8秒
+  雰囲気・方向性 : PoEのDivine/Mirror枠のような「脳汁が出る」崇高かつ鋭い金属ベル＋重低音残響。
+  検索キーワード : legendary loot drop chime, divine crystal gong, epic item drop synth
+
+----------------------------------------------------------------------
+3. SE（効果音）リスト — UI・拠点操作（ハクスラの気持ちよさ）
+----------------------------------------------------------------------
+※ 現在はシンセSEで仮実装済み。実音に差し替えるとさらに洗練されます。
+
+[B] UI共通・拠点操作
+  推奨ファイル名 :
+    - se_ui_hover.ogg          : カーソルホバー（極小の乾いた電子ティック）
+    - se_ui_click.ogg          : 決定・ボタン押下（タイトな戦術端末クリック）
+    - se_ui_cancel.ogg         : 閉じる・戻る（やや低めのソフトなクリック）
+    - se_ui_tab.ogg            : タブ・画面切替（スライド電子音）
+    - se_ui_equip.ogg          : 装備換装・MOD装着（カチャッと嵌るメカニカルロック音）
+    - se_ui_mod_rotate.ogg     : MOD回転（軽いラチェット／ギア音）
+    - se_ui_patch.ogg          : パッチ適用成功（データ書き込み完了＋重厚な承認音）
+    - se_ui_skill.ogg          : スキルツリーノード取得（澄んだ高域シンセコード）
+    - se_ui_unlock.ogg         : アーカイブ復号・マイルストーン達成・レコード更新
+    - se_ui_error.ogg          : 資金不足・装着不可（控えめな短いエラー音）
+  検索キーワード : sci-fi ui click pack, futuristic hud interface sfx, mechanical lock latch, terminal beep
+
+----------------------------------------------------------------------
+4. 素材探しのヒント（フリー／商用可サイト例）
+----------------------------------------------------------------------
+  - FreeSound (https://freesound.org/)        : SE全般・金属音・無線ノイズ・アンビエント豊富
+  - Ovani Sound / Sonniss GDC Audio Bundle    : 高品質なSF・UI・爆発SEが豊富
+  - DOVA-SYNDROME / 魔王魂 / 甘茶の音楽工房   : 日本語検索しやすいBGM・ジングル
+  - Pixabay Audio / OpenGameArt / itch.io     : Darksynth / Cyberpunk / Sci-Fi系BGM・SEパック
+
+※ 差し替え時のコツ:
+  1. すべてのBGMはラウドネス（音量感）を -14 LUFS 前後に揃えると切替時に違和感がありません。
+  2. 銃声・ヒット音など連打されるSEは「0.15秒以内・高音や低音が刺さりすぎない音」を選ぶと快適です。
+  3. Webブラウザ対応のため、容量の軽い .ogg (Opus/Vorbis) または 128kbps .mp3 を推奨します。
+======================================================================

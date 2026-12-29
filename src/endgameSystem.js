@@ -14,6 +14,8 @@ const ROMAN_NUMERALS = [
 ];
 
 const MAX_KEY_RANK = 16;
+const UBER_BOSS_MISSIONS = new Set([2, 3, 5, 6, 8, 10, 11]);
+const UBER_KEY_MUTATION_CHANCE = 0.12; // Rank XVI ボスミッションキードロップ時のUBER変異確率 (12%)
 
 function toRoman(rank) {
   const r = Math.max(0, Math.min(MAX_KEY_RANK, Math.floor(Number(rank) || 0)));
@@ -42,9 +44,10 @@ function getMissionProgressionScaling(missionId = 1) {
 // ランク別 二次関数的難易度スケーリング（I〜XVI） × ミッション段階倍率
 // ※ ランク0（通常・キー未挿入）はミッション段階倍率のみ適用（M1は等倍）
 // ============================================================
-function getKeyRankScaling(rank, keyMods = [], missionId = 1) {
+function getKeyRankScaling(rank, keyMods = [], missionId = 1, isUber = false) {
   const r = Math.max(0, Math.min(MAX_KEY_RANK, Math.floor(Number(rank) || 0)));
-  const ms = getMissionProgressionScaling(missionId);
+  // UBER時は全ボスの基礎スケーリングをM11（SHOOTING STAR）基準へ統一
+  const ms = getMissionProgressionScaling(isUber ? 11 : missionId);
 
   // ランクによる強力な二次関数スケーリング × ミッション段階倍率
   let hpMult = ms.hpMult * (r === 0 ? 1 : 1 + 0.45 * r + 0.24 * r * r);
@@ -83,6 +86,7 @@ function getKeyRankScaling(rank, keyMods = [], missionId = 1) {
     equipDropPct: 0,
     xpGainPct: 0,
     patchDropPct: 0,
+    keyDropPct: 0,
     playerDamagePct: 0,
     playerAttackSpeedPct: 0,
     playerMaxHpPct: 0,
@@ -115,10 +119,33 @@ function getKeyRankScaling(rank, keyMods = [], missionId = 1) {
     spawnIntervalScale = Math.max(0.12, spawnIntervalScale / (1 + keyEffects.enemySpawnPct / 100));
   }
 
+  let enemySpeedMult = Math.max(0.45, (1 + keyEffects.enemySpeedPct / 100) * (1 - keyEffects.enemySpeedLessPct / 100));
+  let enemyDrPenPct = 0;
+  let modDropMult = 1 + keyEffects.modDropPct / 100;
+  let goldGainMult = 1 + keyEffects.goldGainPct / 100;
+  let equipDropMult = rankEquipDropMult * (1 + keyEffects.equipDropPct / 100);
+  let xpGainMult = 1 + keyEffects.xpGainPct / 100;
+  let patchDropMult = 1 + keyEffects.patchDropPct / 100;
+  let keyDropMult = 1 + keyEffects.keyDropPct / 100;
+
+  // UBERキー：ライフ・体幹5倍 / ダメージ軽減貫通+15% / すべての行動速度20%上昇 / 報酬大幅増加
+  if (isUber) {
+    hpMult *= 5.0;
+    postureMult *= 5.0;
+    enemyDrPenPct = 15;
+    enemySpeedMult *= 1.2;
+    rewardMult *= 2.5;
+    equipDropMult *= 2.8;
+    patchDropMult *= 2.5;
+    modDropMult *= 2.0;
+    keyDropMult *= 1.5;
+  }
+
   return {
     level: r,
     rank: r,
     roman: toRoman(r),
+    isUber: Boolean(isUber),
     hpMult,
     postureMult,
     damageMult,
@@ -126,18 +153,61 @@ function getKeyRankScaling(rank, keyMods = [], missionId = 1) {
     spawnIntervalScale,
     spawnBurstCount,
     rewardMult,
-    enemySpeedMult: Math.max(0.45, (1 + keyEffects.enemySpeedPct / 100) * (1 - keyEffects.enemySpeedLessPct / 100)),
+    enemySpeedMult,
+    enemyDrPenPct,
     enemyDrAddPct: Math.max(0, Math.min(40, keyEffects.enemyDrAddPct)),
     enemyCritChanceMult: Math.max(0.1, (1 + keyEffects.enemyCritChancePct / 100) * Math.max(0.1, 1 - keyEffects.enemyCritChanceLessPct / 100)),
     enemyCritMultAddPct: keyEffects.enemyCritMultAddPct,
     enemyAilmentChancePct: keyEffects.enemyAilmentPct,
     enemyAilmentBuildupPct: keyEffects.enemyAilmentPct > 0 ? Math.min(500, Math.round((keyEffects.enemyAilmentPct * 500) / 55)) : 0,
-    modDropMult: 1 + keyEffects.modDropPct / 100,
-    goldGainMult: 1 + keyEffects.goldGainPct / 100,
-    equipDropMult: rankEquipDropMult * (1 + keyEffects.equipDropPct / 100),
-    xpGainMult: 1 + keyEffects.xpGainPct / 100,
-    patchDropMult: 1 + keyEffects.patchDropPct / 100,
+    modDropMult,
+    goldGainMult,
+    equipDropMult,
+    xpGainMult,
+    patchDropMult,
+    keyDropMult,
     keyEffects,
+  };
+}
+
+function getEndlessWaveConfig(wave = 1) {
+  const w = Math.max(1, Math.floor(Number(wave) || 1));
+  const base11 = getKeyRankScaling(MAX_KEY_RANK, [], 11, false);
+  // Wave 1-19: 通常1体 / Wave 20-39: 通常2体 / Wave 40-59: UBER1体 / Wave 60+: UBER2体
+  const spawnCount = (w >= 20 && w < 40) || w >= 60 ? 2 : 1;
+  const uberBaseUnitHp = Math.round(1440 * base11.hpMult * 5.0);
+
+  if (w <= 39) {
+    const t = (w - 1) / 38; // Wave 1: 0.0 -> Wave 39: 1.0
+    const hpProgress = Math.pow(t, 1.35);
+    return {
+      wave: w,
+      isUber: false,
+      spawnCount,
+      hpProgress,
+      baseHpMult: base11.hpMult,
+      uberTargetHp: uberBaseUnitHp,
+      postureMult: base11.postureMult * (1 + 4.0 * t),
+      damageMult: base11.damageMult * (1 + 0.45 * t),
+      enemySpeedMult: 1 + 0.15 * t,
+      enemyDrPenPct: 0,
+    };
+  }
+
+  // Wave 40で一旦強化をリセットし、素のUBERボス1体が出現（Wave 41+から少しずつ強化、Wave 60でUBER2体化）
+  const extraW = w - 40;
+  const extraHpMult = Math.pow(1.06, extraW);
+  return {
+    wave: w,
+    isUber: true,
+    spawnCount,
+    hpProgress: 1,
+    baseHpMult: base11.hpMult * 5.0 * extraHpMult,
+    uberTargetHp: Math.round(uberBaseUnitHp * extraHpMult),
+    postureMult: base11.postureMult * 5.0 * (1 + 0.05 * extraW),
+    damageMult: base11.damageMult * (1 + 0.025 * extraW),
+    enemySpeedMult: 1.2 * (1 + Math.min(0.35, 0.006 * extraW)),
+    enemyDrPenPct: 15,
   };
 }
 
@@ -181,6 +251,7 @@ const KEY_UPSIDE_POOL = [
   { id: 'equipDropPct', label: '装備ドロップ率', unit: '%', isReward: true, fmt: (v) => `装備ドロップ率 +${v}%` },
   { id: 'xpGainPct', label: '獲得EXP', unit: '%', isReward: true, fmt: (v) => `獲得EXP +${v}%` },
   { id: 'patchDropPct', label: 'パッチ獲得量', unit: '%', isReward: true, fmt: (v) => `パッチ獲得量 +${v}%` },
+  { id: 'keyDropPct', label: 'キー獲得量', unit: '%', isReward: true, fmt: (v) => `キー獲得量 +${v}%` },
   { id: 'playerDamagePct', label: '自機ダメージ', unit: '%', fmt: (v) => `自機ダメージ ${v}%増加` },
   { id: 'playerAttackSpeedPct', label: '自機攻撃速度', unit: '%', fmt: (v) => `自機攻撃速度 ${v}%増加` },
   { id: 'playerMaxHpPct', label: '自機最大ライフ', unit: '%', fmt: (v) => `自機最大ライフ ${v}%増加` },
@@ -201,6 +272,7 @@ const KEY_UPSIDE_RANGES = {
   equipDropPct: [30, 400],
   xpGainPct: [25, 350],
   patchDropPct: [30, 400],
+  keyDropPct: [25, 300],
   playerDamagePct: [10, 45],
   playerAttackSpeedPct: [6, 28],
   playerMaxHpPct: [10, 45],
@@ -389,6 +461,532 @@ function getEquipmentImplicits(item) {
 }
 
 // ============================================================
+// ユニーク装備カタログ（全8部位 × 3種 = 24種）
+// ・固有1〜2補正（固定・パッチでの種類変更/数値リロール不可）＋残り枠はクラフト可能（合計最大6枠）
+// ・UBERボス（種類問わず）からランダムに1つ以上確定ドロップ
+// ・装備すると対応部位・斬撃・弾丸・ブースト噴射などが黄金色に変化
+// ============================================================
+const UNIQUE_EQUIPMENT_CATALOG = {
+  // ---------------- セイバー (3種) ----------------
+  uniq_saber_nova: {
+    id: 'uniq_saber_nova',
+    name: '零式・太陽錘',
+    category: 'saber',
+    categoryLabel: 'セイバー (ユニーク)',
+    slot: 'weapon1',
+    baseId: 'saber',
+    goldPart: 'saber',
+    uniqueModDefs: [
+      { id: 'localBaseSpeedPct', min: -90, max: -90, decimals: 0, isLocal: true, fmt: () => 'ベース攻撃速度 90%減少' },
+      { id: 'localBaseDamagePct', min: 400, max: 600, decimals: 0, isLocal: true, fmt: (v) => `ベース攻撃力 ${v}%増加` },
+    ],
+    flavor:
+      '「振り上げるだけで肘の油圧が悲鳴を上げる。だが要塞の星なら振る必要すらない――蓄えて、落とすだけだ。」（駆動部門重装班・出荷遅延12日目の試作書）',
+    testAffixIds: ['maxHp', 'allAttackArea', 'critChance', 'critMultiplier'],
+    testEnhance: 10,
+  },
+  uniq_saber_dump: {
+    id: 'uniq_saber_dump',
+    name: 'カフカの紅茶缶',
+    category: 'saber',
+    categoryLabel: 'セイバー (ユニーク)',
+    slot: 'weapon1',
+    baseId: 'saber',
+    goldPart: 'saber',
+    uniqueModDefs: [
+      { id: 'meleeEnergyCostRedPct', min: 40, max: 60, decimals: 0, fmt: (v) => `近接攻撃の消費エネルギー ${v}%減少` },
+      { id: 'localBaseDamagePct', min: -90, max: -90, decimals: 0, isLocal: true, fmt: () => 'ベース攻撃力 90%減少' },
+    ],
+    flavor:
+      '「整備班の休憩室に忘れられたブリキ缶から削り出した軽量柄。刃は紙のように薄いが、全弾放出の引き金にはこれで十分だった。――あの星でも、午後三時に茶を淹れる習慣はもう残っていないのだろう。」',
+    testAffixIds: ['localBaseSpeedPct', 'meleeSpeed', 'magazineSize', 'reloadSpeed'],
+    testEnhance: 10,
+  },
+  uniq_saber_dual: {
+    id: 'uniq_saber_dual',
+    name: 'ゼファルクス',
+    category: 'saber',
+    categoryLabel: 'セイバー (ユニーク)',
+    slot: 'weapon1',
+    baseId: 'saber',
+    canEquipInGunSlot: true,
+    goldPart: 'saber',
+    uniqueModDefs: [
+      {
+        id: 'canEquipInGunSlot',
+        min: 1,
+        max: 1,
+        decimals: 0,
+        fmt: () => '機銃スロットに装備できる',
+      },
+    ],
+    flavor:
+      '「両腕に刃を括り付けた21番（STEEL）の模擬戦記録を見た技師が、呆れながら組んだ左腕用マウント規格。『人間には無理だが、こいつらなら斬り結べる』と図面の端に書かれている。」',
+    testAffixIds: ['localBaseDamagePct', 'localBaseSpeedPct', 'meleeDamage', 'critChance', 'critMultiplier'],
+    testEnhance: 10,
+  },
+
+  // ---------------- ライフル (3種) ----------------
+  uniq_rifle_th: {
+    id: 'uniq_rifle_th',
+    name: '連律の引き金',
+    category: 'rifle',
+    categoryLabel: 'ライフル (ユニーク)',
+    slot: 'weapon2',
+    baseId: 'rifle',
+    goldPart: 'rifle',
+    uniqueModDefs: [
+      { id: 'triggerHappyGainAdd', min: 1, max: 1, decimals: 0, fmt: (v) => `トリガーハッピーの獲得数 +${v}` },
+    ],
+    flavor:
+      '「引き金を一度引くたび、反動制御チップが二重に脈打つ。『出荷先の空は広いぞ、弾幕くらい厚く張ってやれ』――そう笑った演算部門の若手は、最終便の避難シャトルに乗れなかった。」',
+    testAffixIds: ['localBaseDamagePct', 'localBaseSpeedPct', 'gunAttackSpeed', 'reloadSpeed', 'critChance'],
+    testEnhance: 10,
+  },
+  uniq_rifle_scar: {
+    id: 'uniq_rifle_scar',
+    name: '三月うさぎの靴紐',
+    category: 'rifle',
+    categoryLabel: 'ライフル (ユニーク)',
+    slot: 'weapon2',
+    baseId: 'rifle',
+    goldPart: 'rifle',
+    uniqueModDefs: [
+      { id: 'mentalScarSelfDmgLessPct', min: 40, max: 60, decimals: 0, fmt: (v) => `心の傷による自傷ダメージ ${v}%低下` },
+    ],
+    flavor:
+      '「痛覚模倣回路のゲインを半分だけ絞る、非正規の緩衝バレル。不屈フレームの設計図を覗いた整備員モリタは『せめて、自分で自分を撃ち抜く痛みだけは軽くしてやりたかった』と日誌に記した。」',
+    testAffixIds: ['localBaseDamagePct', 'localBaseSpeedPct', 'maxHp', 'dmgReductionPct', 'critMultiplier'],
+    testEnhance: 10,
+  },
+  uniq_rifle_bounce: {
+    id: 'uniq_rifle_bounce',
+    name: 'クォリベル',
+    category: 'rifle',
+    categoryLabel: 'ライフル (ユニーク)',
+    slot: 'weapon2',
+    baseId: 'rifle',
+    goldPart: 'rifle',
+    uniqueModDefs: [
+      {
+        id: 'rifleBounceDmgMorePct',
+        min: 5,
+        max: 8,
+        decimals: 0,
+        fmt: (v) => `ライフル弾が画面端で反射するたび、ダメージが ${v}%上昇する`,
+      },
+      {
+        id: 'rifleBounceSpeedMorePct',
+        min: 40,
+        max: 60,
+        decimals: 0,
+        fmt: (v) => `ライフル弾が画面端で反射するたび、弾速が ${v}%上昇する`,
+      },
+    ],
+    flavor:
+      '「閉鎖試験区画の隔壁は本来なら跳弾を吸収するはずだった。だが弾丸が跳ね返るほど加速する異常軌道を見た09番（SENTINEL）は『まるで逃げ場のない箱庭だな』と呟いた。」',
+    testAffixIds: ['localBaseDamagePct', 'localBaseSpeedPct', 'allProjectileSpeed', 'gunRange'],
+    testEnhance: 10,
+  },
+
+  // ---------------- ミサイル (3種) ----------------
+  uniq_missile_aftershock: {
+    id: 'uniq_missile_aftershock',
+    name: '余震律・零四',
+    category: 'missile',
+    categoryLabel: 'ミサイル (ユニーク)',
+    slot: 'weapon2',
+    baseId: 'missile_pod',
+    goldPart: 'missile',
+    uniqueModDefs: [
+      { id: 'aftershockCooldownRedSec', min: 0.3, max: 0.5, decimals: 1, fmt: (v) => `余波のクールダウン ${Number(v).toFixed(1)}秒短縮` },
+    ],
+    flavor:
+      '「一度目の衝撃波が収まる前に、次の起爆信号が割り込む。かつて母星の沿岸都市を沈めた『最初の地鳴り』も、こんな風に間断なく続いたと欠損パケットは語っていた。」',
+    testAffixIds: ['localBaseDamagePct', 'localBaseSpeedPct', 'explosiveDamage', 'aftershockChancePct', 'allAttackArea'],
+    testEnhance: 10,
+  },
+  uniq_missile_mirage: {
+    id: 'uniq_missile_mirage',
+    name: '夕焼けの郵便受け',
+    category: 'missile',
+    categoryLabel: 'ミサイル (ユニーク)',
+    slot: 'weapon2',
+    baseId: 'missile_pod',
+    goldPart: 'missile',
+    uniqueModDefs: [
+      { id: 'mirageMaxAdd', min: 2, max: 2, decimals: 0, fmt: (v) => `最大ミラージュ数 +${v}` },
+    ],
+    flavor:
+      '「残像投影機の出力を無理やり倍増させた改造ポッド。14番（MISSILE MAN）は『一人で撃つより賑やかでいい。どうせ届く宛てのない花火だがな』と笑い、弾倉を閉じた。」',
+    testAffixIds: ['localBaseDamagePct', 'localBaseSpeedPct', 'dodgeCooldownEff', 'gunAttackSpeed', 'critChance'],
+    testEnhance: 10,
+  },
+  uniq_missile_freeammo: {
+    id: 'uniq_missile_freeammo',
+    name: 'ヴァルネラ',
+    category: 'missile',
+    categoryLabel: 'ミサイル (ユニーク)',
+    slot: 'weapon2',
+    baseId: 'missile_pod',
+    goldPart: 'missile',
+    uniqueModDefs: [
+      { id: 'freeAmmoChancePctUnique', min: 20, max: 30, decimals: 0, fmt: (v) => `${v}%の確率で弾薬を消費しない` },
+    ],
+    flavor:
+      '「分子再構成ユニットが排莢と同時に弾頭を複製する。補給艦が途絶えて四百万日、弾薬庫2232の弾倉が一度も空にならない理由の、ほんの小さな欠片。」',
+    testAffixIds: ['localBaseDamagePct', 'localBaseSpeedPct', 'magazineSize', 'explosiveDamage', 'critMultiplier'],
+    testEnhance: 10,
+  },
+
+  // ---------------- パルス (3種) ----------------
+  uniq_pulse_one: {
+    id: 'uniq_pulse_one',
+    name: '単発過臨界',
+    category: 'pulse',
+    categoryLabel: 'パルス (ユニーク)',
+    slot: 'weapon2',
+    baseId: 'pulse_emitter',
+    goldPart: 'pulse',
+    uniqueModDefs: [
+      { id: 'localBaseDamagePct', min: 400, max: 600, decimals: 0, isLocal: true, fmt: (v) => `ベース攻撃力 ${v}%増加` },
+      { id: 'localMagazineFixed1', min: 1, max: 1, decimals: 0, isLocal: true, fmt: () => 'マガジンサイズは1である' },
+    ],
+    flavor:
+      '「全コンデンサをたった一撃へ直列接続した危険なパルス発振器。『二発目を撃つ前に勝負をつけろ。母星では、もう誰も二発目を撃てなかった』――設計図の余白の走り書き。」',
+    testAffixIds: ['localBaseSpeedPct', 'reloadSpeed', 'instantReloadChancePct', 'pulseDamage'],
+    testEnhance: 10,
+  },
+  uniq_pulse_crit: {
+    id: 'uniq_pulse_crit',
+    name: '硝子の金魚鉢',
+    category: 'pulse',
+    categoryLabel: 'パルス (ユニーク)',
+    slot: 'weapon2',
+    baseId: 'pulse_emitter',
+    goldPart: 'pulse',
+    uniqueModDefs: [
+      { id: 'uniqueCritChanceIncPct', min: 200, max: 400, decimals: 0, fmt: (v) => `クリティカル確率 ${v}%増加` },
+      { id: 'uniqueCritMultLocked100', min: 1, max: 1, decimals: 0, fmt: () => 'クリティカル倍率は100%である' },
+    ],
+    flavor:
+      '「急所を貫く精度だけは完璧だが、余分な破壊力をすべて電磁干渉へ逃がしてしまう。『壊すためじゃない、止めるための光だ』――かつて母星の都市警備隊が採用した規格の成れの果て。」',
+    testAffixIds: ['localBaseDamagePct', 'localBaseSpeedPct', 'emDamage', 'pulseDamage'],
+    testEnhance: 10,
+  },
+  uniq_pulse_lastround: {
+    id: 'uniq_pulse_lastround',
+    name: 'メギドロン',
+    category: 'pulse',
+    categoryLabel: 'パルス (ユニーク)',
+    slot: 'weapon2',
+    baseId: 'pulse_emitter',
+    goldPart: 'pulse',
+    uniqueModDefs: [
+      {
+        id: 'localLastRoundDmgMorePct',
+        min: 200,
+        max: 200,
+        decimals: 0,
+        isLocal: true,
+        fmt: (v) => `この武器の弾丸が残り1の時、この武器のダメージ ${v}%上昇`,
+      },
+    ],
+    flavor:
+      '「最後の一発だけ、安全弁が物理的に焼き切れる構造になっている。42番（COMPRESSOR）は『終わる直前がいちばん明るいのは、星も兵器も同じだな』と静かに言った。」',
+    testAffixIds: ['localBaseDamagePct', 'localBaseSpeedPct', 'freeAmmoChancePct', 'reloadSpeed', 'critChance'],
+    testEnhance: 10,
+  },
+
+  // ---------------- ビーム (3種) ----------------
+  uniq_beam_leech: {
+    id: 'uniq_beam_leech',
+    name: '血熱還流炉',
+    category: 'beam',
+    categoryLabel: 'ビーム (ユニーク)',
+    slot: 'weapon1',
+    baseId: 'beam',
+    goldPart: 'beam',
+    uniqueModDefs: [
+      {
+        id: 'uniqueHeatLeechHighestPct',
+        min: 3,
+        max: 3,
+        decimals: 0,
+        fmt: (v) => `現在与えている最も高い熱ダメージの${v}%に等しい値を、ライフとして回復する`,
+      },
+    ],
+    flavor:
+      '「標的が溶ける輻射熱を回収し、自機の装甲修復へ回し続ける循環部門の禁忌炉心。『熱を奪われるくらいなら、奪い返すまでだ』――凍りついた星へ送られるはずだった最後の希望。」',
+    testAffixIds: ['localBaseDamagePct', 'localBaseSpeedPct', 'thermalDamage', 'allAttackArea', 'maxHp'],
+    testEnhance: 10,
+  },
+  uniq_beam_accel: {
+    id: 'uniq_beam_accel',
+    name: '忘却のソーダ水',
+    category: 'beam',
+    categoryLabel: 'ビーム (ユニーク)',
+    slot: 'weapon1',
+    baseId: 'beam',
+    goldPart: 'beam',
+    uniqueModDefs: [
+      { id: 'localHeatSpeedMorePct', min: 100, max: 150, decimals: 0, isLocal: true, fmt: (v) => `この武器の熱ダメージが ${v}%加速する` },
+      { id: 'localHeatEnergyCostIncPct', min: 500, max: 500, decimals: 0, isLocal: true, fmt: (v) => `消費エネルギー ${v}%増加` },
+    ],
+    flavor:
+      '「冷却液の代わりに高圧反応剤をそのまま炉へ注ぎ込む、文字通りの使い捨て照射器。17番（HEATER）は『一瞬で燃え尽きるなら、それも悪くないさ』と満足そうに笑った。」',
+    testAffixIds: ['localBaseDamagePct', 'thermalDamage', 'maxEnergy', 'energyRegen'],
+    testEnhance: 10,
+  },
+  uniq_beam_incin: {
+    id: 'uniq_beam_incin',
+    name: 'サルフォリア',
+    category: 'beam',
+    categoryLabel: 'ビーム (ユニーク)',
+    slot: 'weapon1',
+    baseId: 'beam',
+    goldPart: 'beam',
+    uniqueModDefs: [
+      {
+        id: 'heatCritGrantsIncinerator',
+        min: 1,
+        max: 1,
+        decimals: 0,
+        fmt: () => '熱ダメージでクリティカルを発生させた時、焼却者スタックを得る',
+      },
+    ],
+    flavor:
+      '「量子炉心の揺らぎを焼却回路へ逆流させる異端レンズ。循環部門の技師は『母星の空が最後に紅く焼けた瞬間と、同じ波長だ』と言い残してログを閉じた。」',
+    testAffixIds: ['localBaseDamagePct', 'thermalDamage', 'critChance', 'critMultiplier', 'energyRegen'],
+    testEnhance: 10,
+  },
+
+  // ---------------- 翼 (3種) ----------------
+  uniq_wing_phantom: {
+    id: 'uniq_wing_phantom',
+    name: '虚空見切りの翼',
+    category: 'wing',
+    categoryLabel: '翼 (ユニーク)',
+    slot: 'wing',
+    baseId: 'wing_aero',
+    goldPart: 'wing',
+    uniqueModDefs: [
+      { id: 'dodgeCountsAsEvade', min: 1, max: 1, decimals: 0, fmt: () => '回避時、敵の攻撃を回避したと見なされる' },
+    ],
+    flavor:
+      '「センサー上の仮想弾幕を自機で投影し、回避動作そのものを『極限の見切り』と誤認させる欺瞞翼。33番（TWIN）の片割れは『空振りを手柄にするとは、人間らしい発想だな』と嗤った。」',
+    testAffixIds: ['dodgeCooldownEff', 'dodgeInvuln', 'moveSpeed', 'critChance', 'critMultiplier'],
+    testEnhance: 0,
+  },
+  uniq_wing_breakwave: {
+    id: 'uniq_wing_breakwave',
+    name: '五月の白い傘',
+    category: 'wing',
+    categoryLabel: '翼 (ユニーク)',
+    slot: 'wing',
+    baseId: 'wing_std',
+    goldPart: 'wing',
+    uniqueModDefs: [
+      {
+        id: 'evadeBreakWave',
+        min: 1,
+        max: 1,
+        decimals: 0,
+        fmt: () => '敵の攻撃を回避した時、自機を中心に波動（基礎半径300px）が発生し、ヒットした敵をブレイクする',
+      },
+    ],
+    flavor:
+      '「すり抜けた瞬間の気圧差を電磁破砕波へ変える試作翼。出荷先の星には、かつて雨が降る季節があったらしい。記録庫の映像では、人々が白い布を広げて空を見上げていた。」',
+    testAffixIds: ['dodgeCooldownEff', 'dodgeInvuln', 'allAttackArea', 'breakDamageMult', 'postureDamage'],
+    testEnhance: 0,
+  },
+  uniq_wing_uturn: {
+    id: 'uniq_wing_uturn',
+    name: 'アエギスヴェール',
+    category: 'wing',
+    categoryLabel: '翼 (ユニーク)',
+    slot: 'wing',
+    baseId: 'wing_aero',
+    goldPart: 'wing',
+    uniqueModDefs: [
+      {
+        id: 'uTurnParryBarrier',
+        min: 1,
+        max: 1,
+        decimals: 0,
+        fmt: () => 'Uターン時、パリィ判定を持つ短い弧のバリアを2秒間設置する（クールダウン3秒）',
+      },
+    ],
+    flavor:
+      '「急制動の慣性をそのまま空間へ固定し、二秒だけ揺るがぬ壁を刻む翼。整備班長タニモトは『逃げ腰の切り返しを反撃に変えるとはな、臆病者の傑作だ』と珍しく褒めていた。」',
+    testAffixIds: ['moveSpeed', 'shieldDiameter', 'postureDamage', 'breakDamageMult', 'maxHp'],
+    testEnhance: 0,
+  },
+
+  // ---------------- ブースター (3種) ----------------
+  uniq_booster_no_dodge: {
+    id: 'uniq_booster_no_dodge',
+    name: '不動炉心・無限循環',
+    category: 'booster',
+    categoryLabel: 'ブースター (ユニーク)',
+    slot: 'booster',
+    baseId: 'booster_ion',
+    goldPart: 'booster',
+    uniqueModDefs: [
+      { id: 'cannotDodge', min: 1, max: 1, decimals: 0, fmt: () => '回避できない' },
+      {
+        id: 'uniqueEnergyRegenPctPerSec',
+        min: 80,
+        max: 100,
+        decimals: 0,
+        fmt: (v) => `毎秒最大エネルギーの ${v}%を自動回復する`,
+      },
+    ],
+    flavor:
+      '「緊急回避スラスターを丸ごと撤去し、空いた容積へ直結式エネルギー還流管を押し込んだ狂気の推進器。『避けるな、受け止めて焼き切れ』――要塞計画末期の焦燥が滲む。」',
+    testAffixIds: ['maxEnergy', 'energyRegen', 'dmgReductionPct', 'maxHp'],
+    testEnhance: 0,
+  },
+  uniq_booster_fast: {
+    id: 'uniq_booster_fast',
+    name: '鉛筆削りの羽音',
+    category: 'booster',
+    categoryLabel: 'ブースター (ユニーク)',
+    slot: 'booster',
+    baseId: 'booster_ion',
+    goldPart: 'booster',
+    uniqueModDefs: [
+      { id: 'uniqueMoveSpeedMorePct', min: 80, max: 100, decimals: 0, fmt: (v) => `移動速度 ${v}%上昇` },
+    ],
+    flavor:
+      '「リミッターの封印が四百万年前に錆び落ち、常時全開で唸り続ける推進器。88番（SHOOTING STAR）は『これくらいの速度があれば、星の光にも追いつける気がしたんだ』と語った。」',
+    testAffixIds: ['moveSpeed', 'dodgeCooldownEff', 'allAttackSpeed', 'critChance', 'energyRegen'],
+    testEnhance: 0,
+  },
+  uniq_booster_heavy: {
+    id: 'uniq_booster_heavy',
+    name: 'バルドルガ',
+    category: 'booster',
+    categoryLabel: 'ブースター (ユニーク)',
+    slot: 'booster',
+    baseId: 'booster_std',
+    goldPart: 'booster',
+    uniqueModDefs: [
+      { id: 'uniqueMoveSpeedLessPct', min: 50, max: 50, decimals: 0, fmt: (v) => `移動速度 ${v}%低下` },
+      { id: 'uniqueMaxHpFlat', min: 500, max: 700, decimals: 0, fmt: (v) => `最大ライフ +${v}` },
+    ],
+    flavor:
+      '「推進器というより、装甲隔壁そのものを背負うための鉄塊。母星最後の防衛線では、一歩も退けぬ重装機たちが盾となり、そのまま灰の海に沈んだという。」',
+    testAffixIds: ['maxHp', 'attrCirc', 'dmgReductionPct', 'lifeRegenPctPerSec'],
+    testEnhance: 0,
+  },
+
+  // ---------------- システムコア (3種) ----------------
+  uniq_core_charges: {
+    id: 'uniq_core_charges',
+    name: '三極共鳴核',
+    category: 'core',
+    categoryLabel: 'システムコア (ユニーク)',
+    slot: 'core',
+    baseId: 'core_quantum',
+    goldPart: 'core',
+    uniqueModDefs: [
+      { id: 'allChargeMaxAdd', min: 2, max: 2, decimals: 0, fmt: (v) => `すべてのチャージ上限 +${v}` },
+    ],
+    flavor:
+      '「達人・覇者・鉄人の三回路を無理やり同軸へ束ねた極限中枢。演算部門主任レンと駆動部門主任ケイが最後に交わした設計図の、誰にも試験されなかった第4案。」',
+    testAffixIds: ['maxHp', 'dmgReductionPct', 'critChance', 'critMultiplier', 'allDamage'],
+    testEnhance: 0,
+  },
+  uniq_core_ailment: {
+    id: 'uniq_core_ailment',
+    name: '冷めたスープの記憶',
+    category: 'core',
+    categoryLabel: 'システムコア (ユニーク)',
+    slot: 'core',
+    baseId: 'core_std',
+    goldPart: 'core',
+    uniqueModDefs: [
+      { id: 'immuneToAilmentEffects', min: 1, max: 1, decimals: 0, fmt: () => '状態異常の影響を受けない' },
+      { id: 'selfAlwaysTraumaMagnet', min: 1, max: 1, decimals: 0, fmt: () => '自機は外傷・帯磁状態である' },
+    ],
+    flavor:
+      '「痛覚も過負荷警告もすべて遮断し、傷ついたまま動き続けるための虚無中枢。最終当直技師は通信の切れたモニターの前で、冷え切ったスープを一口だけ飲んだという。」',
+    testAffixIds: ['maxHp', 'postureDamage', 'breakDamageMult', 'dmgReductionPct'],
+    testEnhance: 0,
+  },
+  uniq_core_modboost: {
+    id: 'uniq_core_modboost',
+    name: 'オムニグリス',
+    category: 'core',
+    categoryLabel: 'システムコア (ユニーク)',
+    slot: 'core',
+    baseId: 'core_quantum',
+    goldPart: 'core',
+    uniqueModDefs: [
+      { id: 'modEffectMorePct', min: 25, max: 40, decimals: 0, fmt: (v) => `MODの効果 ${v}%上昇` },
+    ],
+    flavor:
+      '「規格外の帯域幅で武器MODボードへ過電圧を供給する黄金の量子中枢。出荷先の星で稼働していた最後の中継衛星から回収された、たったひとつの無傷な部品。」',
+    testAffixIds: ['maxHp', 'dmgReductionPct', 'allDamage', 'critChance', 'critMultiplier'],
+    testEnhance: 0,
+  },
+};
+
+const UNIQUE_EQUIPMENT_LIST = Object.values(UNIQUE_EQUIPMENT_CATALOG);
+
+function getUniqueDef(itemOrId) {
+  if (!itemOrId) return null;
+  if (typeof itemOrId === 'string') return UNIQUE_EQUIPMENT_CATALOG[itemOrId] || null;
+  if (itemOrId.isUnique && itemOrId.uniqueId) return UNIQUE_EQUIPMENT_CATALOG[itemOrId.uniqueId] || null;
+  return null;
+}
+
+function isGunSlotSaberItem(item) {
+  const uDef = getUniqueDef(item);
+  return Boolean(uDef && uDef.canEquipInGunSlot);
+}
+
+function getMaxNormalAffixCount(item) {
+  if (!item || !item.isUnique) return 6;
+  const uCount = Array.isArray(item.uniqueMods)
+    ? item.uniqueMods.length
+    : (getUniqueDef(item)?.uniqueModDefs?.length || 1);
+  return Math.max(1, 6 - uCount);
+}
+
+function formatUniqueMod(uMod, uniqueId = null) {
+  if (!uMod) return '';
+  const uDef = uniqueId ? UNIQUE_EQUIPMENT_CATALOG[uniqueId] : null;
+  let mDef = uDef ? (uDef.uniqueModDefs || []).find((d) => d.id === uMod.id) : null;
+  if (!mDef) {
+    for (const def of UNIQUE_EQUIPMENT_LIST) {
+      const hit = (def.uniqueModDefs || []).find((d) => d.id === uMod.id);
+      if (hit) {
+        mDef = hit;
+        break;
+      }
+    }
+  }
+  return mDef && typeof mDef.fmt === 'function' ? mDef.fmt(uMod.value) : `${uMod.id}: ${uMod.value}`;
+}
+
+function rollUniqueModValue(mDef, forceMax = false) {
+  if (!mDef) return 1;
+  const dec = mDef.decimals || 0;
+  if (forceMax || mDef.min === mDef.max) {
+    return dec > 0 ? Number(mDef.max.toFixed(dec)) : Math.round(mDef.max);
+  }
+  if (dec === 0) {
+    return mDef.min + Math.floor(Math.random() * (mDef.max - mDef.min + 1));
+  }
+  const pow = Math.pow(10, dec);
+  const lo = Math.round(mDef.min * pow);
+  const hi = Math.round(mDef.max * pow);
+  return (lo + Math.floor(Math.random() * (hi - lo + 1))) / pow;
+}
+
+// ============================================================
 // 装備補正値（アフィックス）定義 & 5ティア分割
 // ・最大値はスキルツリーのノータブルで増加できる最大値を基準に設定
 // ・武器スロット2箇所のみ「ベース攻撃力(最大160%)」「ベース攻撃速度(最大25%)」が付与可能
@@ -465,6 +1063,7 @@ const EQUIP_AFFIX_POOL = [
   { id: 'meleeArc', label: '近接攻撃角度', target: { bucket: 'meleeArc', kind: 'inc' }, unit: '%', tiers: makeTiers(1, 20), weight: 6, fmt: (v) => `近接攻撃角度${v}%増加` },
   { id: 'gunRange', label: '機銃射程', target: { bucket: 'gunRange', kind: 'inc' }, unit: '%', tiers: makeTiers(1, 10), weight: 7, fmt: (v) => `機銃射程${v}%増加` },
   { id: 'gunArea', label: '機銃攻撃範囲', target: { bucket: 'gunArea', kind: 'inc' }, unit: '%', tiers: makeTiers(1, 10), weight: 7, fmt: (v) => `機銃攻撃範囲${v}%増加` },
+  { id: 'allProjectileSpeed', label: 'すべての弾速', target: { bucket: 'allProjectileSpeed', kind: 'inc' }, unit: '%', tiers: makeTiers(1, 20), weight: 8, fmt: (v) => `すべての弾速${v}%増加` },
   { id: 'magazineSize', label: 'マガジンサイズ', target: { bucket: 'magazineSize', kind: 'inc' }, unit: '%', tiers: makeTiers(1, 20), weight: 8, fmt: (v) => `マガジンサイズ${v}%増加` },
   { id: 'reloadSpeed', label: 'リロード速度', target: { bucket: 'reloadSpeed', kind: 'inc' }, unit: '%', tiers: makeTiers(1, 20), weight: 8, fmt: (v) => `リロード速度${v}%増加` },
   { id: 'freeAmmoChancePct', label: '弾薬無消費確率', target: { prop: 'freeAmmoChancePct' }, unit: '%', tiers: makeTiers(1, 10), weight: 7, fmt: (v) => `${v}%の確率で弾薬を消費しない` },
@@ -498,14 +1097,14 @@ const WEAPON_EXCLUDED_AFFIXES = {
   saber: new Set([
     'gunDamage', 'rifleDamage', 'missileDamage', 'pulseDamage',
     'thermalDamage', 'explosiveDamage', 'emDamage',
-    'gunAttackSpeed', 'gunRange', 'gunArea',
+    'gunAttackSpeed', 'gunRange', 'gunArea', 'allProjectileSpeed',
     'magazineSize', 'reloadSpeed', 'freeAmmoChancePct', 'instantReloadChancePct',
     'magnetChancePct', 'aftershockChancePct',
   ]),
   beam: new Set([
     'meleeDamage', 'gunDamage', 'rifleDamage', 'missileDamage', 'pulseDamage',
     'physicalDamage', 'explosiveDamage', 'emDamage',
-    'meleeSpeed', 'gunAttackSpeed', 'meleeRange', 'meleeArc', 'gunRange', 'gunArea',
+    'meleeSpeed', 'gunAttackSpeed', 'meleeRange', 'meleeArc', 'gunRange', 'gunArea', 'allProjectileSpeed',
     'magazineSize', 'reloadSpeed', 'freeAmmoChancePct', 'instantReloadChancePct',
     'meleeLeechPct', 'traumaChancePct', 'magnetChancePct', 'aftershockChancePct',
   ]),
@@ -524,7 +1123,7 @@ const WEAPON_EXCLUDED_AFFIXES = {
   pulse_emitter: new Set([
     'meleeDamage', 'rifleDamage', 'missileDamage',
     'thermalDamage', 'physicalDamage', 'explosiveDamage',
-    'meleeSpeed', 'meleeRange', 'meleeArc', 'meleeLeechPct',
+    'meleeSpeed', 'meleeRange', 'meleeArc', 'meleeLeechPct', 'allProjectileSpeed',
     'traumaChancePct', 'aftershockChancePct',
   ]),
 };
@@ -605,27 +1204,28 @@ function getEnhanceDamageMult(enhanceLevel) {
 function getEnhanceSuccessRatePct(currentLevel) {
   const target = Math.max(1, Math.floor(Number(currentLevel) || 0) + 1);
   if (target <= 5) {
-    // +1: 100%, +2: 80%, +3: 60%, +4: 40%, +5: 20%
-    return 120 - target * 20;
+    // +1: 100%, +2: 90%, +3: 80%, +4: 70%, +5: 60%（低下率を緩やかに）
+    return 110 - target * 10;
   }
-  // +6以降は急速に除算低下するが0にはならない
-  const raw = 20 / Math.pow(2, target - 5);
-  return Math.max(0.01, Math.round(raw * 1000) / 1000);
+  // +6以降も緩やかに減衰（毎段階0.78倍・0にはならない）
+  const raw = 60 * Math.pow(0.78, target - 5);
+  return Math.max(0.1, Math.round(raw * 10) / 10);
 }
 
 function getEnhanceCost(currentLevel) {
   const target = Math.max(1, Math.floor(Number(currentLevel) || 0) + 1);
   if (target <= 5) {
-    const cheapTable = [0, 150, 300, 500, 800, 1200];
-    return cheapTable[target] || 1200;
+    const costTable = [0, 250, 700, 1600, 3400, 6800];
+    return costTable[target] || 6800;
   }
-  // +6以降は二次関数的に増加
+  // +6以降は指数＋二次で大きく上昇
   const over = target - 5;
-  return Math.round(1200 + 900 * over + 650 * over * over);
+  const raw = 6800 * Math.pow(1.62, over) + 2500 * over * over;
+  return Math.round(raw / 50) * 50;
 }
 
 // ============================================================
-// 5種のパッチ（装備強化用消費アイテム：PoE Currency相当）
+// 5種のパッチ（装備強化用消費アイテム）
 // ============================================================
 const PATCH_CATALOG = {
   modify: {
@@ -728,9 +1328,9 @@ const MILESTONE_DEFS = [
     rank: 1,
     title: 'ランク I 全制覇（M1〜M11）',
     shortLabel: 'RANK I',
-    unlocks: ['ショップ「武器強化」解放（最大 +1）'],
-    rewardSummary: '武器強化機能解放（最大 +1）',
-    effects: { enhanceCap: 1 },
+    unlocks: ['ショップ「武器強化」解放（最大 +1）', '⚡ ランダムイベント解放：オーバードライブ・ビーコン（最大1基）'],
+    rewardSummary: '武器強化解放（+1） / オーバードライブ・ビーコン解放',
+    effects: { enhanceCap: 1, overdriveMaxCount: 1 },
     oneTime: { gold: 0, sp: 0, stargazer: 0 },
   },
   {
@@ -762,9 +1362,9 @@ const MILESTONE_DEFS = [
     rank: 4,
     title: 'ランク IV 全制覇（M1〜M11）',
     shortLabel: 'RANK IV',
-    unlocks: ['武器強化上限 +2 解放', '永続: MODドロップ率 +10%'],
-    rewardSummary: '武器強化上限 +2 / 永続: MODドロップ率 +10%',
-    effects: { enhanceCap: 2, modDropPct: 10 },
+    unlocks: ['武器強化上限 +2 解放', '⚠ 異常フレーム乱入「BUG-404」解放（最大1体）', '永続: MODドロップ率 +10%'],
+    rewardSummary: '武器強化 +2 / 乱入「BUG-404」解放 / MOD率 +10%',
+    effects: { enhanceCap: 2, modDropPct: 10, unlockAnomalyBug: true, anomalyMaxCount: 1 },
     oneTime: { gold: 0, sp: 0, stargazer: 0 },
   },
   {
@@ -772,9 +1372,13 @@ const MILESTONE_DEFS = [
     rank: 5,
     title: 'ランク V 全制覇（M1〜M11）',
     shortLabel: 'RANK V',
-    unlocks: ['機体ロードアウトスロット +1（計3枠）', '永続: MODショップリロール費用 -20%'],
-    rewardSummary: 'ロードアウト枠 +1 / 永続: MODショップリロール費用 -20%',
-    effects: { loadoutSlotsAdd: 1, shopRerollDiscountPct: 20 },
+    unlocks: [
+      '⚡ ショップ「イレギュラーMOD」解放（データシャードでMODをイレギュラー化）',
+      '機体ロードアウトスロット +1（計3枠）',
+      '永続: MODショップリロール費用 -20%',
+    ],
+    rewardSummary: 'イレギュラーMOD解放 / ロードアウト枠 +1 / MODショップリロール -20%',
+    effects: { unlockIrregularMod: true, loadoutSlotsAdd: 1, shopRerollDiscountPct: 20 },
     oneTime: { gold: 0, sp: 0, stargazer: 0 },
   },
   {
@@ -782,9 +1386,9 @@ const MILESTONE_DEFS = [
     rank: 6,
     title: 'ランク VI 全制覇（M1〜M11）',
     shortLabel: 'RANK VI',
-    unlocks: ['永続: パッチドロップ率 +15%', 'ボーナス +2 SP'],
-    rewardSummary: '永続: パッチドロップ率 +15% / ボーナス +2 SP',
-    effects: { patchDropPct: 15 },
+    unlocks: ['⚠ 異常フレーム乱入「ERR-500」追加解放（全2種）', '永続: パッチドロップ率 +15%', 'ボーナス +2 SP'],
+    rewardSummary: '乱入「ERR-500」追加 / パッチ率 +15% / +2 SP',
+    effects: { patchDropPct: 15, unlockAnomalyError: true },
     oneTime: { gold: 0, sp: 2, stargazer: 0 },
   },
   {
@@ -792,9 +1396,9 @@ const MILESTONE_DEFS = [
     rank: 7,
     title: 'ランク VII 全制覇（M1〜M11）',
     shortLabel: 'RANK VII',
-    unlocks: ['武器強化上限 +3 解放'],
-    rewardSummary: '武器強化上限 +3',
-    effects: { enhanceCap: 3 },
+    unlocks: ['武器強化上限 +3 解放', '⚡ オーバードライブ・ビーコン拡張（1ミッション最大2基・二重起動可）'],
+    rewardSummary: '武器強化 +3 / ビーコン最大2基へ拡張',
+    effects: { enhanceCap: 3, overdriveMaxCount: 2 },
     oneTime: { gold: 0, sp: 0, stargazer: 0 },
   },
   {
@@ -812,9 +1416,9 @@ const MILESTONE_DEFS = [
     rank: 9,
     title: 'ランク IX 全制覇（M1〜M11）',
     shortLabel: 'RANK IX',
-    unlocks: ['永続: 装備ドロップ率 +10%', 'ボーナス +2 SP'],
-    rewardSummary: '永続: 装備ドロップ率 +10% / ボーナス +2 SP',
-    effects: { equipDropPct: 10 },
+    unlocks: ['⚠ 異常フレーム乱入数拡張（1ミッション最大2体）', '永続: 装備ドロップ率 +10%', 'ボーナス +2 SP'],
+    rewardSummary: '異常乱入最大2体 / 装備率 +10% / +2 SP',
+    effects: { equipDropPct: 10, anomalyMaxCount: 2 },
     oneTime: { gold: 0, sp: 2, stargazer: 0 },
   },
   {
@@ -842,9 +1446,9 @@ const MILESTONE_DEFS = [
     rank: 12,
     title: 'ランク XII 全制覇（M1〜M11）',
     shortLabel: 'RANK XII',
-    unlocks: ['永続: パッチドロップ率 +20%', 'ボーナス +3 SP'],
-    rewardSummary: '永続: パッチドロップ率 +20% / ボーナス +3 SP',
-    effects: { patchDropPct: 20 },
+    unlocks: ['⚠ 異常フレーム乱入数拡張（1ミッション最大3体）', '永続: パッチドロップ率 +20%', 'ボーナス +3 SP'],
+    rewardSummary: '異常乱入最大3体 / パッチ率 +20% / +3 SP',
+    effects: { patchDropPct: 20, anomalyMaxCount: 3 },
     oneTime: { gold: 0, sp: 3, stargazer: 0 },
   },
   {
@@ -882,9 +1486,9 @@ const MILESTONE_DEFS = [
     rank: 16,
     title: 'ランク XVI 全制覇（M1〜M11）',
     shortLabel: 'RANK XVI',
-    unlocks: ['★ 武器強化上限 完全解放（+6以上無制限！）', '永続: 装備ドロップ率 +25%'],
-    rewardSummary: '武器強化上限撤廃（+6〜無制限） / 永続: 装備ドロップ率 +25%',
-    effects: { enhanceCap: Infinity, equipDropPct: 25 },
+    unlocks: ['★ M12 エンドレスモード「無限試験」解放', '★ 武器強化上限 完全解放（+6以上無制限！）', '永続: 装備ドロップ率 +25%'],
+    rewardSummary: 'M12 無限試験解放 / 武器強化上限撤廃（無制限） / 永続: 装備ドロップ率 +25%',
+    effects: { enhanceCap: Infinity, equipDropPct: 25, unlockEndless: true },
     oneTime: { gold: 0, sp: 0, stargazer: 0 },
   },
 ];
@@ -897,9 +1501,10 @@ class EndgameManager {
     this.nextKeyUid = 1;
     this.nextEquipUid = 1;
 
-    // ミッションキー所持＆ミッション別挿入マップ（missionId -> keyUid）
+    // ミッションキー所持＆ミッション別挿入マップ（通常キー枠とUBERキー枠を完全分離）
     this.keys = [];
     this.insertedKeysByMission = {};
+    this.insertedUberKeysByMission = {};
     this.keyTutorialSeen = false;
     this.patchTutorialSeen = false;
 
@@ -932,6 +1537,20 @@ class EndgameManager {
     // 機体ロードアウトスロット
     this.loadouts = []; // [{ name, slots: { weapon1, weapon2, wing, booster, core } }]
 
+    // ストーリー通信既読・アーカイブ記録＆既読管理
+    this.seenStoryEvents = new Set();
+    this.readArchiveIds = new Set();
+    this.unlockedArchiveIds = new Set();
+    this.seenBossLines = {}; // { [missionId]: string[] } 一度表示された全セリフパターンを保存
+    this.seenUberBossLines = {}; // { [missionId]: string[] } UBERボス戦の全セリフパターンを保存
+    this.endlessBestWave = 0; // M12 エンドレスモード最高クリアウェーブ数
+    this.endlessBestBossKills = 0; // M12 エンドレスモード最高ボス撃破数
+
+    // コレクション＆戦績レコード＆節目演出既読管理
+    this.discoveredUniqueIds = new Set();
+    this.seenMilestoneCinematics = new Set();
+    this.combatRecords = this._createDefaultCombatRecords();
+
     // ルールベース・アイテムフィルター（装備・ミッションキー・MOD自動売却＆保護）
     this.itemFilter = { enabled: false, nextRuleNum: 1, rules: [] };
 
@@ -956,7 +1575,11 @@ class EndgameManager {
     }
   }
 
-  _save() {
+  _flushSave() {
+    if (this._saveTimer) {
+      clearTimeout(this._saveTimer);
+      this._saveTimer = null;
+    }
     try {
       const rcObj = {};
       for (const [k, setVal] of Object.entries(this.rankCleared)) {
@@ -969,6 +1592,7 @@ class EndgameManager {
           nextEquipUid: this.nextEquipUid,
           keys: this.keys,
           insertedKeysByMission: this.insertedKeysByMission,
+          insertedUberKeysByMission: this.insertedUberKeysByMission,
           keyTutorialSeen: this.keyTutorialSeen,
           patchTutorialSeen: this.patchTutorialSeen,
           equipment: this.equipment,
@@ -981,11 +1605,36 @@ class EndgameManager {
           modShopStock: this.modShopStock,
           modShopRerollCount: this.modShopRerollCount,
           loadouts: this.loadouts,
+          seenStoryEvents: Array.from(this.seenStoryEvents),
+          readArchiveIds: Array.from(this.readArchiveIds),
+          unlockedArchiveIds: Array.from(this.unlockedArchiveIds),
+          seenBossLines: this.seenBossLines,
+          seenUberBossLines: this.seenUberBossLines,
+          endlessBestWave: this.endlessBestWave,
+          endlessBestBossKills: this.endlessBestBossKills,
+          discoveredUniqueIds: Array.from(this.discoveredUniqueIds),
+          seenMilestoneCinematics: Array.from(this.seenMilestoneCinematics),
+          combatRecords: this.combatRecords,
         })
       );
     } catch {
       // ignore
     }
+  }
+
+  _save(immediate = false) {
+    if (immediate || typeof setTimeout !== 'function') {
+      this._flushSave();
+      return;
+    }
+    if (!this._unloadHookBound && typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+      this._unloadHookBound = true;
+      window.addEventListener('beforeunload', () => {
+        if (this._saveTimer) this._flushSave();
+      });
+    }
+    if (this._saveTimer) clearTimeout(this._saveTimer);
+    this._saveTimer = setTimeout(() => this._flushSave(), 140);
   }
 
   _load() {
@@ -1002,9 +1651,39 @@ class EndgameManager {
         const legacyKey = this.keys.find((k) => k.uid === d.insertedKeyUid);
         if (legacyKey) this.insertedKeysByMission[String(legacyKey.missionId)] = legacyKey.uid;
       }
+      if (d.insertedUberKeysByMission && typeof d.insertedUberKeysByMission === 'object') {
+        this.insertedUberKeysByMission = { ...d.insertedUberKeysByMission };
+      } else {
+        this.insertedUberKeysByMission = {};
+      }
+      // 旧セーブ互換：通常キー枠にUBERキーが入っていたらUBER別枠へ移行
+      for (const [mKey, uid] of Object.entries(this.insertedKeysByMission)) {
+        const k = this.keys.find((x) => x.uid === uid);
+        if (k && k.isUber) {
+          if (!this.insertedUberKeysByMission[mKey]) this.insertedUberKeysByMission[mKey] = uid;
+          delete this.insertedKeysByMission[mKey];
+        }
+      }
       if (typeof d.keyTutorialSeen === 'boolean') this.keyTutorialSeen = d.keyTutorialSeen;
       if (typeof d.patchTutorialSeen === 'boolean') this.patchTutorialSeen = d.patchTutorialSeen;
-      if (Array.isArray(d.equipment)) this.equipment = d.equipment;
+      if (Array.isArray(d.equipment)) {
+        this.equipment = d.equipment;
+        // ユニーク固有補正のバランス調整時に既存所持品の数値を新レンジへ自動クランプ
+        for (const eq of this.equipment) {
+          if (!eq || !eq.isUnique || !Array.isArray(eq.uniqueMods)) continue;
+          const uDef = UNIQUE_EQUIPMENT_CATALOG[eq.uniqueId];
+          if (!uDef || !Array.isArray(uDef.uniqueModDefs)) continue;
+          for (const um of eq.uniqueMods) {
+            const mDef = uDef.uniqueModDefs.find((x) => x.id === um.id);
+            if (!mDef) continue;
+            const lo = Math.min(mDef.min, mDef.max);
+            const hi = Math.max(mDef.min, mDef.max);
+            if (typeof um.value === 'number' && (um.value < lo || um.value > hi)) {
+              um.value = Math.max(lo, Math.min(hi, um.value));
+            }
+          }
+        }
+      }
       if (d.equippedSlots && typeof d.equippedSlots === 'object') {
         this.equippedSlots = {
           weapon1: d.equippedSlots.weapon1 || null,
@@ -1025,6 +1704,33 @@ class EndgameManager {
         this.claimedMilestones = new Set(d.claimedMilestones.map(Number));
       }
       if (typeof d.stargazerPoints === 'number') this.stargazerPoints = Math.max(0, Math.floor(d.stargazerPoints));
+      if (Array.isArray(d.seenStoryEvents)) {
+        this.seenStoryEvents = new Set(d.seenStoryEvents.map(String));
+      }
+      if (Array.isArray(d.readArchiveIds)) {
+        this.readArchiveIds = new Set(d.readArchiveIds.map(String));
+      }
+      if (Array.isArray(d.unlockedArchiveIds)) {
+        this.unlockedArchiveIds = new Set(d.unlockedArchiveIds.map(String));
+      }
+      if (d.seenBossLines && typeof d.seenBossLines === 'object') {
+        const clean = {};
+        for (const [k, arr] of Object.entries(d.seenBossLines)) {
+          if (Array.isArray(arr)) {
+            clean[String(k)] = Array.from(new Set(arr.map(String).filter(Boolean)));
+          }
+        }
+        this.seenBossLines = clean;
+      }
+      if (d.seenUberBossLines && typeof d.seenUberBossLines === 'object') {
+        const cleanU = {};
+        for (const [k, arr] of Object.entries(d.seenUberBossLines)) {
+          if (Array.isArray(arr)) {
+            cleanU[String(k)] = Array.from(new Set(arr.map(String).filter(Boolean)));
+          }
+        }
+        this.seenUberBossLines = cleanU;
+      }
       if (d.patches && typeof d.patches === 'object') {
         for (const k of Object.keys(this.patches)) {
           if (typeof d.patches[k] === 'number' && Number.isFinite(d.patches[k])) {
@@ -1047,9 +1753,53 @@ class EndgameManager {
       if (Array.isArray(d.modShopStock)) this.modShopStock = d.modShopStock;
       if (typeof d.modShopRerollCount === 'number') this.modShopRerollCount = Math.max(0, Math.floor(d.modShopRerollCount));
       if (Array.isArray(d.loadouts)) this.loadouts = d.loadouts;
+      if (typeof d.endlessBestWave === 'number' && Number.isFinite(d.endlessBestWave)) {
+        this.endlessBestWave = Math.max(0, Math.floor(d.endlessBestWave));
+      }
+      if (typeof d.endlessBestBossKills === 'number' && Number.isFinite(d.endlessBestBossKills)) {
+        this.endlessBestBossKills = Math.max(0, Math.floor(d.endlessBestBossKills));
+      }
+      if (Array.isArray(d.discoveredUniqueIds)) {
+        this.discoveredUniqueIds = new Set(d.discoveredUniqueIds.map(String));
+      }
+      // 既存の所持ユニーク・アーカイブ解放済みユニークも自動同期
+      for (const eq of this.equipment) {
+        if (eq && eq.isUnique && eq.uniqueId) this.discoveredUniqueIds.add(eq.uniqueId);
+      }
+      for (const aid of this.unlockedArchiveIds) {
+        if (typeof aid === 'string' && aid.startsWith('UNIQ-')) {
+          this.discoveredUniqueIds.add(aid.slice(5));
+        }
+      }
+      if (Array.isArray(d.seenMilestoneCinematics)) {
+        this.seenMilestoneCinematics = new Set(d.seenMilestoneCinematics.map(String));
+      }
+      if (d.combatRecords && typeof d.combatRecords === 'object') {
+        const baseRec = this._createDefaultCombatRecords();
+        this.combatRecords = {
+          ...baseRec,
+          ...d.combatRecords,
+          missions: { ...(d.combatRecords.missions || {}) },
+          stargazerClears: { ...(d.combatRecords.stargazerClears || {}) },
+        };
+      }
     } catch {
       // ignore
     }
+  }
+
+  _createDefaultCombatRecords() {
+    return {
+      totalRuns: 0,
+      totalClears: 0,
+      totalKills: 0,
+      totalParries: 0,
+      bestParryChain: 0,
+      bestPeakDps: 0,
+      totalPlaySeconds: 0,
+      missions: {},
+      stargazerClears: {},
+    };
   }
 
   _ensureStarterEquipment() {
@@ -1134,6 +1884,7 @@ class EndgameManager {
     this.nextEquipUid = 1;
     this.keys = [];
     this.insertedKeysByMission = {};
+    this.insertedUberKeysByMission = {};
     this.keyTutorialSeen = false;
     this.patchTutorialSeen = false;
     this.equipment = [];
@@ -1146,6 +1897,16 @@ class EndgameManager {
     this.modShopStock = [];
     this.modShopRerollCount = 0;
     this.loadouts = [];
+    this.seenStoryEvents.clear();
+    this.readArchiveIds.clear();
+    this.unlockedArchiveIds.clear();
+    this.seenBossLines = {};
+    this.seenUberBossLines = {};
+    this.endlessBestWave = 0;
+    this.endlessBestBossKills = 0;
+    this.discoveredUniqueIds.clear();
+    this.seenMilestoneCinematics.clear();
+    this.combatRecords = this._createDefaultCombatRecords();
     try {
       localStorage.removeItem(ENDGAME_SAVE_KEY);
     } catch {
@@ -1181,6 +1942,15 @@ class EndgameManager {
 
   getEquipmentDisplayName(item) {
     if (!item) return 'なし';
+    const uDef = getUniqueDef(item);
+    if (uDef) {
+      const enh = item.enhanceLevel > 0 ? ` +${item.enhanceLevel}` : '';
+      const totalCount =
+        (Array.isArray(item.uniqueMods) ? item.uniqueMods.length : 0) +
+        (Array.isArray(item.affixes) ? item.affixes.length : 0);
+      const countTag = totalCount > 0 ? `（${totalCount}）` : '';
+      return `★ ${uDef.name}${enh}${countTag}`;
+    }
     const base = this.getBaseCatalogItem(item.baseId);
     const baseName = base ? base.shortName || base.name : item.baseId;
     const enh = item.enhanceLevel > 0 ? ` +${item.enhanceLevel}` : '';
@@ -1192,23 +1962,24 @@ class EndgameManager {
   getEquipmentSellPrice(item) {
     if (!item) return 0;
     const affixes = Array.isArray(item.affixes) ? item.affixes : [];
-    let val = 35;
+    let val = item.isUnique ? 1200 : 35;
     for (const a of affixes) {
       const tierMult = Math.max(1, 6 - (a.tier || 5)); // T5=1 .. T1=5
       val += 30 * tierMult;
     }
-    if (affixes.length >= 6) val *= 2;
+    const totalMods = affixes.length + (Array.isArray(item.uniqueMods) ? item.uniqueMods.length : 0);
+    if (totalMods >= 6) val *= 2;
     val += (item.enhanceLevel || 0) * 120;
     return Math.round(val);
   }
 
   getEquipmentBestTier(item) {
-    if (!item || !Array.isArray(item.affixes) || item.affixes.length === 0) return 6;
+    if (!item || !Array.isArray(item.affixes) || item.affixes.length === 0) return item?.isUnique ? 1 : 6;
     return Math.min(...item.affixes.map((a) => a.tier || 5));
   }
 
   /**
-   * ローカル武器補正（ベース攻撃力最大+160% / ベース攻撃速度最大+25%）および
+   * ローカル武器補正（ベース攻撃力最大+160% / ベース攻撃速度最大+25% / ユニーク固有ローカル補正）および
    * 武器強化（+15%複利）を反映した実効武器スペックを返す
    */
   getEffectiveWeaponSpec(itemOrBaseId) {
@@ -1225,6 +1996,12 @@ class EndgameManager {
 
     let localDmgPct = 0;
     let localSpdPct = 0;
+    let fixedMagazineSize = null;
+    let lastRoundDmgMorePct = 0;
+    let localHeatSpeedMorePct = 0;
+    let localHeatEnergyCostIncPct = 0;
+    let canEquipInGunSlot = false;
+
     const enhanceLevel = item ? Math.max(0, Math.floor(item.enhanceLevel || 0)) : 0;
     if (item && Array.isArray(item.affixes)) {
       for (const a of item.affixes) {
@@ -1232,10 +2009,23 @@ class EndgameManager {
         if (a.id === 'localBaseSpeedPct') localSpdPct += Number(a.value) || 0;
       }
     }
+    if (item && item.isUnique && Array.isArray(item.uniqueMods)) {
+      for (const um of item.uniqueMods) {
+        const v = Number(um.value) || 0;
+        if (um.id === 'localBaseDamagePct') localDmgPct += v;
+        else if (um.id === 'localBaseSpeedPct') localSpdPct += v;
+        else if (um.id === 'localMagazineFixed1') fixedMagazineSize = 1;
+        else if (um.id === 'localLastRoundDmgMorePct') lastRoundDmgMorePct += v;
+        else if (um.id === 'localHeatSpeedMorePct') localHeatSpeedMorePct += v;
+        else if (um.id === 'localHeatEnergyCostIncPct') localHeatEnergyCostIncPct += v;
+        else if (um.id === 'canEquipInGunSlot') canEquipInGunSlot = true;
+      }
+    }
 
-    const dmgMult = (1 + localDmgPct / 100) * getEnhanceDamageMult(enhanceLevel);
-    const spdMult = 1 + localSpdPct / 100;
+    const dmgMult = Math.max(0.05, 1 + localDmgPct / 100) * getEnhanceDamageMult(enhanceLevel);
+    const spdMult = Math.max(0.05, 1 + localSpdPct / 100);
 
+    const uDef = getUniqueDef(item);
     const spec = { ...base };
     spec.rawBaseDamage = base.damage || 0;
     spec.damage = (base.damage || 0) * dmgMult;
@@ -1245,7 +2035,18 @@ class EndgameManager {
     spec.enhanceLevel = enhanceLevel;
     spec.equipUid = item ? item.uid : null;
     spec.displayName = item ? this.getEquipmentDisplayName(item) : base.shortName || base.name;
+    spec.isUnique = Boolean(uDef);
+    spec.uniqueId = uDef ? uDef.id : null;
+    spec.goldPart = uDef ? uDef.goldPart : null;
+    spec.fixedMagazineSize = fixedMagazineSize;
+    spec.lastRoundDmgMorePct = lastRoundDmgMorePct;
+    spec.localHeatSpeedMorePct = localHeatSpeedMorePct;
+    spec.localHeatEnergyCostIncPct = localHeatEnergyCostIncPct;
+    spec.canEquipInGunSlot = canEquipInGunSlot;
 
+    if (fixedMagazineSize !== null) {
+      spec.magazineSize = fixedMagazineSize;
+    }
     if (spec.baseCycleTime) spec.baseCycleTime = base.baseCycleTime / spdMult;
     if (spec.fireInterval) spec.fireInterval = base.fireInterval / spdMult;
     if (spec.tickInterval) spec.tickInterval = base.tickInterval / spdMult;
@@ -1255,9 +2056,9 @@ class EndgameManager {
   // ==========================================================
   // 装備生成・所持管理・装備切替・売却
   // ==========================================================
-  _buildEquipmentObject(slot, baseId, rank = 0, affixes = [], enhanceLevel = 0, isNew = true) {
+  _buildEquipmentObject(slot, baseId, rank = 0, affixes = [], enhanceLevel = 0, isNew = true, uniqueMeta = null) {
     const uidNum = this.nextEquipUid++;
-    return {
+    const obj = {
       uid: `EQ-${uidNum}`,
       order: uidNum,
       slot,
@@ -1268,6 +2069,120 @@ class EndgameManager {
       extraModCells: [],
       isNew: Boolean(isNew),
     };
+    if (uniqueMeta && uniqueMeta.uniqueId) {
+      obj.isUnique = true;
+      obj.uniqueId = uniqueMeta.uniqueId;
+      obj.uniqueMods = Array.isArray(uniqueMeta.uniqueMods) ? uniqueMeta.uniqueMods : [];
+    }
+    return obj;
+  }
+
+  /**
+   * ユニーク装備の生成（固有1〜2補正を固定ロール ＋ 残り枠を通常装備と同様にランダムロール）
+   */
+  generateUniqueEquipment(uniqueId = null, rank = MAX_KEY_RANK, opts = {}) {
+    const uDef =
+      (uniqueId && UNIQUE_EQUIPMENT_CATALOG[uniqueId]) ||
+      UNIQUE_EQUIPMENT_LIST[Math.floor(Math.random() * UNIQUE_EQUIPMENT_LIST.length)];
+    if (!uDef) return null;
+
+    const r = Math.max(1, Math.min(MAX_KEY_RANK, Math.floor(rank) || MAX_KEY_RANK));
+    const bonuses = this.getMilestoneBonuses();
+    const uniqueMods = (uDef.uniqueModDefs || []).map((mDef) => ({
+      id: mDef.id,
+      value: rollUniqueModValue(mDef, Boolean(opts.maxUniqueRoll)),
+    }));
+    const maxNormal = Math.max(1, 6 - uniqueMods.length);
+
+    let affixes = [];
+    if (Array.isArray(opts.forceAffixIds) && opts.forceAffixIds.length > 0) {
+      const seen = new Set();
+      for (const id of opts.forceAffixIds) {
+        if (seen.has(id)) continue;
+        const aDef = EQUIP_AFFIX_MAP[id];
+        if (!aDef) continue;
+        if (aDef.weaponOnly && uDef.slot !== 'weapon1' && uDef.slot !== 'weapon2') continue;
+        const t1 = aDef.tiers.find((x) => x.tier === 1) || aDef.tiers[aDef.tiers.length - 1];
+        const val = aDef.decimals ? Number(t1.max.toFixed(aDef.decimals)) : Math.round(t1.max);
+        affixes.push({ id: aDef.id, tier: 1, value: val });
+        seen.add(id);
+        if (affixes.length >= maxNormal) break;
+      }
+    } else {
+      const rolledTotal =
+        opts.forceAffixCount !== undefined
+          ? Math.max(0, Math.min(maxNormal, Math.floor(opts.forceAffixCount)))
+          : Math.min(maxNormal, Math.max(2, rollEquipAffixCount(r, bonuses.sixAffixMult) - uniqueMods.length + 1));
+
+      const eligiblePool = EQUIP_AFFIX_POOL.filter((a) => isAffixAllowedForEquipment(a, uDef.baseId, uDef.slot));
+      const usedIds = this._getUniqueExcludedAffixIds(uniqueMods);
+      for (let i = 0; i < rolledTotal; i++) {
+        const remaining = eligiblePool.filter((a) => !usedIds.has(a.id));
+        if (remaining.length === 0) break;
+        const picked = remaining[rollWeightedIndex(remaining.map((a) => a.weight || 8))];
+        usedIds.add(picked.id);
+        const tier =
+          opts.forceTier !== undefined
+            ? Math.max(1, Math.min(5, Math.floor(opts.forceTier)))
+            : rollEquipAffixTier(r, bonuses.highTierBonusPct + (opts.bonusHighTierPct || 15));
+        const value = rollAffixValueForTier(picked, tier);
+        affixes.push({ id: picked.id, tier, value });
+      }
+    }
+
+    affixes.sort((a, b) => {
+      const da = EQUIP_AFFIX_MAP[a.id];
+      const db = EQUIP_AFFIX_MAP[b.id];
+      if (Boolean(da?.isLocal) !== Boolean(db?.isLocal)) return da?.isLocal ? -1 : 1;
+      return (a.tier || 5) - (b.tier || 5);
+    });
+
+    const item = this._buildEquipmentObject(
+      uDef.slot,
+      uDef.baseId,
+      r,
+      affixes,
+      opts.enhanceLevel || 0,
+      opts.isNew !== false,
+      { uniqueId: uDef.id, uniqueMods }
+    );
+    if (opts.unlockAllModCells && (uDef.slot === 'weapon1' || uDef.slot === 'weapon2')) {
+      item.extraModCells = ['2,0', '2,1', '2,2', '2,3'];
+    }
+    this.equipment.push(item);
+    this.unlockedArchiveIds.add(`UNIQ-${uDef.id}`);
+    this.discoveredUniqueIds.add(uDef.id);
+    this._save();
+    this._emit();
+    return item;
+  }
+
+  /**
+   * テストモード用：指定ユニーク1個をコンセプト理想T1補正＋最大ユニークロールで生成
+   */
+  generateConceptUniqueTestItem(uniqueId) {
+    const uDef = UNIQUE_EQUIPMENT_CATALOG[uniqueId];
+    if (!uDef) return null;
+    const isWeapon = uDef.slot === 'weapon1' || uDef.slot === 'weapon2';
+    return this.generateUniqueEquipment(uDef.id, MAX_KEY_RANK, {
+      maxUniqueRoll: true,
+      forceAffixIds: uDef.testAffixIds || [],
+      enhanceLevel: uDef.testEnhance || 0,
+      unlockAllModCells: isWeapon,
+      isNew: true,
+    });
+  }
+
+  /**
+   * テストモード用：全24種ユニーク装備一式（各コンセプトに揃えた理想T1補正・武器+10・MOD全12枠）を一括生成
+   */
+  generateAllUniqueTestSet() {
+    const created = [];
+    for (const uDef of UNIQUE_EQUIPMENT_LIST) {
+      const it = this.generateConceptUniqueTestItem(uDef.id);
+      if (it) created.push(it);
+    }
+    return created;
   }
 
   ensureBaseWeaponOwned(baseId) {
@@ -1375,13 +2290,26 @@ class EndgameManager {
     const item = this.getEquipmentByUid(uid);
     if (!item) return { ok: false, reason: 'not_found' };
 
-    // 通常は同一スロットのみ。SM-67二丁時は weapon1 に weapon2(機銃) を装備可能
+    // 通常は同一スロットのみ。SM-67二丁時は weapon1 に weapon2(機銃) を装備可能。
+    // ユニークセイバー「ゼファルクス」は weapon2（機銃スロット）にも装備可能。
     const validForSlot =
-      item.slot === slot || (allowDualGun && slot === 'weapon1' && item.slot === 'weapon2');
+      item.slot === slot ||
+      (allowDualGun && slot === 'weapon1' && item.slot === 'weapon2') ||
+      (slot === 'weapon2' && isGunSlotSaberItem(item));
     if (!validForSlot) return { ok: false, reason: 'slot_mismatch' };
 
-    // すでに別スロットに装備中ならスワップ
+    // 熱武器（ビーム）とゼファルクス（機銃スロット装備セイバー）の同時装備は不可（近接不可のためエラーを返す）
     const otherSlot = this.getEquippedSlotOf(uid);
+    const curW1 = otherSlot === 'weapon1' ? null : this.getEquippedItem('weapon1');
+    const curW2 = otherSlot === 'weapon2' ? null : this.getEquippedItem('weapon2');
+    if (slot === 'weapon2' && isGunSlotSaberItem(item) && curW1 && curW1.baseId === 'beam') {
+      return { ok: false, reason: 'incompatible_with_heat_weapon' };
+    }
+    if (slot === 'weapon1' && item.baseId === 'beam' && curW2 && isGunSlotSaberItem(curW2)) {
+      return { ok: false, reason: 'incompatible_with_dual_saber' };
+    }
+
+    // すでに別スロットに装備中ならスワップ
     if (otherSlot && otherSlot !== slot) {
       this.equippedSlots[otherSlot] = null;
     }
@@ -1463,10 +2391,23 @@ class EndgameManager {
     const prevDodgeCdInc = stats.dodgeCooldownEff ? stats.dodgeCooldownEff.inc : 0;
     const prevDodgeCdMore = stats.dodgeCooldownEff ? stats.dodgeCooldownEff.more : 1;
     const prevMoveInc = stats.moveSpeed ? stats.moveSpeed.inc : 0;
+    const prevMoveMore = stats.moveSpeed ? stats.moveSpeed.more : 1;
     const prevMaxEnInc = stats.maxEnergy ? stats.maxEnergy.inc : 0;
     const prevMaxEnMore = stats.maxEnergy ? stats.maxEnergy.more : 1;
 
-    // 1. 装備5箇所のグローバル補正（フレーム固有ベース補正＋ランダム補正）
+    // 装備中のユニーク金色ビジュアル部位マップを初期化
+    stats.goldVisualParts = {
+      saber: false,
+      rifle: false,
+      missile: false,
+      pulse: false,
+      beam: false,
+      wing: false,
+      booster: false,
+      core: false,
+    };
+
+    // 1. 装備5箇所のグローバル補正（フレーム固有ベース補正＋ランダム補正＋ユニーク固有補正）
     const applyEquipModEntry = (entry) => {
       const def = EQUIP_AFFIX_MAP[entry.id];
       if (!def || def.isLocal || !def.target) return;
@@ -1482,12 +2423,109 @@ class EndgameManager {
       }
     };
 
+    const applyUniqueModEntry = (um) => {
+      if (!um || !um.id) return;
+      const val = Number(um.value) || 0;
+      switch (um.id) {
+        case 'meleeEnergyCostRedPct':
+          applyBucket(stats.meleeEnergyCost, 'inc', -val);
+          break;
+        case 'triggerHappyGainAdd':
+          stats.triggerHappyGainAdd = (stats.triggerHappyGainAdd || 0) + val;
+          break;
+        case 'mentalScarSelfDmgLessPct':
+          stats.mentalScarSelfDmgMult = (stats.mentalScarSelfDmgMult ?? 1) * Math.max(0.05, 1 - val / 100);
+          break;
+        case 'rifleBounceDmgMorePct':
+          stats.rifleBounceDmgMorePct = (stats.rifleBounceDmgMorePct || 0) + val;
+          break;
+        case 'rifleBounceSpeedMorePct':
+          stats.rifleBounceSpeedMorePct = (stats.rifleBounceSpeedMorePct || 0) + val;
+          break;
+        case 'aftershockCooldownRedSec':
+          stats.aftershockCooldownRedSec = (stats.aftershockCooldownRedSec || 0) + val;
+          break;
+        case 'mirageMaxAdd':
+          stats.mirageMaxAdd = (stats.mirageMaxAdd || 0) + val;
+          break;
+        case 'freeAmmoChancePctUnique':
+          stats.freeAmmoChancePct = (stats.freeAmmoChancePct || 0) + val;
+          break;
+        case 'uniqueCritChanceIncPct':
+          applyBucket(stats.critChance, 'inc', val);
+          break;
+        case 'uniqueCritMultLocked100':
+          stats.critMultLocked100 = true;
+          break;
+        case 'uniqueHeatLeechHighestPct':
+          stats.heatLeechHighestPct = (stats.heatLeechHighestPct || 0) + val;
+          break;
+        case 'heatCritGrantsIncinerator':
+          stats.heatCritGrantsIncinerator = true;
+          break;
+        case 'dodgeCountsAsEvade':
+          stats.dodgeCountsAsEvade = true;
+          break;
+        case 'evadeBreakWave':
+          stats.evadeBreakWave = true;
+          break;
+        case 'uTurnParryBarrier':
+          stats.uTurnParryBarrier = true;
+          break;
+        case 'cannotDodge':
+          stats.cannotDodge = true;
+          break;
+        case 'uniqueEnergyRegenPctPerSec':
+          stats.energyRegenPctPerSec = (stats.energyRegenPctPerSec || 0) + val;
+          break;
+        case 'uniqueMoveSpeedMorePct':
+          applyBucket(stats.moveSpeed, 'more', val);
+          break;
+        case 'uniqueMoveSpeedLessPct':
+          applyBucket(stats.moveSpeed, 'more', -val);
+          break;
+        case 'uniqueMaxHpFlat':
+          applyBucket(stats.maxHp, 'flat', val);
+          break;
+        case 'allChargeMaxAdd':
+          stats.masterChargeMax = (stats.masterChargeMax || 3) + val;
+          stats.championChargeMax = (stats.championChargeMax || 3) + val;
+          stats.ironChargeMax = (stats.ironChargeMax || 3) + val;
+          break;
+        case 'immuneToAilmentEffects':
+          stats.immuneToAilmentEffects = true;
+          break;
+        case 'selfAlwaysTraumaMagnet':
+          stats.selfAlwaysTraumaMagnet = true;
+          break;
+        case 'modEffectMorePct':
+          stats.modEffectMorePct = (stats.modEffectMorePct || 0) + val;
+          break;
+        default:
+          break;
+      }
+    };
+
     for (const slot of ['weapon1', 'weapon2', 'wing', 'booster', 'core']) {
       const item = this.getEquippedItem(slot);
       if (!item) continue;
+      // 機銃装備不可(noGunAllowed)時は通常の機銃スロット2をスキップ（ゼファルクスはセイバーなので有効）
+      if (slot === 'weapon2' && stats.noGunAllowed && !isGunSlotSaberItem(item)) continue;
+      const uDef = getUniqueDef(item);
+      if (uDef && uDef.goldPart && stats.goldVisualParts[uDef.goldPart] !== undefined) {
+        // ゼファルクスを機銃スロット(weapon2)に装備した場合、武器1の通常セイバーは元の色のまま維持する
+        if (uDef.goldPart === 'saber' && slot === 'weapon2') {
+          stats.goldVisualParts.dualSaber = true;
+        } else {
+          stats.goldVisualParts[uDef.goldPart] = true;
+        }
+      }
       // フレーム装備（翼・ブースター・コア）のランク連動固有ベース性能
       const implicits = getEquipmentImplicits(item);
       for (const imp of implicits) applyEquipModEntry(imp);
+      if (item.isUnique && Array.isArray(item.uniqueMods)) {
+        for (const um of item.uniqueMods) applyUniqueModEntry(um);
+      }
       if (Array.isArray(item.affixes)) {
         for (const affix of item.affixes) applyEquipModEntry(affix);
       }
@@ -1573,8 +2611,13 @@ class EndgameManager {
       }
     }
     const dMoveInc = (stats.moveSpeed ? stats.moveSpeed.inc : 0) - prevMoveInc;
-    if (stats.moveSpeedToAttackSpeedRatioPct > 0 && dMoveInc !== 0) {
-      applyBucket(stats.allAttackSpeed, 'inc', dMoveInc * (stats.moveSpeedToAttackSpeedRatioPct / 100));
+    const dMoveMoreRatio = prevMoveMore > 0 ? (stats.moveSpeed ? stats.moveSpeed.more : 1) / prevMoveMore : 1;
+    if (stats.moveSpeedToAttackSpeedRatioPct > 0) {
+      const ratio = stats.moveSpeedToAttackSpeedRatioPct / 100;
+      if (dMoveInc !== 0) applyBucket(stats.allAttackSpeed, 'inc', dMoveInc * ratio);
+      if (Math.abs(dMoveMoreRatio - 1) > 0.0001) {
+        applyBucket(stats.allAttackSpeed, 'more', (dMoveMoreRatio - 1) * 100 * ratio);
+      }
     }
     const dMaxEnInc = (stats.maxEnergy ? stats.maxEnergy.inc : 0) - prevMaxEnInc;
     const dMaxEnMoreRatio = prevMaxEnMore > 0 ? (stats.maxEnergy ? stats.maxEnergy.more : 1) / prevMaxEnMore : 1;
@@ -1659,6 +2702,7 @@ class EndgameManager {
       missionId: mId,
       rank: r,
       mods,
+      isUber: false,
       isNew: true,
     };
     this.keys.push(keyObj);
@@ -1667,8 +2711,62 @@ class EndgameManager {
     return keyObj;
   }
 
+  /**
+   * UBERキー生成（対象：M2 / M3 / M5 / M6 / M8 / M10 / M11 のみ・補正なし・消費型）
+   */
+  createUberKey(missionId) {
+    const mId = Math.max(1, Math.min(11, Math.floor(Number(missionId) || 2)));
+    if (!UBER_BOSS_MISSIONS.has(mId)) return null;
+    const uidNum = this.nextKeyUid++;
+    const keyObj = {
+      uid: `KEY-${uidNum}`,
+      order: uidNum,
+      missionId: mId,
+      rank: MAX_KEY_RANK,
+      mods: [],
+      isUber: true,
+      isNew: true,
+    };
+    this.keys.push(keyObj);
+    this._save();
+    this._emit();
+    return keyObj;
+  }
+
+  /**
+   * 消費型キー（UBERキー）を出撃時に消費して所持一覧から削除する。
+   * 同種のUBERキーがまだ所持欄にある場合、自動で次のUBERキーをUBER枠へ再挿入する。
+   */
+  consumeKey(uid) {
+    const k = this.getKeyByUid(uid);
+    if (!k) return null;
+    const snap = { ...k, mods: Array.isArray(k.mods) ? k.mods.slice() : [] };
+    const wasUber = Boolean(k.isUber);
+    const mId = k.missionId;
+    this.deleteKey(uid);
+    if (wasUber) {
+      const nextSameUber = this.keys.find((x) => x.isUber && x.missionId === mId);
+      if (nextSameUber) {
+        this.insertedUberKeysByMission[String(mId)] = nextSameUber.uid;
+        nextSameUber.isNew = false;
+        this._save();
+        this._emit();
+      }
+    }
+    return snap;
+  }
+
   getKeyByUid(uid) {
     return this.keys.find((k) => k.uid === uid) || null;
+  }
+
+  getUberKeysForMission(missionId) {
+    const mId = Math.floor(Number(missionId) || 0);
+    return this.keys.filter((k) => k.isUber && k.missionId === mId);
+  }
+
+  getUberKeyCountForMission(missionId) {
+    return this.getUberKeysForMission(missionId).length;
   }
 
   getInsertedKeyForMission(missionId) {
@@ -1676,16 +2774,56 @@ class EndgameManager {
     const uid = this.insertedKeysByMission[mKey];
     if (!uid) return null;
     const found = this.getKeyByUid(uid);
-    if (!found || found.missionId !== Number(mKey)) {
+    if (!found || found.isUber || found.missionId !== Number(mKey)) {
       delete this.insertedKeysByMission[mKey];
       return null;
     }
     return found;
   }
 
+  getInsertedUberKeyForMission(missionId) {
+    const mKey = String(Math.floor(Number(missionId) || 0));
+    const uid = this.insertedUberKeysByMission[mKey];
+    if (!uid) return null;
+    const found = this.getKeyByUid(uid);
+    if (!found || !found.isUber || found.missionId !== Number(mKey)) {
+      delete this.insertedUberKeysByMission[mKey];
+      return null;
+    }
+    return found;
+  }
+
+  /**
+   * 出撃時に実際に適用されるキー（UBER枠がONならUBERキー優先、OFFなら通常キー枠）
+   */
+  getEffectiveKeyForMission(missionId) {
+    return this.getInsertedUberKeyForMission(missionId) || this.getInsertedKeyForMission(missionId);
+  }
+
+  toggleUberKeyForMission(missionId) {
+    const mId = Math.floor(Number(missionId) || 0);
+    const mKey = String(mId);
+    const cur = this.getInsertedUberKeyForMission(mId);
+    if (cur) {
+      delete this.insertedUberKeysByMission[mKey];
+      this._save();
+      this._emit();
+      return { active: false, key: null };
+    }
+    const nextUber = this.keys.find((k) => k.isUber && k.missionId === mId);
+    if (!nextUber) return { active: false, key: null };
+    this.insertedUberKeysByMission[mKey] = nextUber.uid;
+    nextUber.isNew = false;
+    this._save();
+    this._emit();
+    return { active: true, key: nextUber };
+  }
+
   getInsertedKeysList() {
     const out = [];
     for (let m = 1; m <= 11; m++) {
+      const uk = this.getInsertedUberKeyForMission(m);
+      if (uk) out.push(uk);
       const k = this.getInsertedKeyForMission(m);
       if (k) out.push(k);
     }
@@ -1694,12 +2832,15 @@ class EndgameManager {
 
   isKeyInserted(uid) {
     if (!uid) return false;
-    return Object.values(this.insertedKeysByMission).includes(uid);
+    return (
+      Object.values(this.insertedKeysByMission).includes(uid) ||
+      Object.values(this.insertedUberKeysByMission).includes(uid)
+    );
   }
 
   getInsertedKey(missionId = null) {
     if (missionId !== null && missionId !== undefined) {
-      return this.getInsertedKeyForMission(missionId);
+      return this.getEffectiveKeyForMission(missionId);
     }
     const list = this.getInsertedKeysList();
     return list.length > 0 ? list[0] : null;
@@ -1708,13 +2849,18 @@ class EndgameManager {
   insertKey(uid) {
     if (!uid) {
       this.insertedKeysByMission = {};
+      this.insertedUberKeysByMission = {};
       this._save();
       this._emit();
       return null;
     }
     const k = this.getKeyByUid(uid);
     if (!k) return null;
-    this.insertedKeysByMission[String(k.missionId)] = k.uid;
+    if (k.isUber) {
+      this.insertedUberKeysByMission[String(k.missionId)] = k.uid;
+    } else {
+      this.insertedKeysByMission[String(k.missionId)] = k.uid;
+    }
     k.isNew = false;
     this._save();
     this._emit();
@@ -1732,9 +2878,26 @@ class EndgameManager {
     return false;
   }
 
+  ejectUberKeyForMission(missionId) {
+    const mKey = String(Math.floor(Number(missionId) || 0));
+    if (this.insertedUberKeysByMission[mKey]) {
+      delete this.insertedUberKeysByMission[mKey];
+      this._save();
+      this._emit();
+      return true;
+    }
+    return false;
+  }
+
   ejectAllKeys() {
-    if (Object.keys(this.insertedKeysByMission).length === 0) return;
+    if (
+      Object.keys(this.insertedKeysByMission).length === 0 &&
+      Object.keys(this.insertedUberKeysByMission).length === 0
+    ) {
+      return;
+    }
     this.insertedKeysByMission = {};
+    this.insertedUberKeysByMission = {};
     this._save();
     this._emit();
   }
@@ -1742,6 +2905,9 @@ class EndgameManager {
   deleteKey(uid) {
     for (const [mKey, val] of Object.entries(this.insertedKeysByMission)) {
       if (val === uid) delete this.insertedKeysByMission[mKey];
+    }
+    for (const [mKey, val] of Object.entries(this.insertedUberKeysByMission)) {
+      if (val === uid) delete this.insertedUberKeysByMission[mKey];
     }
     const before = this.keys.length;
     this.keys = this.keys.filter((k) => k.uid !== uid);
@@ -1755,6 +2921,9 @@ class EndgameManager {
 
   getKeyDisplayName(keyObj) {
     if (!keyObj) return 'なし';
+    if (keyObj.isUber) {
+      return `★ UBER M${keyObj.missionId}キー`;
+    }
     const mc = Array.isArray(keyObj.mods) ? keyObj.mods.length : 0;
     return `M${keyObj.missionId}キー Rank ${toRoman(keyObj.rank)}${mc > 0 ? ` (${mc})` : ''}`;
   }
@@ -1788,10 +2957,13 @@ class EndgameManager {
    * ・上位ランクキーは同ランクのコンプ率が高まるほど出現しやすくなる
    * ・占領ミッション（M9）の占領達成時は確定で1個以上ドロップ
    */
-  rollKeyDrop(sourceType, currentMissionId, currentRank) {
+  rollKeyDrop(sourceType, currentMissionId, currentRank, keyScaling = null) {
     if (!(currentRank >= 1)) return [];
     const bonuses = this.getMilestoneBonuses();
-    const keyBonusMult = 1 + bonuses.keyDropPct / 100;
+    // ビーコン起動時は上位ランク昇格率には触れず、キードロップ量のみ大幅増幅（出現率1/3・報酬3倍バランス）
+    const odStacks = keyScaling?.overdriveStacks || (keyScaling?.overdriveActive ? 1 : 0);
+    const odKeyMult = odStacks >= 2 ? 6.0 : odStacks === 1 ? 3.6 : 1;
+    const keyBonusMult = (1 + bonuses.keyDropPct / 100) * (keyScaling?.keyDropMult || 1) * odKeyMult;
 
     const pickTargetMission = (targetRank) => {
       // 未クリア＆未所持のキーを最優先、次いで未クリアの別ミッションを強く優先
@@ -1831,44 +3003,44 @@ class EndgameManager {
       return 1 + Math.floor(Math.random() * 11);
     };
 
+    // 上位ランク昇格率は常に同ランク制覇率ルールに従う（ビーコンでランク進捗が乱れないようにする）
     const upChance = this.getUpperRankKeyChance(currentRank, sourceType);
     const rollOneKey = () => {
       const nextRank = currentRank < MAX_KEY_RANK && Math.random() < upChance ? currentRank + 1 : currentRank;
-      return this.createMissionKey(pickTargetMission(nextRank), nextRank);
+      const targetMission = pickTargetMission(nextRank);
+      // ランクXVIでボスミッションキー（M2/3/5/6/8/10/11）がドロップする際、低確率でUBERキーへ変異
+      if (nextRank === MAX_KEY_RANK && UBER_BOSS_MISSIONS.has(targetMission) && Math.random() < UBER_KEY_MUTATION_CHANCE) {
+        return this.createUberKey(targetMission);
+      }
+      return this.createMissionKey(targetMission, nextRank);
+    };
+    const pushCount = (effChance) => {
+      const whole = Math.floor(effChance);
+      for (let i = 0; i < whole; i++) drops.push(rollOneKey());
+      if (Math.random() < effChance - whole) drops.push(rollOneKey());
     };
 
     const drops = [];
     if (sourceType === 'capture_zone') {
       // 占領ミッションで占領を行った際、確定で1個以上のキーがドロップ！
       drops.push(rollOneKey());
-      if (Math.random() < 0.3 * keyBonusMult) {
-        drops.push(rollOneKey());
-      }
+      pushCount(0.3 * keyBonusMult);
       return drops;
     }
 
     if (sourceType === 'boss' || sourceType === 'mission_clear') {
-      const chance = (sourceType === 'boss' ? 0.55 : 0.48) * keyBonusMult;
-      if (Math.random() < chance) {
-        drops.push(rollOneKey());
-      }
-      if (Math.random() < 0.12 * keyBonusMult) {
-        drops.push(rollOneKey());
-      }
+      const baseChance = sourceType === 'boss' ? 0.55 : 0.48;
+      pushCount((baseChance + 0.12) * keyBonusMult);
       return drops;
     }
 
     if (sourceType === 'destructible_target') {
-      if (Math.random() < 0.16 * keyBonusMult) {
-        drops.push(rollOneKey());
-      }
+      pushCount(0.16 * keyBonusMult);
       return drops;
     }
 
     // 雑魚敵からはごく稀
-    if (Math.random() < 0.006 * keyBonusMult) {
-      drops.push(rollOneKey());
-    }
+    pushCount(0.006 * keyBonusMult);
     return drops;
   }
 
@@ -1912,6 +3084,10 @@ class EndgameManager {
       chance = (0.011 * 0.2) / m1Div;
     }
 
+    if (keyScaling?.overdriveActive) {
+      const odStacks = keyScaling?.overdriveStacks || 1;
+      bonusHighTierPct += odStacks >= 2 ? 45 : 30;
+    }
     const genOpts = bonusHighTierPct > 0 ? { bonusHighTierPct } : {};
     for (let i = 0; i < guaranteed; i++) {
       drops.push(this.generateEquipmentDrop(currentRank, genOpts));
@@ -1923,6 +3099,15 @@ class EndgameManager {
     }
     if (Math.random() < effChance - extraWhole) {
       drops.push(this.generateEquipmentDrop(currentRank, genOpts));
+    }
+
+    // UBERボス撃破時：全24種のユニーク装備からランダムに1つ以上確定ドロップ（35%で2個目！）
+    if (sourceType === 'boss' && keyScaling && keyScaling.isUber) {
+      const uniqCount = Math.random() < 0.35 ? 2 : 1;
+      for (let u = 0; u < uniqCount; u++) {
+        const uItem = this.generateUniqueEquipment(null, MAX_KEY_RANK, { bonusHighTierPct: 22 });
+        if (uItem) drops.push(uItem);
+      }
     }
     return drops;
   }
@@ -1959,6 +3144,12 @@ class EndgameManager {
     let modShopUnlocked = false;
     let endgameUnlocked = false;
     let patchTerminalUnlocked = false;
+    let irregularModUnlocked = false;
+    let overdriveMaxCount = 0;
+    let anomalyBugUnlocked = false;
+    let anomalyErrorUnlocked = false;
+    let anomalyMaxCount = 0;
+    let endlessUnlocked = false;
 
     for (const def of MILESTONE_DEFS) {
       if (!this.isMilestoneCompleted(def.stage) && !this.claimedMilestones.has(def.stage)) continue;
@@ -1976,6 +3167,12 @@ class EndgameManager {
       if (e.unlockModShop) modShopUnlocked = true;
       if (e.unlockEndgame) endgameUnlocked = true;
       if (e.unlockPatchTerminal) patchTerminalUnlocked = true;
+      if (e.unlockIrregularMod) irregularModUnlocked = true;
+      if (e.overdriveMaxCount) overdriveMaxCount = Math.max(overdriveMaxCount, e.overdriveMaxCount);
+      if (e.unlockAnomalyBug) anomalyBugUnlocked = true;
+      if (e.unlockAnomalyError) anomalyErrorUnlocked = true;
+      if (e.anomalyMaxCount) anomalyMaxCount = Math.max(anomalyMaxCount, e.anomalyMaxCount);
+      if (e.unlockEndless) endlessUnlocked = true;
     }
 
     return {
@@ -1992,11 +3189,166 @@ class EndgameManager {
       modShopUnlocked,
       endgameUnlocked,
       patchTerminalUnlocked,
+      irregularModUnlocked,
+      overdriveMaxCount,
+      anomalyBugUnlocked,
+      anomalyErrorUnlocked,
+      anomalyMaxCount,
+      endlessUnlocked,
     };
+  }
+
+  isEndlessUnlocked(progression = null) {
+    if (progression && progression.unlockAllOverride) return true;
+    return Boolean(this.getMilestoneBonuses().endlessUnlocked || this.isMilestoneCompleted(16));
+  }
+
+  recordEndlessRun(clearedWaves, bossKills = 0) {
+    const cw = Math.max(0, Math.floor(Number(clearedWaves) || 0));
+    const bk = Math.max(0, Math.floor(Number(bossKills) || 0));
+    const prevBest = this.endlessBestWave || 0;
+    const isNewRecord = cw > prevBest;
+    let changed = false;
+    if (cw > this.endlessBestWave) {
+      this.endlessBestWave = cw;
+      changed = true;
+    }
+    if (bk > this.endlessBestBossKills) {
+      this.endlessBestBossKills = bk;
+      changed = true;
+    }
+    if (changed) {
+      this._save();
+      this._emit();
+    }
+    return { isNewRecord, bestWave: this.endlessBestWave, prevBestWave: prevBest, bestBossKills: this.endlessBestBossKills };
+  }
+
+  /**
+   * M12 エンドレスモード終了時：クリアしたウェーブ数に応じて大量の報酬を付与する
+   * ・20 / 40 / 60（以降20区切り）到達ごとに報酬倍率＆各ドロップ枠が大きく跳ね上がる
+   * ※ユニーク装備はUBERキー使用時のUBERボス限定のためエンドレスからはドロップしない
+   */
+  grantEndlessRewards(clearedWaves, bossKills = 0, uberBossKills = 0, progression = null, modManager = null) {
+    const cw = Math.max(0, Math.floor(Number(clearedWaves) || 0));
+    const bk = Math.max(0, Math.floor(Number(bossKills) || 0));
+    const uk = Math.max(0, Math.floor(Number(uberBossKills) || 0));
+    const effectiveScore = cw + bk * 0.15;
+
+    // 20 / 40 / 60 の節目ボーナス（60以降は20ウェーブごとにさらに加算）
+    const tierStep = Math.floor(cw / 20);
+    const tierMult =
+      tierStep <= 0 ? 1.0 : tierStep === 1 ? 1.8 : tierStep === 2 ? 3.5 : 6.5 + (tierStep - 3) * 2.5;
+    const out = {
+      tierStep,
+      tierMult,
+      gold: 0,
+      xp: 0,
+      levelsGained: 0,
+      equips: [],
+      autoSoldGold: 0,
+      patches: [],
+      mods: [],
+      keys: [],
+      uniques: [],
+    };
+    if (cw <= 0 && bk <= 0) return out;
+
+    const msBonus = this.getMilestoneBonuses();
+    const goldMult = 1 + (msBonus.goldGainPct || 0) / 100;
+
+    // 1. 大量ゴールド ＆ 経験値（20/40/60区切りで大きく跳ね上がる）
+    out.gold = Math.round((1200 * effectiveScore * (1 + cw * 0.08) + uk * 8000) * tierMult * goldMult);
+    out.xp = Math.round((450 * effectiveScore * (1 + cw * 0.05) + uk * 2200) * tierMult);
+    if (progression) {
+      if (out.gold > 0) progression.addMoney(out.gold);
+      if (out.xp > 0) {
+        const xpRes = progression.addXp(out.xp);
+        out.levelsGained = xpRes?.levelsGained || 0;
+      }
+    }
+
+    // 2. 高ランク装備大量ドロップ（Rank XVI・節目ごとに大量加算・フィルター自動売却対応）
+    const equipTierBonus =
+      (cw >= 20 ? 4 : 0) + (cw >= 40 ? 8 : 0) + (cw >= 60 ? 14 : 0) + Math.max(0, tierStep - 3) * 8;
+    const equipCount = Math.min(48, Math.floor(cw / 2) + (cw >= 1 || bk >= 1 ? 1 : 0) + equipTierBonus);
+    const bonusHighTierPct = Math.min(80, 15 + Math.floor(cw * 0.8) + tierStep * 10);
+    for (let i = 0; i < equipCount; i++) {
+      const eq = this.generateEquipmentDrop(MAX_KEY_RANK, { bonusHighTierPct });
+      if (!eq) continue;
+      const sold = progression ? this.tryAutoSellDroppedEquipment(eq, progression) : { sold: false, gold: 0 };
+      if (sold.sold) {
+        out.autoSoldGold += sold.gold;
+      } else {
+        out.equips.push(eq);
+      }
+    }
+
+    // 3. パッチ大量ドロップ（全5種から重み抽選・20/40/60区切りで大幅増）
+    const patchTierBonus =
+      (cw >= 20 ? 12 : 0) + (cw >= 40 ? 28 : 0) + (cw >= 60 ? 48 : 0) + Math.max(0, tierStep - 3) * 25;
+    const patchCount = Math.min(180, cw + Math.floor(cw / 3) + (cw === 0 && bk > 0 ? 1 : 0) + patchTierBonus);
+    const pWeights = PATCH_LIST.map((p) => p.weight || 15);
+    for (let i = 0; i < patchCount; i++) {
+      const picked = PATCH_LIST[rollWeightedIndex(pWeights)];
+      if (!picked) continue;
+      this.patches[picked.id] = (this.patches[picked.id] || 0) + 1;
+      out.patches.push({ id: picked.id, name: picked.name, icon: picked.icon, color: picked.color });
+    }
+
+    // 4. 高ランクMODドロップ（20/40/60区切りで大幅増）
+    if (modManager && typeof modManager.rollModDrop === 'function') {
+      const modTierBonus =
+        (cw >= 20 ? 3 : 0) + (cw >= 40 ? 6 : 0) + (cw >= 60 ? 10 : 0) + Math.max(0, tierStep - 3) * 5;
+      const modTries = Math.min(32, Math.floor(cw / 4) + (cw >= 3 ? 1 : 0) + modTierBonus);
+      for (let i = 0; i < modTries; i++) {
+        const mod = modManager.rollModDrop('boss', MAX_KEY_RANK, 2.5);
+        if (mod) {
+          const soldM = progression ? this.tryAutoSellDroppedMod(mod, modManager, progression) : { sold: false, gold: 0 };
+          if (soldM.sold) {
+            out.autoSoldGold += soldM.gold;
+          } else {
+            out.mods.push(mod);
+          }
+        }
+      }
+    }
+
+    // 5. Rank XVI キー / 高確率UBERキー（20/40/60区切りで本数＆UBER率大幅増）
+    const keyTierBonus =
+      (cw >= 20 ? 3 : 0) + (cw >= 40 ? 6 : 0) + (cw >= 60 ? 10 : 0) + Math.max(0, tierStep - 3) * 5;
+    const keyCount = Math.min(32, Math.floor(cw / 5) + (cw >= 5 ? 1 : 0) + keyTierBonus);
+    const uberBossArr = Array.from(UBER_BOSS_MISSIONS);
+    const uberChance = cw >= 60 ? 0.85 : cw >= 40 ? 0.65 : cw >= 20 ? 0.35 : 0.18;
+    for (let i = 0; i < keyCount; i++) {
+      let k;
+      if (Math.random() < uberChance) {
+        const bMid = uberBossArr[Math.floor(Math.random() * uberBossArr.length)];
+        k = this.createUberKey(bMid);
+      } else {
+        const mId = 1 + Math.floor(Math.random() * 11);
+        k = this.createMissionKey(mId, MAX_KEY_RANK);
+      }
+      if (!k) continue;
+      const soldK = progression ? this.tryAutoSellDroppedKey(k, progression) : { sold: false, gold: 0 };
+      if (soldK.sold) {
+        out.autoSoldGold += soldK.gold;
+      } else {
+        out.keys.push(k);
+      }
+    }
+
+    this._save();
+    this._emit();
+    return out;
   }
 
   isPatchSystemUnlocked() {
     return Boolean(this.getMilestoneBonuses().patchTerminalUnlocked);
+  }
+
+  isIrregularModUnlocked() {
+    return Boolean(this.getMilestoneBonuses().irregularModUnlocked);
   }
 
   /**
@@ -2008,6 +3360,7 @@ class EndgameManager {
 
     const prevEnhanceCap = this.getMaxAllowedEnhanceLevel();
     const prevModShop = this.isModShopUnlocked(progression);
+    const prevIrregular = this.isIrregularModUnlocked();
 
     for (let rk = 0; rk <= r; rk++) {
       this.getRankClearedSet(rk).add(mId);
@@ -2044,6 +3397,11 @@ class EndgameManager {
     const newModShop = this.isModShopUnlocked(progression);
     if (!prevModShop && newModShop) {
       this.pushShopNotification('★ ショップに「MOD販売」メニューが追加されました！');
+    }
+
+    const newIrregular = this.isIrregularModUnlocked();
+    if (!prevIrregular && newIrregular) {
+      this.pushShopNotification('⚡ ショップに「イレギュラーMOD」メニューが解放されました！（データシャードでMODをイレギュラー化）');
     }
 
     this._save();
@@ -2394,39 +3752,39 @@ class EndgameManager {
     return [
       {
         id: 'CL-51',
-        label: 'CL-51 弾幕の星（パルス＋ダンプ）',
+        label: 'ALG::2048 弾幕の星（パルス＋ダンプ）',
         color: '#38d9ff',
         rootId: 'SM-01',
         clusters: ['CL-02', 'CL-03', 'CL-04', 'CL-15', 'CL-23', 'CL-28', 'CL-30', 'CL-34', 'CL-67', 'CL-70', 'CL-73', 'CL-74', 'CL-75', 'CL-81', 'CL-85', 'CL-88'],
         extraNodes: [],
         excludeNodes: ['CL-43-04', 'CL-44-06', 'SM-154', 'SM-225'],
         gear: {
-          weapon1: { baseId: 'saber', enh: 10, affixes: ['localBaseDamagePct', 'localBaseSpeedPct', 'allAttackSpeed', 'meleeSpeed', 'critChance', 'critMultiplier'], mods: MODS.saberCrit },
+          weapon1: { baseId: 'saber', enh: 10, affixes: ['localBaseDamagePct', 'localBaseSpeedPct', 'maxHp', 'dmgReductionPct', 'critChance', 'critMultiplier'], mods: MODS.saberCrit },
           weapon2: { baseId: 'pulse_emitter', enh: 10, affixes: ['localBaseDamagePct', 'localBaseSpeedPct', 'gunDamage', 'pulseDamage', 'emDamage', 'critChance'], mods: MODS.pulseCrit },
-          wing: { baseId: 'wing_aero', enh: 0, affixes: ['gunDamage', 'gunAttackSpeed', 'allAttackSpeed', 'magazineSize', 'critChance', 'critMultiplier'] },
-          booster: { baseId: 'booster_ion', enh: 0, affixes: ['maxEnergy', 'energyRegen', 'reloadSpeed', 'moveSpeed', 'dodgeCooldownEff', 'allDamage'] },
-          core: { baseId: 'core_quantum', enh: 0, affixes: ['allDamage', 'emDamage', 'maxHp', 'dmgReductionPct', 'critChance', 'critMultiplier'] },
+          wing: { baseId: 'wing_aero', enh: 0, affixes: ['maxHp', 'dmgReductionPct', 'gunDamage', 'gunAttackSpeed', 'critChance', 'critMultiplier'] },
+          booster: { baseId: 'booster_ion', enh: 0, affixes: ['maxHp', 'dmgReductionPct', 'maxEnergy', 'energyRegen', 'reloadSpeed', 'lifeRegenPctPerSec'] },
+          core: { baseId: 'core_std', enh: 0, affixes: ['maxHp', 'attrCirc', 'dmgReductionPct', 'lifeRegenPctPerSec', 'emDamage', 'critMultiplier'] },
         },
       },
       {
         id: 'CL-54',
-        label: 'CL-54 異常の星（外傷・帯磁・余波）',
+        label: 'ALG::4096 異常の星（外傷・帯磁・余波）',
         color: '#f472b6',
         rootId: 'SM-01',
         clusters: ['CL-03', 'CL-04', 'CL-14', 'CL-28', 'CL-34', 'CL-40', 'CL-46', 'CL-49', 'CL-56', 'CL-66', 'CL-69', 'CL-74', 'CL-75', 'CL-76', 'CL-78', 'CL-85'],
         extraNodes: ['SM-142'],
         excludeNodes: ['CL-43-04', 'CL-44-06', 'SM-154'],
         gear: {
-          weapon1: { baseId: 'saber', enh: 10, affixes: ['localBaseDamagePct', 'localBaseSpeedPct', 'traumaChancePct', 'aftershockChancePct', 'allAttackSpeed', 'allDamage'], mods: MODS.saberAilment },
+          weapon1: { baseId: 'saber', enh: 10, affixes: ['localBaseDamagePct', 'localBaseSpeedPct', 'maxHp', 'dmgReductionPct', 'traumaChancePct', 'aftershockChancePct'], mods: MODS.saberAilment },
           weapon2: { baseId: 'missile_pod', enh: 10, affixes: ['localBaseDamagePct', 'localBaseSpeedPct', 'explosiveDamage', 'aftershockChancePct', 'magnetChancePct', 'gunAttackSpeed'], mods: MODS.missileAilment },
-          wing: { baseId: 'wing_aero', enh: 0, affixes: ['traumaChancePct', 'magnetChancePct', 'aftershockChancePct', 'allAttackArea', 'allAttackSpeed', 'gunDamage'] },
-          booster: { baseId: 'booster_ion', enh: 0, affixes: ['magazineSize', 'reloadSpeed', 'freeAmmoChancePct', 'instantReloadChancePct', 'moveSpeed', 'dodgeCooldownEff'] },
-          core: { baseId: 'core_quantum', enh: 0, affixes: ['allDamage', 'explosiveDamage', 'maxHp', 'dmgReductionPct', 'ailmentAvoidChancePct', 'postureDamage'] },
+          wing: { baseId: 'wing_aero', enh: 0, affixes: ['maxHp', 'dmgReductionPct', 'traumaChancePct', 'magnetChancePct', 'aftershockChancePct', 'allAttackArea'] },
+          booster: { baseId: 'booster_ion', enh: 0, affixes: ['maxHp', 'dmgReductionPct', 'lifeRegenPctPerSec', 'magazineSize', 'reloadSpeed', 'dodgeCooldownEff'] },
+          core: { baseId: 'core_std', enh: 0, affixes: ['maxHp', 'attrCirc', 'dmgReductionPct', 'lifeRegenPctPerSec', 'allDamage', 'ailmentAvoidChancePct'] },
         },
       },
       {
         id: 'CL-57',
-        label: 'CL-57 疾風の星（回避・ミラージュ・クリ）',
+        label: 'ALG::8192 疾風の星（回避・ミラージュ・クリ）',
         color: '#5eead4',
         rootId: 'SM-01',
         clusters: ['CL-01', 'CL-02', 'CL-07', 'CL-13', 'CL-15', 'CL-25', 'CL-28', 'CL-30', 'CL-34', 'CL-36', 'CL-47', 'CL-64', 'CL-67', 'CL-70', 'CL-73', 'CL-74', 'CL-75', 'CL-77', 'CL-84', 'CL-87'],
@@ -2434,15 +3792,15 @@ class EndgameManager {
         excludeNodes: ['CL-43-04', 'CL-44-06', 'SM-154', 'SM-225'],
         gear: {
           weapon1: { baseId: 'saber', enh: 10, affixes: ['localBaseDamagePct', 'localBaseSpeedPct', 'meleeDamage', 'physicalDamage', 'critChance', 'critMultiplier'], mods: MODS.saberCrit },
-          weapon2: { baseId: 'rifle', enh: 10, affixes: ['localBaseDamagePct', 'localBaseSpeedPct', 'rifleDamage', 'gunDamage', 'critChance', 'critMultiplier'], mods: MODS.rifleCrit },
-          wing: { baseId: 'wing_aero', enh: 0, affixes: ['moveSpeed', 'dodgeCooldownEff', 'dodgeInvuln', 'allAttackSpeed', 'critChance', 'critMultiplier'] },
-          booster: { baseId: 'booster_ion', enh: 0, affixes: ['moveSpeed', 'dodgeCooldownEff', 'allDamage', 'physicalDamage', 'gunAttackSpeed', 'energyRegen'] },
-          core: { baseId: 'core_quantum', enh: 0, affixes: ['allDamage', 'maxHp', 'dmgReductionPct', 'critChance', 'critMultiplier', 'attrCalc'] },
+          weapon2: { baseId: 'rifle', enh: 10, affixes: ['localBaseDamagePct', 'localBaseSpeedPct', 'maxHp', 'dmgReductionPct', 'critChance', 'critMultiplier'], mods: MODS.rifleCrit },
+          wing: { baseId: 'wing_aero', enh: 0, affixes: ['maxHp', 'dmgReductionPct', 'dodgeCooldownEff', 'dodgeInvuln', 'critChance', 'critMultiplier'] },
+          booster: { baseId: 'booster_ion', enh: 0, affixes: ['maxHp', 'dmgReductionPct', 'lifeRegenPctPerSec', 'moveSpeed', 'dodgeCooldownEff', 'energyRegen'] },
+          core: { baseId: 'core_std', enh: 0, affixes: ['maxHp', 'attrCirc', 'dmgReductionPct', 'lifeRegenPctPerSec', 'critChance', 'critMultiplier'] },
         },
       },
       {
         id: 'CL-58',
-        label: 'CL-58 破砕の星（パリィ・ブレイク突撃）',
+        label: 'MK-7102/D 破砕の星（パリィ・ブレイク突撃）',
         color: '#fbbf24',
         rootId: 'SM-02',
         clusters: ['CL-05', 'CL-06', 'CL-07', 'CL-08', 'CL-16', 'CL-25', 'CL-39', 'CL-42', 'CL-44', 'CL-45', 'CL-55', 'CL-66', 'CL-68', 'CL-69', 'CL-71', 'CL-74', 'CL-75', 'CL-80'],
@@ -2450,47 +3808,47 @@ class EndgameManager {
         excludeNodes: ['CL-43-04', 'CL-44-06', 'SM-154'],
         gear: {
           weapon1: { baseId: 'saber', enh: 10, affixes: ['localBaseDamagePct', 'localBaseSpeedPct', 'meleeDamage', 'breakDamageMult', 'postureDamage', 'critChance'], mods: MODS.saberBreak },
-          weapon2: { baseId: 'pulse_emitter', enh: 10, affixes: ['localBaseDamagePct', 'localBaseSpeedPct', 'postureDamage', 'breakDamageMult', 'magnetChancePct', 'critChance'], mods: MODS.pulseBreak },
-          wing: { baseId: 'wing_std', enh: 0, affixes: ['breakDamageMult', 'postureDamage', 'meleeDamage', 'physicalDamage', 'critChance', 'critMultiplier'] },
-          booster: { baseId: 'booster_std', enh: 0, affixes: ['maxEnergy', 'energyRegen', 'shieldDiameter', 'breakDamageMult', 'postureDamage', 'moveSpeed'] },
-          core: { baseId: 'core_std', enh: 0, affixes: ['allDamage', 'breakDamageMult', 'postureDamage', 'maxHp', 'dmgReductionPct', 'critMultiplier'] },
+          weapon2: { baseId: 'pulse_emitter', enh: 10, affixes: ['localBaseDamagePct', 'localBaseSpeedPct', 'maxHp', 'dmgReductionPct', 'postureDamage', 'breakDamageMult'], mods: MODS.pulseBreak },
+          wing: { baseId: 'wing_std', enh: 0, affixes: ['maxHp', 'dmgReductionPct', 'breakDamageMult', 'postureDamage', 'critChance', 'critMultiplier'] },
+          booster: { baseId: 'booster_std', enh: 0, affixes: ['maxHp', 'dmgReductionPct', 'lifeRegenPctPerSec', 'maxEnergy', 'energyRegen', 'shieldDiameter'] },
+          core: { baseId: 'core_std', enh: 0, affixes: ['maxHp', 'attrCirc', 'dmgReductionPct', 'lifeRegenPctPerSec', 'breakDamageMult', 'critMultiplier'] },
         },
       },
       {
         id: 'CL-59',
-        label: 'CL-59 要塞の星（チャージノヴァ・防御）',
+        label: 'MK-7205/D 要塞の星（チャージノヴァ・防御）',
         color: '#fb923c',
         rootId: 'SM-02',
         clusters: ['CL-05', 'CL-08', 'CL-09', 'CL-10', 'CL-12', 'CL-17', 'CL-20', 'CL-27', 'CL-29', 'CL-31', 'CL-35', 'CL-45', 'CL-48', 'CL-52', 'CL-65', 'CL-72', 'CL-74', 'CL-79', 'CL-80', 'CL-82', 'CL-86'],
         extraNodes: ['SM-165'],
         excludeNodes: ['CL-43-04', 'CL-44-06', 'SM-154', 'SM-176'],
         gear: {
-          weapon1: { baseId: 'saber', enh: 10, affixes: ['localBaseDamagePct', 'localBaseSpeedPct', 'meleeDamage', 'allAttackArea', 'critChance', 'critMultiplier'], mods: MODS.saberNova },
-          weapon2: { baseId: 'pulse_emitter', enh: 10, affixes: ['localBaseDamagePct', 'localBaseSpeedPct', 'thermalDamage', 'allAttackArea', 'critChance', 'critMultiplier'], mods: MODS.pulseCrit },
-          wing: { baseId: 'wing_std', enh: 0, affixes: ['allAttackArea', 'meleeRange', 'meleeDamage', 'thermalDamage', 'critChance', 'critMultiplier'] },
-          booster: { baseId: 'booster_std', enh: 0, affixes: ['shieldDiameter', 'maxHp', 'dmgReductionPct', 'lifeRegenPctPerSec', 'maxEnergy', 'energyRegen'] },
-          core: { baseId: 'core_std', enh: 0, affixes: ['maxHp', 'dmgReductionPct', 'allDamage', 'thermalDamage', 'critChance', 'critMultiplier'] },
+          weapon1: { baseId: 'saber', enh: 10, affixes: ['localBaseDamagePct', 'localBaseSpeedPct', 'maxHp', 'allAttackArea', 'critChance', 'critMultiplier'], mods: MODS.saberNova },
+          weapon2: { baseId: 'pulse_emitter', enh: 10, affixes: ['localBaseDamagePct', 'localBaseSpeedPct', 'maxHp', 'dmgReductionPct', 'thermalDamage', 'critChance'], mods: MODS.pulseCrit },
+          wing: { baseId: 'wing_std', enh: 0, affixes: ['maxHp', 'dmgReductionPct', 'allAttackArea', 'thermalDamage', 'critChance', 'critMultiplier'] },
+          booster: { baseId: 'booster_std', enh: 0, affixes: ['maxHp', 'attrCirc', 'dmgReductionPct', 'lifeRegenPctPerSec', 'shieldDiameter', 'energyRegen'] },
+          core: { baseId: 'core_std', enh: 0, affixes: ['maxHp', 'attrCirc', 'dmgReductionPct', 'lifeRegenPctPerSec', 'thermalDamage', 'critMultiplier'] },
         },
       },
       {
         id: 'CL-60',
-        label: 'CL-60 斬影の星（純近接・シャドウ・竜巻）',
+        label: 'MK-7309/D 斬影の星（純近接・シャドウ・竜巻）',
         color: '#c084fc',
         rootId: 'SM-02',
         clusters: ['CL-06', 'CL-07', 'CL-08', 'CL-17', 'CL-18', 'CL-19', 'CL-25', 'CL-26', 'CL-30', 'CL-32', 'CL-53', 'CL-64', 'CL-66', 'CL-67', 'CL-68', 'CL-71', 'CL-74', 'CL-75', 'CL-80', 'CL-84', 'CL-85'],
         extraNodes: [],
         excludeNodes: ['CL-43-04', 'CL-44-06', 'SM-154', 'SM-225'],
         gear: {
-          weapon1: { baseId: 'saber', enh: 10, affixes: ['localBaseDamagePct', 'localBaseSpeedPct', 'meleeDamage', 'meleeSpeed', 'critChance', 'critMultiplier'], mods: MODS.saberCrit },
+          weapon1: { baseId: 'saber', enh: 10, affixes: ['localBaseDamagePct', 'localBaseSpeedPct', 'dmgReductionPct', 'meleeSpeed', 'critChance', 'critMultiplier'], mods: MODS.saberCrit },
           weapon2: null, // CL-60-01 機銃装備不可
-          wing: { baseId: 'wing_aero', enh: 0, affixes: ['meleeDamage', 'meleeSpeed', 'meleeRange', 'meleeArc', 'critChance', 'critMultiplier'] },
-          booster: { baseId: 'booster_ion', enh: 0, affixes: ['moveSpeed', 'allAttackSpeed', 'meleeLeechPct', 'postureDamage', 'breakDamageMult', 'physicalDamage'] },
-          core: { baseId: 'core_quantum', enh: 0, affixes: ['allDamage', 'physicalDamage', 'maxHp', 'dmgReductionPct', 'critChance', 'critMultiplier'] },
+          wing: { baseId: 'wing_aero', enh: 0, affixes: ['maxHp', 'dmgReductionPct', 'meleeDamage', 'meleeSpeed', 'critChance', 'critMultiplier'] },
+          booster: { baseId: 'booster_ion', enh: 0, affixes: ['maxHp', 'dmgReductionPct', 'lifeRegenPctPerSec', 'meleeLeechPct', 'moveSpeed', 'allAttackSpeed'] },
+          core: { baseId: 'core_std', enh: 0, affixes: ['maxHp', 'attrCirc', 'dmgReductionPct', 'lifeRegenPctPerSec', 'physicalDamage', 'critMultiplier'] },
         },
       },
       {
         id: 'CL-61',
-        label: 'CL-61 灼熱の星（焼却者・黒体熱・熱クリ）',
+        label: 'Σ-3104.C 灼熱の星（焼却者・黒体熱・熱クリ）',
         color: '#ff6b4a',
         rootId: 'SM-03',
         clusters: ['CL-11', 'CL-18', 'CL-29', 'CL-48', 'CL-64', 'CL-67', 'CL-74', 'CL-75', 'CL-79', 'CL-80', 'CL-81', 'CL-82', 'CL-83'],
@@ -2498,15 +3856,15 @@ class EndgameManager {
         excludeNodes: ['CL-43-04', 'CL-44-06', 'SM-154', 'SM-176'],
         gear: {
           weapon1: { baseId: 'beam', enh: 10, affixes: ['localBaseDamagePct', 'localBaseSpeedPct', 'thermalDamage', 'allAttackArea', 'critChance', 'critMultiplier'], mods: MODS.beamThermal },
-          weapon2: { baseId: 'pulse_emitter', enh: 10, affixes: ['localBaseDamagePct', 'localBaseSpeedPct', 'thermalDamage', 'allDamage', 'critChance', 'critMultiplier'], mods: MODS.pulseCrit },
-          wing: { baseId: 'wing_std', enh: 0, affixes: ['thermalDamage', 'allDamage', 'allAttackArea', 'critChance', 'critMultiplier', 'postureDamage'] },
-          booster: { baseId: 'booster_ion', enh: 0, affixes: ['maxEnergy', 'energyRegen', 'attrDrive', 'thermalDamage', 'breakDamageMult', 'moveSpeed'] },
-          core: { baseId: 'core_quantum', enh: 0, affixes: ['thermalDamage', 'allDamage', 'maxHp', 'dmgReductionPct', 'critChance', 'critMultiplier'] },
+          weapon2: { baseId: 'pulse_emitter', enh: 10, affixes: ['localBaseDamagePct', 'localBaseSpeedPct', 'maxHp', 'dmgReductionPct', 'thermalDamage', 'critChance'], mods: MODS.pulseCrit },
+          wing: { baseId: 'wing_std', enh: 0, affixes: ['maxHp', 'dmgReductionPct', 'thermalDamage', 'allAttackArea', 'critChance', 'critMultiplier'] },
+          booster: { baseId: 'booster_ion', enh: 0, affixes: ['maxHp', 'dmgReductionPct', 'lifeRegenPctPerSec', 'maxEnergy', 'energyRegen', 'thermalDamage'] },
+          core: { baseId: 'core_std', enh: 0, affixes: ['maxHp', 'attrCirc', 'dmgReductionPct', 'lifeRegenPctPerSec', 'thermalDamage', 'critMultiplier'] },
         },
       },
       {
         id: 'CL-62',
-        label: 'CL-62 不屈の星（最大HP・質量等価・心の傷）',
+        label: 'Ω-3208.C 不屈の星（最大HP・質量等価・心の傷）',
         color: '#34d399',
         rootId: 'SM-03',
         clusters: ['CL-09', 'CL-10', 'CL-12', 'CL-17', 'CL-19', 'CL-20', 'CL-22', 'CL-27', 'CL-35', 'CL-38', 'CL-50', 'CL-52', 'CL-64', 'CL-65', 'CL-72', 'CL-74', 'CL-75', 'CL-77', 'CL-86'],
@@ -2514,15 +3872,15 @@ class EndgameManager {
         excludeNodes: ['CL-43-04', 'CL-44-06', 'SM-154'],
         gear: {
           weapon1: { baseId: 'saber', enh: 10, affixes: ['localBaseDamagePct', 'localBaseSpeedPct', 'maxHp', 'meleeLeechPct', 'critChance', 'critMultiplier'], mods: MODS.saberCrit },
-          weapon2: { baseId: 'rifle', enh: 10, affixes: ['localBaseDamagePct', 'localBaseSpeedPct', 'maxHp', 'allAttackSpeed', 'critChance', 'critMultiplier'], mods: MODS.rifleCrit },
-          wing: { baseId: 'wing_std', enh: 0, affixes: ['maxHp', 'attrCirc', 'dodgeCooldownEff', 'lifeRegenPctPerSec', 'dmgReductionPct', 'critChance'] },
-          booster: { baseId: 'booster_std', enh: 0, affixes: ['maxHp', 'attrCirc', 'dodgeCooldownEff', 'allAttackSpeed', 'moveSpeed', 'repairHealAmount'] },
+          weapon2: { baseId: 'rifle', enh: 10, affixes: ['localBaseDamagePct', 'localBaseSpeedPct', 'maxHp', 'dmgReductionPct', 'critChance', 'critMultiplier'], mods: MODS.rifleCrit },
+          wing: { baseId: 'wing_std', enh: 0, affixes: ['maxHp', 'attrCirc', 'dmgReductionPct', 'lifeRegenPctPerSec', 'dodgeCooldownEff', 'critChance'] },
+          booster: { baseId: 'booster_std', enh: 0, affixes: ['maxHp', 'attrCirc', 'dmgReductionPct', 'lifeRegenPctPerSec', 'dodgeCooldownEff', 'repairHealAmount'] },
           core: { baseId: 'core_std', enh: 0, affixes: ['maxHp', 'attrCirc', 'dmgReductionPct', 'lifeRegenPctPerSec', 'allDamage', 'critMultiplier'] },
         },
       },
       {
         id: 'CL-63',
-        label: 'CL-63 再生の星（リペア熱エリア・全チャージ）',
+        label: 'Φ-3316.C 再生の星（リペア熱エリア・全チャージ）',
         color: '#4ade80',
         rootId: 'SM-03',
         clusters: ['CL-09', 'CL-10', 'CL-11', 'CL-12', 'CL-21', 'CL-22', 'CL-25', 'CL-27', 'CL-29', 'CL-30', 'CL-35', 'CL-40', 'CL-41', 'CL-48', 'CL-52', 'CL-65', 'CL-67', 'CL-70', 'CL-71', 'CL-72', 'CL-74', 'CL-78', 'CL-82', 'CL-83', 'CL-86'],
@@ -2530,10 +3888,10 @@ class EndgameManager {
         excludeNodes: ['CL-43-04', 'CL-44-06', 'SM-154', 'SM-176'],
         gear: {
           weapon1: { baseId: 'beam', enh: 10, affixes: ['localBaseDamagePct', 'localBaseSpeedPct', 'maxHp', 'thermalDamage', 'repairHealAmount', 'critChance'], mods: MODS.beamThermal },
-          weapon2: { baseId: 'missile_pod', enh: 10, affixes: ['localBaseDamagePct', 'localBaseSpeedPct', 'maxHp', 'aftershockChancePct', 'traumaChancePct', 'critChance'], mods: MODS.missileAilment },
-          wing: { baseId: 'wing_std', enh: 0, affixes: ['maxHp', 'attrCirc', 'repairHealAmount', 'thermalDamage', 'allAttackArea', 'critMultiplier'] },
-          booster: { baseId: 'booster_ion', enh: 0, affixes: ['maxHp', 'attrCirc', 'repairHealAmount', 'lifeRegenPctPerSec', 'dmgReductionPct', 'moveSpeed'] },
-          core: { baseId: 'core_quantum', enh: 0, affixes: ['maxHp', 'attrCirc', 'thermalDamage', 'allDamage', 'dmgReductionPct', 'critChance'] },
+          weapon2: { baseId: 'missile_pod', enh: 10, affixes: ['localBaseDamagePct', 'localBaseSpeedPct', 'maxHp', 'dmgReductionPct', 'aftershockChancePct', 'critChance'], mods: MODS.missileAilment },
+          wing: { baseId: 'wing_std', enh: 0, affixes: ['maxHp', 'attrCirc', 'dmgReductionPct', 'repairHealAmount', 'thermalDamage', 'critMultiplier'] },
+          booster: { baseId: 'booster_ion', enh: 0, affixes: ['maxHp', 'attrCirc', 'dmgReductionPct', 'repairHealAmount', 'lifeRegenPctPerSec', 'moveSpeed'] },
+          core: { baseId: 'core_std', enh: 0, affixes: ['maxHp', 'attrCirc', 'dmgReductionPct', 'lifeRegenPctPerSec', 'thermalDamage', 'critChance'] },
         },
       },
     ];
@@ -2665,6 +4023,19 @@ class EndgameManager {
     });
   }
 
+  _getUniqueExcludedAffixIds(uniqueMods) {
+    const excluded = new Set();
+    if (!Array.isArray(uniqueMods)) return excluded;
+    for (const um of uniqueMods) {
+      if (!um || !um.id) continue;
+      // localBaseDamagePct / localBaseSpeedPct などベース性能固有補正は通常補正と排他
+      excluded.add(um.id);
+      if (um.id === 'localMagazineFixed1') excluded.add('magazineSize');
+      if (um.id === 'uniqueCritMultLocked100') excluded.add('critMultiplier');
+    }
+    return excluded;
+  }
+
   applyPatchToEquipment(patchId, uid, opts = {}) {
     const def = PATCH_CATALOG[patchId];
     if (!def) return { ok: false, reason: 'invalid_patch' };
@@ -2675,13 +4046,14 @@ class EndgameManager {
     if (!Array.isArray(item.extraModCells)) item.extraModCells = [];
 
     const eligiblePool = EQUIP_AFFIX_POOL.filter((a) => isAffixAllowedForEquipment(a, item.baseId, item.slot));
+    const uniqueExcludedIds = item.isUnique ? this._getUniqueExcludedAffixIds(item.uniqueMods) : new Set();
 
     if (patchId === 'modify') {
       // 1. 修正パッチ：選択した補正のティアを維持し、別の補正に変更する
       const idx = Number(opts.affixIndex);
       if (!(idx >= 0 && idx < item.affixes.length)) return { ok: false, reason: 'invalid_affix' };
       const target = item.affixes[idx];
-      const usedIds = new Set(item.affixes.map((a) => a.id));
+      const usedIds = new Set([...item.affixes.map((a) => a.id), ...uniqueExcludedIds]);
       const candidates = eligiblePool.filter((a) => !usedIds.has(a.id));
       if (candidates.length === 0) return { ok: false, reason: 'no_candidates' };
 
@@ -2766,13 +4138,15 @@ class EndgameManager {
     }
 
     if (patchId === 'add') {
-      // 5. 追加パッチ：補正数を+1する（最大6個・少ないほど成功しやすい・6個目は低確率）
-      if (item.affixes.length >= 6) return { ok: false, reason: 'max_affixes' };
-      const usedIds = new Set(item.affixes.map((a) => a.id));
+      // 5. 追加パッチ：補正数を+1する（通常最大6個・ユニークは固有枠を除いた残り枠まで）
+      const maxNormal = getMaxNormalAffixCount(item);
+      if (item.affixes.length >= maxNormal) return { ok: false, reason: 'max_affixes' };
+      const usedIds = new Set([...item.affixes.map((a) => a.id), ...uniqueExcludedIds]);
       const candidates = eligiblePool.filter((a) => !usedIds.has(a.id));
       if (candidates.length === 0) return { ok: false, reason: 'no_candidates' };
 
-      const ratePct = getAddPatchRatePct(item.affixes.length);
+      const uniqueCnt = item.isUnique && Array.isArray(item.uniqueMods) ? item.uniqueMods.length : 0;
+      const ratePct = getAddPatchRatePct(item.affixes.length + uniqueCnt);
       this.patches[patchId] -= 1;
       const success = Math.random() * 100 < ratePct;
       let addedAffix = null;
@@ -2792,14 +4166,14 @@ class EndgameManager {
         ratePct,
         message: success
           ? `★ 追加成功！ [T${addedAffix.tier}] ${formatEquipAffix(addedAffix)}`
-          : `追加失敗（成功率 ${ratePct}%・現在 ${item.affixes.length}/6）`,
+          : `追加失敗（成功率 ${ratePct}%・現在 ${item.affixes.length}/${maxNormal}）`,
         item,
       };
     }
 
     if (patchId === 'expand') {
       // 3. 増設パッチ：武器のMOD装備枠（3行目）から選択した1マスを低確率で増やす（最大3x4=12枠）
-      if (!isWeapon) return { ok: false, reason: 'weapon_only' };
+      if (!this.isWeaponBaseId(item.baseId)) return { ok: false, reason: 'weapon_only' };
       if (item.extraModCells.length >= 4) return { ok: false, reason: 'max_cells' };
       const cellKey = String(opts.cellKey || '');
       if (!/^2,[0-3]$/.test(cellKey)) return { ok: false, reason: 'invalid_cell' };
@@ -2842,7 +4216,10 @@ class EndgameManager {
 
   isKeyInsertedAnywhere(uid) {
     if (!uid) return false;
-    return Object.values(this.insertedKeysByMission).includes(uid);
+    return (
+      Object.values(this.insertedKeysByMission).includes(uid) ||
+      Object.values(this.insertedUberKeysByMission).includes(uid)
+    );
   }
 
   getHighestRankReached() {
@@ -2952,7 +4329,7 @@ class EndgameManager {
             enabled: true,
             category: 'key',
             action: 'keep',
-            cond: { hasUpsides: ['equipDropPct', 'goldGainPct', 'modDropPct', 'patchDropPct', 'xpGainPct'], minUpsideValue: 150 },
+            cond: { hasUpsides: ['equipDropPct', 'goldGainPct', 'modDropPct', 'patchDropPct', 'xpGainPct', 'keyDropPct'], minUpsideValue: 150 },
           },
           {
             id: 'P-M4',
@@ -3005,7 +4382,7 @@ class EndgameManager {
             enabled: true,
             category: 'key',
             action: 'keep',
-            cond: { hasUpsides: ['equipDropPct', 'goldGainPct', 'modDropPct', 'patchDropPct', 'xpGainPct'], minUpsideValue: 220 },
+            cond: { hasUpsides: ['equipDropPct', 'goldGainPct', 'modDropPct', 'patchDropPct', 'xpGainPct', 'keyDropPct'], minUpsideValue: 220 },
           },
           {
             id: 'P-L4',
@@ -3258,6 +4635,7 @@ class EndgameManager {
    */
   tryAutoSellDroppedEquipment(item, progression) {
     if (!item || !this.itemFilter.enabled) return { sold: false, gold: 0 };
+    if (item.isUnique) return { sold: false, gold: 0 }; // ユニーク装備は自動売却対象外
     if (this.isEquipmentEquipped(item.uid) || item.locked) return { sold: false, gold: 0 };
     const hit = this.evaluateItemFilter('equip', item);
     if (!hit || hit.action !== 'sell') return { sold: false, gold: 0 };
@@ -3271,6 +4649,7 @@ class EndgameManager {
 
   tryAutoSellDroppedKey(keyObj, progression) {
     if (!keyObj || !this.itemFilter.enabled) return { sold: false, gold: 0 };
+    if (keyObj.isUber) return { sold: false, gold: 0 }; // UBERキーは自動売却対象外
     if (this.isKeyInsertedAnywhere(keyObj.uid) || this.keys.length <= 1) return { sold: false, gold: 0 };
     const hit = this.evaluateItemFilter('key', keyObj);
     if (!hit || hit.action !== 'sell') return { sold: false, gold: 0 };
@@ -3283,16 +4662,17 @@ class EndgameManager {
   }
 
   tryAutoSellDroppedMod(modObj, modManager, progression) {
-    if (!modObj || !modManager || !this.itemFilter.enabled) return { sold: false, gold: 0 };
-    if (modManager.findEquippedWeaponOf(modObj.uid)) return { sold: false, gold: 0 };
+    if (!modObj || !modManager || !this.itemFilter.enabled) return { sold: false, gold: 0, shards: 0 };
+    if (modObj.irregular) return { sold: false, gold: 0, shards: 0 }; // イレギュラーMODは自動売却対象外
+    if (modManager.findEquippedWeaponOf(modObj.uid)) return { sold: false, gold: 0, shards: 0 };
     const hit = this.evaluateItemFilter('mod', modObj);
-    if (!hit || hit.action !== 'sell') return { sold: false, gold: 0 };
+    if (!hit || hit.action !== 'sell') return { sold: false, gold: 0, shards: 0 };
     const res = modManager.sellMods([modObj.uid]);
     if (res.soldCount > 0) {
       if (progression) progression.addMoney(res.totalGold);
-      return { sold: true, gold: res.totalGold, ruleName: hit.rule.name };
+      return { sold: true, gold: res.totalGold, shards: res.totalShards || 0, ruleName: hit.rule.name };
     }
-    return { sold: false, gold: 0 };
+    return { sold: false, gold: 0, shards: 0 };
   }
 
   /**
@@ -3303,7 +4683,7 @@ class EndgameManager {
     let equipCount = 0;
     let equipGold = 0;
     for (const it of this.equipment) {
-      if (this.isEquipmentEquipped(it.uid) || it.locked) continue;
+      if (it.isUnique || this.isEquipmentEquipped(it.uid) || it.locked) continue;
       const hit = this.evaluateItemFilter('equip', it, { ignoreMasterToggle: true, highestRank: hi });
       if (hit && hit.action === 'sell') {
         equipCount += 1;
@@ -3314,7 +4694,7 @@ class EndgameManager {
     let keyGold = 0;
     let remainingKeys = this.keys.length;
     for (const k of this.keys) {
-      if (this.isKeyInsertedAnywhere(k.uid)) continue;
+      if (k.isUber || this.isKeyInsertedAnywhere(k.uid)) continue;
       const hit = this.evaluateItemFilter('key', k, { ignoreMasterToggle: true, highestRank: hi });
       if (hit && hit.action === 'sell' && remainingKeys > 1) {
         keyCount += 1;
@@ -3324,13 +4704,15 @@ class EndgameManager {
     }
     let modCount = 0;
     let modGold = 0;
+    let modShards = 0;
     if (modManager && Array.isArray(modManager.inventory)) {
       for (const m of modManager.inventory) {
-        if (modManager.findEquippedWeaponOf(m.uid)) continue;
+        if (m.irregular || modManager.findEquippedWeaponOf(m.uid)) continue;
         const hit = this.evaluateItemFilter('mod', m, { ignoreMasterToggle: true, highestRank: hi });
         if (hit && hit.action === 'sell') {
           modCount += 1;
           modGold += modManager.getModSellPrice(m);
+          modShards += typeof modManager.getModSellShards === 'function' ? modManager.getModSellShards(m) : 0;
         }
       }
     }
@@ -3340,17 +4722,18 @@ class EndgameManager {
       modCount,
       totalCount: equipCount + keyCount + modCount,
       totalGold: equipGold + keyGold + modGold,
+      totalShards: modShards,
     };
   }
 
   /**
-   * 現在の所持品へ一括適用（装備中・🔒ロック・挿入中キー・最後の1個のキーは保護）
+   * 現在の所持品へ一括適用（装備中・🔒ロック・挿入中キー・最後の1個のキー・イレギュラーMODは保護）
    */
   applyItemFilterToInventory(progression, modManager = null) {
     const hi = this.getHighestRankReached();
     const equipUids = [];
     for (const it of this.equipment) {
-      if (this.isEquipmentEquipped(it.uid) || it.locked) continue;
+      if (it.isUnique || this.isEquipmentEquipped(it.uid) || it.locked) continue;
       const hit = this.evaluateItemFilter('equip', it, { ignoreMasterToggle: true, highestRank: hi });
       if (hit && hit.action === 'sell') equipUids.push(it.uid);
     }
@@ -3366,7 +4749,7 @@ class EndgameManager {
     const keysSnap = this.keys.slice();
     for (const k of keysSnap) {
       if (this.keys.length <= 1) break;
-      if (this.isKeyInsertedAnywhere(k.uid)) continue;
+      if (k.isUber || this.isKeyInsertedAnywhere(k.uid)) continue;
       const hit = this.evaluateItemFilter('key', k, { ignoreMasterToggle: true, highestRank: hi });
       if (hit && hit.action === 'sell') {
         const g = this.getKeySellPrice(k);
@@ -3379,10 +4762,11 @@ class EndgameManager {
 
     let modSold = 0;
     let modGold = 0;
+    let modShards = 0;
     if (modManager && Array.isArray(modManager.inventory)) {
       const modUids = [];
       for (const m of modManager.inventory) {
-        if (modManager.findEquippedWeaponOf(m.uid)) continue;
+        if (m.irregular || modManager.findEquippedWeaponOf(m.uid)) continue;
         const hit = this.evaluateItemFilter('mod', m, { ignoreMasterToggle: true, highestRank: hi });
         if (hit && hit.action === 'sell') modUids.push(m.uid);
       }
@@ -3390,6 +4774,7 @@ class EndgameManager {
         const mr = modManager.sellMods(modUids);
         modSold = mr.soldCount;
         modGold = mr.totalGold;
+        modShards = mr.totalShards || 0;
       }
     }
 
@@ -3403,15 +4788,495 @@ class EndgameManager {
       modSold,
       totalSold: eqRes.soldCount + keySold + modSold,
       totalGold,
+      totalShards: modShards,
+    };
+  }
+
+  // ==========================================================
+  // ストーリー通信＆アーカイブ復号ログ管理（機密・通信・設計・将来Uber/ユニーク対応）
+  // ==========================================================
+  hasSeenStoryEvent(eventId) {
+    return this.seenStoryEvents.has(String(eventId || ''));
+  }
+
+  markStoryEventSeen(eventId) {
+    const key = String(eventId || '');
+    if (!key || this.seenStoryEvents.has(key)) return false;
+    this.seenStoryEvents.add(key);
+    this.unlockedArchiveIds.add(`COMM-${key}`);
+    const bossMatch = /^boss_clear_(\d+)$/.exec(key);
+    if (bossMatch) {
+      const mId = bossMatch[1];
+      this.unlockedArchiveIds.add(`COMM-boss_enter_${mId}`);
+      this.unlockedArchiveIds.add(`COMM-boss_${mId}`);
+      // 開戦記録のみ既読だった場合でも討伐後記録の追記に気付けるよう未読に戻す
+      this.readArchiveIds.delete(`COMM-boss_${mId}`);
+    }
+    this._save();
+    this._emit();
+    return true;
+  }
+
+  recordBossEncounterComm(missionId) {
+    const mId = Number(missionId);
+    if (!Number.isFinite(mId)) return false;
+    const enterKey = `COMM-boss_enter_${mId}`;
+    const clearEventKey = `boss_clear_${mId}`;
+    if (
+      this.unlockedArchiveIds.has(enterKey) ||
+      this.seenStoryEvents.has(clearEventKey) ||
+      this.unlockedArchiveIds.has(`COMM-${clearEventKey}`)
+    ) {
+      return false;
+    }
+    this.unlockedArchiveIds.add(enterKey);
+    this.readArchiveIds.delete(`COMM-boss_${mId}`);
+    this._save();
+    this._emit();
+    return true;
+  }
+
+  /**
+   * 乱入エリート（BUG-404 / ERR-500）20秒以内撃破時の確定豪華報酬生成（低頻度・3倍報酬バランス）
+   * ・パッチ確定（報酬率に応じて3〜12個）
+   * ・高ティア装備を報酬率に応じて複数（6〜15個、高ティアボーナス +18%）
+   */
+  rollAnomalyPurgeDrops(currentRank, keyScaling = null) {
+    const r = Math.max(1, Math.floor(Number(currentRank) || 1));
+    const rMult = Math.max(1, Number(keyScaling?.rewardMult) || 1);
+    const msBonus = this.getMilestoneBonuses();
+    const equipDropMult = (1 + (msBonus.equipDropPct || 0) / 100) * (keyScaling?.equipDropMult || 1);
+    const patchDropMult = (1 + (msBonus.patchDropPct || 0) / 100) * (keyScaling?.patchDropMult || 1);
+
+    // 高ティア装備：基本6個 + 報酬率・ドロップ倍率で最大15個までスケール（従来の3倍）
+    const equipRaw = (1.6 + Math.min(2.6, (rMult - 1) * 0.55) + Math.min(1.0, (equipDropMult - 1) * 0.6)) * 3;
+    const equipCount = Math.max(6, Math.min(15, Math.floor(equipRaw) + (Math.random() < equipRaw - Math.floor(equipRaw) ? 1 : 0)));
+    const equips = [];
+    for (let i = 0; i < equipCount; i++) {
+      equips.push(this.generateEquipmentDrop(r, { bonusHighTierPct: 18 + (keyScaling?.overdriveActive ? 12 : 0) }));
+    }
+
+    // パッチ確定：最低3個、報酬率・パッチ倍率で最大12個（従来の3倍）
+    const patchRaw = (1.0 + Math.min(2.2, (rMult - 1) * 0.38) + Math.min(0.8, (patchDropMult - 1) * 0.5)) * 3;
+    const patchCount = Math.max(3, Math.min(12, Math.floor(patchRaw) + (Math.random() < patchRaw - Math.floor(patchRaw) ? 1 : 0)));
+    // レアパッチ（改善・追加・増設）の重みを少し優遇
+    const weights = PATCH_LIST.map((p) => (p.weight || 10) * (p.id === 'improve' || p.id === 'add' || p.id === 'expand' ? 1.35 : 1));
+    const patches = [];
+    for (let i = 0; i < patchCount; i++) {
+      const picked = PATCH_LIST[rollWeightedIndex(weights)];
+      this.patches[picked.id] = (this.patches[picked.id] || 0) + 1;
+      patches.push(picked.id);
+    }
+
+    this._save();
+    this._emit();
+    return { equips, patches };
+  }
+
+  /**
+   * 戦闘中・撃破・敗北時に実際に表示されたボスセリフをアーカイブへ保存
+   * ・既に試験官エントリが解放済みでセリフのみ追記される場合は NEW 通知を出さない
+   */
+  recordSeenBossLine(missionId, lineText) {
+    const mId = Number(missionId);
+    const text = String(lineText || '').trim();
+    if (!Number.isFinite(mId) || !text) return false;
+    const key = String(mId);
+    if (!Array.isArray(this.seenBossLines[key])) {
+      this.seenBossLines[key] = [];
+    }
+    if (this.seenBossLines[key].includes(text)) return false;
+    this.seenBossLines[key].push(text);
+    // すでに解放済みなら readArchiveIds を消さない（NEW通知なし）
+    this._save();
+    this._emit();
+    return true;
+  }
+
+  getSeenBossLines(missionId) {
+    const key = String(Number(missionId));
+    return Array.isArray(this.seenBossLines[key]) ? this.seenBossLines[key] : [];
+  }
+
+  recordUberBossEncounterComm(missionId) {
+    const mId = Number(missionId);
+    if (!Number.isFinite(mId)) return false;
+    const enterKey = `UBER-boss_enter_${mId}`;
+    const clearKey = `uber_boss_clear_${mId}`;
+    if (
+      this.unlockedArchiveIds.has(enterKey) ||
+      this.seenStoryEvents.has(clearKey) ||
+      this.unlockedArchiveIds.has(`UBER-boss_clear_${mId}`)
+    ) {
+      return false;
+    }
+    this.unlockedArchiveIds.add(enterKey);
+    this.readArchiveIds.delete(`UBER-boss_${mId}`);
+    this._save();
+    this._emit();
+    return true;
+  }
+
+  markUberBossCleared(missionId) {
+    const mId = Number(missionId);
+    if (!Number.isFinite(mId)) return false;
+    const clearKey = `uber_boss_clear_${mId}`;
+    const isFirst = !this.seenStoryEvents.has(clearKey);
+    this.seenStoryEvents.add(clearKey);
+    this.unlockedArchiveIds.add(`UBER-boss_enter_${mId}`);
+    this.unlockedArchiveIds.add(`UBER-boss_clear_${mId}`);
+    this.unlockedArchiveIds.add(`UBER-boss_${mId}`);
+    if (isFirst) {
+      this.readArchiveIds.delete(`UBER-boss_${mId}`);
+    }
+    this._save();
+    this._emit();
+    return isFirst;
+  }
+
+  recordSeenUberBossLine(missionId, lineText) {
+    const mId = Number(missionId);
+    const text = String(lineText || '').trim();
+    if (!Number.isFinite(mId) || !text) return false;
+    const key = String(mId);
+    if (!Array.isArray(this.seenUberBossLines[key])) {
+      this.seenUberBossLines[key] = [];
+    }
+    if (this.seenUberBossLines[key].includes(text)) return false;
+    this.seenUberBossLines[key].push(text);
+    this._save();
+    this._emit();
+    return true;
+  }
+
+  getSeenUberBossLines(missionId) {
+    const key = String(Number(missionId));
+    return Array.isArray(this.seenUberBossLines[key]) ? this.seenUberBossLines[key] : [];
+  }
+
+  getBossCommState(entry) {
+    if (!entry || !entry.isBossComm) {
+      return { hasEnter: false, hasClear: false, partial: false };
+    }
+    if (entry.isUberBossComm) {
+      const mId = entry.bossMissionId;
+      const hasClear = Boolean(
+        this.seenStoryEvents.has(`uber_boss_clear_${mId}`) ||
+        this.unlockedArchiveIds.has(`UBER-boss_clear_${mId}`)
+      );
+      const hasEnter = Boolean(
+        hasClear ||
+        this.unlockedArchiveIds.has(`UBER-boss_enter_${mId}`) ||
+        this.unlockedArchiveIds.has(entry.id)
+      );
+      return { hasEnter, hasClear, partial: hasEnter && !hasClear };
+    }
+    const clearKey = entry.commEventId || `boss_clear_${entry.bossMissionId}`;
+    const hasClear = Boolean(
+      this.seenStoryEvents.has(clearKey) ||
+      this.unlockedArchiveIds.has(`COMM-${clearKey}`)
+    );
+    const hasEnter = Boolean(
+      hasClear ||
+      (entry.enterUnlockId && this.unlockedArchiveIds.has(entry.enterUnlockId)) ||
+      this.unlockedArchiveIds.has(entry.id)
+    );
+    return { hasEnter, hasClear, partial: hasEnter && !hasClear };
+  }
+
+  unlockArchiveEntry(entryId) {
+    const key = String(entryId || '');
+    if (!key || this.unlockedArchiveIds.has(key)) return false;
+    this.unlockedArchiveIds.add(key);
+    this._save();
+    this._emit();
+    return true;
+  }
+
+  /**
+   * 現在のスキルツリー選択状態（スターゲイザー・キーストーン）をアーカイブへ同期し、
+   * 新規に記録されたエントリ一覧を返す（ポップアップ通知用）
+   */
+  syncSkillArchiveUnlocks(skillManager) {
+    if (!skillManager || typeof NS.getAllArchiveEntries !== 'function') return [];
+    const newlyUnlocked = [];
+    const entries = NS.getAllArchiveEntries();
+    for (const ent of entries) {
+      if (ent.category !== 'protocol') continue;
+      if (this.unlockedArchiveIds.has(ent.id)) continue;
+      let hit = false;
+      if (ent.refType === 'stargazer' && skillManager.selectedStargazerId === ent.refId) {
+        hit = true;
+      } else if (ent.refType === 'keystone' && skillManager.allocatedIds && skillManager.allocatedIds.has(ent.refId)) {
+        hit = true;
+      }
+      if (hit) {
+        this.unlockedArchiveIds.add(ent.id);
+        newlyUnlocked.push(ent);
+      }
+    }
+    if (newlyUnlocked.length > 0) {
+      this._save();
+      this._emit();
+    }
+    return newlyUnlocked;
+  }
+
+  getAllArchiveEntriesList() {
+    return typeof NS.getAllArchiveEntries === 'function' ? NS.getAllArchiveEntries() : [];
+  }
+
+  isArchiveLogUnlocked(entry, progression = null) {
+    if (!entry) return false;
+    if (entry.isBossComm) {
+      const st = this.getBossCommState(entry);
+      return st.hasEnter || st.hasClear;
+    }
+    if (this.unlockedArchiveIds.has(entry.id)) return true;
+    if (entry.category === 'main') {
+      if (entry.stage < 0) return true;
+      if (entry.stage === 0) {
+        if (this.isMilestoneCompleted(0)) return true;
+        if (progression && progression.clearedMissions && progression.clearedMissions.size >= 11) return true;
+        return false;
+      }
+      return this.isMilestoneCompleted(entry.stage);
+    }
+    if (entry.category === 'comm' && entry.commEventId) {
+      return this.seenStoryEvents.has(entry.commEventId);
+    }
+    if (entry.category === 'scrap') {
+      if (entry.unlockMissionId != null) {
+        if (progression && progression.clearedMissions && progression.clearedMissions.has(entry.unlockMissionId)) {
+          return true;
+        }
+        for (const setVal of Object.values(this.rankCleared)) {
+          if (setVal && setVal.has(entry.unlockMissionId)) return true;
+        }
+      }
+      if (entry.unlockMinRank != null) {
+        for (const [rkStr, setVal] of Object.entries(this.rankCleared)) {
+          if (Number(rkStr) >= entry.unlockMinRank && setVal && setVal.size > 0) return true;
+        }
+      }
+    }
+    return false;
+  }
+
+  getUnlockedArchiveLogs(progression = null, category = 'all') {
+    const all = this.getAllArchiveEntriesList();
+    return all.filter(
+      (l) => (category === 'all' || l.category === category) && this.isArchiveLogUnlocked(l, progression)
+    );
+  }
+
+  getUnreadArchiveCount(progression = null, category = 'all') {
+    return this.getUnlockedArchiveLogs(progression, category).filter((l) => !this.readArchiveIds.has(l.id)).length;
+  }
+
+  markArchiveLogRead(logId) {
+    const key = String(logId || '');
+    if (!key || this.readArchiveIds.has(key)) return false;
+    this.readArchiveIds.add(key);
+    this._save();
+    this._emit();
+    return true;
+  }
+
+  /**
+   * ミッションクリア時に該当する「断片記録（SCRAP）」を100%確定で解放（周回・確率抽選なし）
+   */
+  unlockDeterministicScrapsForClear(missionId, rank = 0) {
+    const mId = Number(missionId);
+    const rk = Math.max(0, Math.floor(Number(rank) || 0));
+    const allScraps = this.getAllArchiveEntriesList().filter(
+      (e) => e.category === 'scrap' && !this.unlockedArchiveIds.has(e.id)
+    );
+    const unlockedNow = [];
+    for (const sc of allScraps) {
+      const matchMission = sc.unlockMissionId != null && sc.unlockMissionId === mId;
+      const matchRank = sc.unlockMinRank != null && rk >= sc.unlockMinRank;
+      if (matchMission || matchRank) {
+        this.unlockedArchiveIds.add(sc.id);
+        unlockedNow.push(sc);
+      }
+    }
+    if (unlockedNow.length > 0) {
+      this._save();
+      this._emit();
+    }
+    return unlockedNow;
+  }
+
+  rollScrapArchiveDrop() {
+    // 確率ドロップ廃止（unlockDeterministicScrapsForClear により100%確定解放）
+    return null;
+  }
+
+  // ==========================================================
+  // 戦績レコード・コレクション・進行度ステージ管理
+  // ==========================================================
+  recordUniqueDiscovered(uniqueId) {
+    if (!uniqueId) return false;
+    if (this.discoveredUniqueIds.has(uniqueId)) return false;
+    this.discoveredUniqueIds.add(uniqueId);
+    this._save();
+    this._emit();
+    return true;
+  }
+
+  getClearedUberMissionIds() {
+    const out = [];
+    for (const mId of UBER_BOSS_MISSIONS) {
+      const clearKey = `uber_boss_clear_${mId}`;
+      const mRec = this.combatRecords?.missions?.[String(mId)];
+      if (
+        this.seenStoryEvents.has(clearKey) ||
+        this.unlockedArchiveIds.has(`UBER-boss_clear_${mId}`) ||
+        (mRec && mRec.uberClears > 0)
+      ) {
+        out.push(mId);
+      }
+    }
+    return out;
+  }
+
+  isAllUberCleared() {
+    return this.getClearedUberMissionIds().length >= UBER_BOSS_MISSIONS.size;
+  }
+
+  hasSeenCinematic(id) {
+    return this.seenMilestoneCinematics.has(String(id));
+  }
+
+  markCinematicSeen(id) {
+    if (!id) return false;
+    const key = String(id);
+    if (this.seenMilestoneCinematics.has(key)) return false;
+    this.seenMilestoneCinematics.add(key);
+    this._save();
+    this._emit();
+    return true;
+  }
+
+  /**
+   * 進行度ステージ（タイトル画面変化用）
+   * 0: 初期 / 1: キャンペーンクリア済 / 2: 最終ログ(Rank XVI全制覇)復号済 / 3: 全UBER制覇済
+   */
+  getProgressionStage(progression = null) {
+    if (this.isAllUberCleared()) return 3;
+    if (this.claimedMilestones.has('MS-16')) return 2;
+    if (this.claimedMilestones.has('MS-00') || (progression && progression.clearedMissions && progression.clearedMissions.has(11))) {
+      return 1;
+    }
+    return 0;
+  }
+
+  recordCombatSummary({
+    missionId,
+    isVictory = false,
+    isEndless = false,
+    isUber = false,
+    rank = 0,
+    clearTimeSec = 0,
+    noDamage = false,
+    kills = 0,
+    parries = 0,
+    maxParryChain = 0,
+    peakDps = 0,
+    stargazerId = null,
+  } = {}) {
+    if (!this.combatRecords) this.combatRecords = this._createDefaultCombatRecords();
+    const rec = this.combatRecords;
+    rec.totalRuns = (rec.totalRuns || 0) + 1;
+    if (isVictory) rec.totalClears = (rec.totalClears || 0) + 1;
+    rec.totalKills = (rec.totalKills || 0) + Math.max(0, Math.floor(kills || 0));
+    rec.totalParries = (rec.totalParries || 0) + Math.max(0, Math.floor(parries || 0));
+    if (maxParryChain > (rec.bestParryChain || 0)) rec.bestParryChain = Math.floor(maxParryChain);
+    if (peakDps > (rec.bestPeakDps || 0)) rec.bestPeakDps = Math.round(peakDps);
+    rec.totalPlaySeconds = (rec.totalPlaySeconds || 0) + Math.max(0, Number(clearTimeSec) || 0);
+
+    let isNewBestTime = false;
+    let prevBestTime = null;
+    let isFirstNoDamage = false;
+
+    const mKey = String(Number(missionId) || 1);
+    if (!rec.missions) rec.missions = {};
+    if (!rec.missions[mKey]) {
+      rec.missions[mKey] = {
+        clears: 0,
+        bestTimeSec: null,
+        noDamage: false,
+        highestRank: 0,
+        uberClears: 0,
+        uberBestTimeSec: null,
+        uberNoDamage: false,
+      };
+    }
+    const mr = rec.missions[mKey];
+
+    if (isVictory && !isEndless) {
+      if (isUber) {
+        mr.uberClears = (mr.uberClears || 0) + 1;
+        prevBestTime = mr.uberBestTimeSec;
+        if (clearTimeSec > 0 && (mr.uberBestTimeSec === null || clearTimeSec < mr.uberBestTimeSec)) {
+          isNewBestTime = mr.uberBestTimeSec !== null;
+          mr.uberBestTimeSec = Number(clearTimeSec.toFixed(2));
+        }
+        if (noDamage) {
+          if (!mr.uberNoDamage) isFirstNoDamage = true;
+          mr.uberNoDamage = true;
+        }
+      } else {
+        mr.clears = (mr.clears || 0) + 1;
+        if (rank > (mr.highestRank || 0)) mr.highestRank = rank;
+        prevBestTime = mr.bestTimeSec;
+        if (clearTimeSec > 0 && (mr.bestTimeSec === null || clearTimeSec < mr.bestTimeSec)) {
+          isNewBestTime = mr.bestTimeSec !== null;
+          mr.bestTimeSec = Number(clearTimeSec.toFixed(2));
+        }
+        if (noDamage) {
+          if (!mr.noDamage) isFirstNoDamage = true;
+          mr.noDamage = true;
+        }
+      }
+
+      if (stargazerId) {
+        if (!rec.stargazerClears) rec.stargazerClears = {};
+        if (!rec.stargazerClears[stargazerId]) {
+          rec.stargazerClears[stargazerId] = { rank16: false, uberMissions: [] };
+        }
+        const sgRec = rec.stargazerClears[stargazerId];
+        if (!Array.isArray(sgRec.uberMissions)) sgRec.uberMissions = [];
+        if (rank >= MAX_KEY_RANK && !isUber) sgRec.rank16 = true;
+        if (isUber && UBER_BOSS_MISSIONS.has(Number(missionId))) {
+          if (!sgRec.uberMissions.includes(Number(missionId))) {
+            sgRec.uberMissions.push(Number(missionId));
+          }
+          sgRec.rank16 = true;
+        }
+      }
+    }
+
+    this._save();
+    this._emit();
+    return {
+      isNewBestTime,
+      prevBestTime,
+      isFirstNoDamage,
+      isAllUberNow: this.isAllUberCleared(),
     };
   }
 }
 
 NS.ROMAN_NUMERALS = ROMAN_NUMERALS;
 NS.MAX_KEY_RANK = MAX_KEY_RANK;
+NS.UBER_BOSS_MISSIONS = UBER_BOSS_MISSIONS;
+NS.UBER_KEY_MUTATION_CHANCE = UBER_KEY_MUTATION_CHANCE;
 NS.toRoman = toRoman;
 NS.getMissionProgressionScaling = getMissionProgressionScaling;
 NS.getKeyRankScaling = getKeyRankScaling;
+NS.getEndlessWaveConfig = getEndlessWaveConfig;
 NS.KEY_DOWNSIDE_POOL = KEY_DOWNSIDE_POOL;
 NS.KEY_UPSIDE_POOL = KEY_UPSIDE_POOL;
 NS.KEY_UPSIDE_RANGES = KEY_UPSIDE_RANGES;
@@ -3421,6 +5286,13 @@ NS.EQUIP_SLOTS = EQUIP_SLOTS;
 NS.FRAME_EQUIPMENT_CATALOG = FRAME_EQUIPMENT_CATALOG;
 NS.FRAME_IMPLICIT_DEFS = FRAME_IMPLICIT_DEFS;
 NS.getEquipmentImplicits = getEquipmentImplicits;
+NS.UNIQUE_EQUIPMENT_CATALOG = UNIQUE_EQUIPMENT_CATALOG;
+NS.UNIQUE_EQUIPMENT_LIST = UNIQUE_EQUIPMENT_LIST;
+NS.getUniqueDef = getUniqueDef;
+NS.isGunSlotSaberItem = isGunSlotSaberItem;
+NS.getMaxNormalAffixCount = getMaxNormalAffixCount;
+NS.formatUniqueMod = formatUniqueMod;
+NS.WEAPON_EXCLUDED_AFFIXES = WEAPON_EXCLUDED_AFFIXES;
 NS.isAffixAllowedForEquipment = isAffixAllowedForEquipment;
 NS.EQUIP_AFFIX_POOL = EQUIP_AFFIX_POOL;
 NS.EQUIP_AFFIX_MAP = EQUIP_AFFIX_MAP;

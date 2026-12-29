@@ -271,15 +271,21 @@ class SkillTreeUI {
             const ok = selectableIds.has(sg.id);
             const active = sg.id === this.previewStargazerId;
             const reqRoots = sg.connectedRoots.map((id) => this._getStartNodeLabel(id)).join(' / ') || '未接続';
+            const sgFlavor = NS.STARGAZER_FLAVORS && NS.STARGAZER_FLAVORS[sg.id] ? NS.STARGAZER_FLAVORS[sg.id] : '';
+            const sgCodeInfo = NS.STARGAZER_DISPLAY_CODES && NS.STARGAZER_DISPLAY_CODES[sg.id];
+            const sgCodeBadge = sgCodeInfo
+              ? `<span style="font-size:10px;font-family:Consolas,monospace;font-weight:800;color:${esc(sg.color)};opacity:0.9;letter-spacing:0.06em;">[${esc(sgCodeInfo.code)}]</span> `
+              : '';
             return `
               <button type="button" class="sg-choice-card ${active ? 'active' : ''} ${ok ? '' : 'locked'}" data-sg-id="${esc(sg.id)}">
                 <div class="sg-choice-top">
-                  <span class="sg-choice-name" style="color:${esc(sg.color)};">★ ${esc(sg.name)}</span>
+                  <span class="sg-choice-name" style="color:${esc(sg.color)};">${sgCodeBadge}★ ${esc(sg.name)}</span>
                   <span class="sg-choice-badge ${ok ? 'ok' : 'locked'}">${ok ? '選択可能' : '経路なし'}</span>
                 </div>
                 <div class="sg-choice-sub">
                   ノード数: ${sg.nodes.length}（入口 ${sg.entryNodeIds.length}）<br>
                   接続開始地点: ${esc(reqRoots)}
+                  ${sgFlavor ? `<div style="margin-top:4px;font-size:10px;color:#93b4d8;font-style:italic;line-height:1.35;">${esc(sgFlavor)}</div>` : ''}
                 </div>
               </button>
             `;
@@ -305,7 +311,9 @@ class SkillTreeUI {
       } else {
         const themeLbl = SKILL_THEMES[sg.theme]?.label || sg.theme;
         const reqRoots = sg.connectedRoots.map((id) => this._getStartNodeLabel(id)).join(' / ') || 'なし';
+        const sgCodeInfo = NS.STARGAZER_DISPLAY_CODES && NS.STARGAZER_DISPLAY_CODES[sg.id];
         this.sgDetailHeadEl.innerHTML = `
+          ${sgCodeInfo ? `<div style="font-size:10.5px;font-family:Consolas,monospace;font-weight:800;letter-spacing:0.14em;color:${esc(sg.color)};margin-bottom:2px;">${esc(sgCodeInfo.full)}</div>` : ''}
           <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
             <div style="font-size:16px;font-weight:900;color:${esc(sg.color)};">★ ${esc(sg.name)}</div>
             <span class="sg-node-tier">${esc(themeLbl)}</span>
@@ -328,11 +336,12 @@ class SkillTreeUI {
             const hl = this.previewHoveredNodeId === n.id;
             const mods = getNodeParsedModifiers(n);
             const tierLabel = tier === 1 ? '入口 (1段目)' : `派生 (${tier}段目)`;
+            const dpsHtml = this._formatNodeDpsDeltaBadge(n.id, true);
             return `
               <div class="sg-node-item ${hl ? 'highlighted' : ''}" data-sg-node-id="${esc(n.id)}">
                 <div class="sg-node-item-head">
                   <span class="sg-node-name">${esc(n.name || 'ノード')}</span>
-                  <span class="sg-node-tier ${tier > 1 ? 'tier2' : ''}">${tierLabel}</span>
+                  <span style="display:flex;align-items:center;gap:5px;">${dpsHtml}<span class="sg-node-tier ${tier > 1 ? 'tier2' : ''}">${tierLabel}</span></span>
                 </div>
                 <div class="sg-node-merit">${esc(n.merit || '（効果未設定）').replace(/\n/g, '<br>')}</div>
                 ${n.demerit ? `<div style="font-size:11px;color:#fda4af;margin-top:3px;">${esc(n.demerit).replace(/\n/g, '<br>')}</div>` : ''}
@@ -783,12 +792,16 @@ class SkillTreeUI {
     }
 
     const displayName = (node.name || '').trim();
+    const flavorText = NS.KEYSTONE_FLAVORS && NS.KEYSTONE_FLAVORS[node.id] ? NS.KEYSTONE_FLAVORS[node.id] : '';
+    const dpsDeltaHtml = this._formatNodeDpsDeltaBadge(node.id, false);
     this.selectedDetailEl.innerHTML = `
       <div class="st-detail-head">
         <span class="st-status-pill ${statusClass}">${statusText}</span>
         <span class="st-detail-id">${esc(theme.label)}</span>
       </div>
       ${displayName ? `<div class="st-detail-name">${esc(displayName)}</div>` : ''}
+      ${dpsDeltaHtml}
+      ${flavorText ? `<div style="font-size:11px;color:#93b4d8;font-style:italic;line-height:1.45;margin-bottom:6px;padding:4px 7px;border-left:2px solid #4ce8ff;background:rgba(12,24,44,0.65);">${esc(flavorText)}</div>` : ''}
       ${node.merit ? `<div class="st-detail-merit">${esc(node.merit).replace(/\n/g, '<br>')}</div>` : ''}
       ${node.demerit ? `<div class="st-detail-demerit">${esc(node.demerit).replace(/\n/g, '<br>')}</div>` : ''}
       ${modsHtml}
@@ -1456,6 +1469,28 @@ class SkillTreeUI {
   }
 
   // ==========================================================
+  // ノード取得／解除時の実効DPS差分（DPS +X.X%）バッジ生成
+  // ==========================================================
+  _formatNodeDpsDeltaBadge(nodeId, compact = false) {
+    if (!this.hooks || typeof this.hooks.evaluateNodeDpsDelta !== 'function' || !nodeId) return '';
+    const d = this.hooks.evaluateNodeDpsDelta(nodeId);
+    if (!d || !Number.isFinite(d.pct) || Math.abs(d.pct) < 0.05) return '';
+    const sign = d.pct > 0 ? '+' : '';
+    const pctTxt = `${sign}${d.pct.toFixed(1)}%`;
+    const diffRounded = Math.round(d.diff);
+    const diffTxt = `${diffRounded >= 0 ? '+' : ''}${diffRounded.toLocaleString()}/秒`;
+    const positive = d.pct > 0;
+    const color = positive ? '#4ade80' : '#fda4af';
+    const bg = positive ? 'rgba(20, 83, 45, 0.45)' : 'rgba(136, 19, 55, 0.42)';
+    const border = positive ? 'rgba(74, 222, 128, 0.45)' : 'rgba(251, 113, 133, 0.45)';
+    if (compact) {
+      return `<span style="font-size:10px;font-weight:900;color:${color};background:${bg};border:1px solid ${border};border-radius:4px;padding:1px 6px;white-space:nowrap;">DPS ${pctTxt}</span>`;
+    }
+    const prefix = d.isAllocated ? '解除時 実効DPS' : '取得時 実効DPS';
+    return `<div style="display:inline-flex;align-items:center;gap:6px;margin:4px 0 6px;padding:3px 8px;border-radius:6px;font-size:11.5px;font-weight:900;color:${color};background:${bg};border:1px solid ${border};">${prefix} ${pctTxt} <span style="font-size:10.5px;opacity:0.88;">(${diffTxt})</span></div>`;
+  }
+
+  // ==========================================================
   // ホバーツールチップ
   // ==========================================================
   _hideTooltip() {
@@ -1506,6 +1541,8 @@ class SkillTreeUI {
         : '';
 
     const tipName = (node.name || '').trim();
+    const tipFlavor = NS.KEYSTONE_FLAVORS && NS.KEYSTONE_FLAVORS[node.id] ? NS.KEYSTONE_FLAVORS[node.id] : '';
+    const tipDpsHtml = this._formatNodeDpsDeltaBadge(node.id, false);
     this.tooltipEl.style.setProperty('--tt-accent', allocated ? '#ffe066' : isSg ? '#c084fc' : theme.primary);
     this.tooltipEl.innerHTML = `
       <div class="stt-head">
@@ -1514,6 +1551,8 @@ class SkillTreeUI {
         ${modsBadge}
       </div>
       ${tipName ? `<div class="stt-name">${esc(tipName)}</div>` : ''}
+      ${tipDpsHtml}
+      ${tipFlavor ? `<div style="font-size:10.5px;color:#93b4d8;font-style:italic;margin:2px 0 5px;">${esc(tipFlavor)}</div>` : ''}
       ${meritHtml}
       ${node.demerit ? `<div class="stt-demerit">${esc(node.demerit).replace(/\n/g, '<br>')}</div>` : ''}
       <div class="stt-hint">${actionHint}</div>
@@ -1643,12 +1682,13 @@ class SkillTreeUI {
       ctx.stroke();
       ctx.setLineDash([]);
 
-      // タイトル表示
+      // タイトル表示（三部門別4桁プロトコルコード併記）
+      const sgCode = NS.STARGAZER_DISPLAY_CODES && NS.STARGAZER_DISPLAY_CODES[selectedSg.id]?.code;
       ctx.font = '800 11px "Segoe UI", "Yu Gothic UI", sans-serif';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.fillStyle = '#f5d0fe';
-      ctx.fillText(`★ STARGAZER: ${selectedSg.name}`, 0, -diskR + 20);
+      ctx.fillText(sgCode ? `★ ${sgCode} // ${selectedSg.name}` : `★ STARGAZER: ${selectedSg.name}`, 0, -diskR + 20);
     } else if (this.mgr.shouldShowStargazerSelection()) {
       const portalR = 96 + pulse * 6;
       const grad = ctx.createRadialGradient(0, 0, 8, 0, 0, portalR);

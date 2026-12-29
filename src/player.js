@@ -125,6 +125,20 @@ class Player {
     this.lastDischargeSwingId = -1;
     this.recentHitRegenTimer = 0;
     this.enemyAilmentTimer = 0;
+    // UBERボス特殊デバフ ＆ プレイヤー側状態異常（外傷/帯磁/余波）
+    this.uberCorrosionTimer = 0;
+    this.uberCorrosionDrSubPct = 0;
+    this.uberCorrosionGuardSubPct = 0;
+    this.uberScorchTimer = 0;
+    this.uberSlowTimer = 0;
+    this.uberSlowPct = 0;
+    this.uberEnLeakTimer = 0;
+    this.playerTraumaTimer = 0;
+    this.playerTraumaBuildup = 0;
+    this.playerMagnetTimer = 0;
+    this.playerMagnetBuildup = 0;
+    this.playerAftershockBuildup = 0;
+    this.uberDebuffResistCd = 0;
     this.evadeProcCooldown = 0;
     this.ammoFractionAcc = 0;
     this.ammo2FractionAcc = 0;
@@ -150,6 +164,10 @@ class Player {
     this.dodgeCooldownTimer = 0;
     this.dodgeDirX = 1;
     this.dodgeDirY = 0;
+    this.prevMoveX = 0;
+    this.prevMoveY = 0;
+    this.attitudeJetCooldown = 0;
+    this.uTurnBarrierCooldown = 0;
     this.invulnTimer = 0;
     this.afterimageTimer = 0;
     this.dodgeBoostTrailTimer = 0;
@@ -200,9 +218,36 @@ class Player {
     this.repairAutoCooldownTimer = 0;
     this.repairRegenTimer = 0;
 
-    // サブ装備（機銃1 & SM-67機銃2）
+    // サブ装備（機銃1 & SM-67機銃2 & ユニーク二刀流セイバー）
     this.setEquippedWeapon(equippedWeapon);
     this.setEquippedWeapon2(equippedWeapon2);
+    this.dualSaberSpec = null;
+    this.dualSaberModStats = NS.createEmptyModStats ? NS.createEmptyModStats() : {};
+  }
+
+  setDualSaberWeapon(spec = null, modStats = null) {
+    this.dualSaberSpec = spec && spec.canEquipInGunSlot ? spec : null;
+    this.dualSaberModStats = modStats || (NS.createEmptyModStats ? NS.createEmptyModStats() : {});
+  }
+
+  hasDualSaber() {
+    return Boolean(!this.dualGunOnly && !this.isHeatWeaponEquipped() && this.dualSaberSpec);
+  }
+
+  getEffectiveDualSaberDamage() {
+    if (!this.dualSaberSpec) return 0;
+    const m = this.dualSaberModStats || {};
+    const baseDmg = this.dualSaberSpec.damage || PLAYER_CONFIG.saberDamage;
+    let dmg =
+      typeof NS.calculateDamage === 'function'
+        ? NS.calculateDamage(this.skillStats, baseDmg, {
+            weaponCategory: 'melee',
+            damageTypes: ['physical'],
+            masterCharges: this.masterCharges,
+          })
+        : baseDmg;
+    dmg *= m.damageMore || 1;
+    return dmg;
   }
 
   setWeaponModStats(mainModStats, subModStats, subModStats2 = null) {
@@ -263,6 +308,9 @@ class Player {
     dps *= m.damageMore || 1;
     dps *= m.thermalDamageMore || 1;
     dps *= m.heatSpeedMore || 1;
+    if (spec.localHeatSpeedMorePct > 0) {
+      dps *= 1 + spec.localHeatSpeedMorePct / 100;
+    }
     const modSpd = (m.attackSpeedMore || 1) * (spec.localSpeedMult || 1) * (this.galeTimer > 0 ? 1.5 : 1);
     dps *= modSpd;
     return dps;
@@ -332,6 +380,7 @@ class Player {
 
   getEffectiveMaxMagazine(eq = this.equippedWeapon, modStats = this.subModStats) {
     if (!eq || !eq.magazineSize) return 0;
+    if (eq.fixedMagazineSize) return Math.max(1, Math.floor(eq.fixedMagazineSize));
     const modMult = (modStats && modStats.magazineMore) || 1;
     const s = this.skillStats;
     const magBucket = s?.magazineSize
@@ -351,7 +400,10 @@ class Player {
   onGunFired(count = 1) {
     if (!this.skillStats || !this.skillStats.triggerHappyEnabled) return;
     if (!Array.isArray(this.triggerHappyTimers)) this.triggerHappyTimers = [];
-    for (let i = 0; i < count; i++) {
+    const perShot = 1 + Math.max(0, Math.floor(this.skillStats.triggerHappyGainAdd || 0));
+    const total = count * perShot;
+    for (let i = 0; i < total; i++) {
+      if (this.triggerHappyTimers.length >= 2500) break;
       this.triggerHappyTimers.push(4.0);
     }
   }
@@ -376,7 +428,7 @@ class Player {
         }
       : null;
     const reloadSpdMult = Math.max(0.25, evalB(1, reloadBucket, 0.25) * modMult * thMore * galeMore * expCritMore);
-    return Math.max(0.15, eq.reloadTime / reloadSpdMult);
+    return Math.max(0.015, eq.reloadTime / reloadSpdMult);
   }
 
   getEffectiveGunSpeedMult(modStats = this.subModStats) {
@@ -434,6 +486,10 @@ class Player {
   }
 
   getRuntimeCombatState() {
+    const hasTrauma = this.playerTraumaTimer > 0 || Boolean(this.selfAlwaysTraumaMagnet);
+    const hasMagnet = this.playerMagnetTimer > 0 || Boolean(this.selfAlwaysTraumaMagnet);
+    const selfAilmentCount =
+      (hasTrauma ? 1 : 0) + (hasMagnet ? 1 : 0) + (this.enemyAilmentTimer > 0 ? 1 : 0);
     return {
       masterCharges: this.masterCharges || 0,
       championCharges: this.championCharges || 0,
@@ -445,6 +501,7 @@ class Player {
       emCritBuffTimer: this.emCritBuffTimer || 0,
       expCritBuffTimer: this.expCritBuffTimer || 0,
       enemyAilmentTimer: this.enemyAilmentTimer || 0,
+      selfAilmentCount,
       energyRatioPct: this.maxEnergy > 0 ? (this.energy / this.maxEnergy) * 100 : 0,
     };
   }
@@ -460,7 +517,18 @@ class Player {
         ? Math.max(0, Math.min(100, ((this.maxHp - this.hp) / this.maxHp) * 100))
         : 0;
     const missingMore = missingPct > 0 ? 1 + (missingPct * s.missingHpRecoveryMorePerPct) / 100 : 1;
-    return Math.max(0.1, baseRec * ironMore * missingMore);
+    let mult = baseRec * ironMore * missingMore;
+    if (!this.immuneToAilmentEffects) {
+      // UBER焼灼（回復阻害）：ライフ回復量 -75%
+      if (this.uberScorchTimer > 0) {
+        mult *= 0.25;
+      }
+      // UBER EN漏洩（血の代償時のみ代替効果：ライフ回復 -70%）
+      if (this.bloodMagic && this.uberEnLeakTimer > 0) {
+        mult *= 0.3;
+      }
+    }
+    return Math.max(0.1, mult);
   }
 
   getEffectiveMoveSpeed() {
@@ -472,10 +540,166 @@ class Player {
     if (this.galeTimer > 0) {
       spd *= 1.5;
     }
-    if (this.enemyAilmentTimer > 0) {
-      spd *= 0.82;
+    if (!this.immuneToAilmentEffects) {
+      if (this.enemyAilmentTimer > 0) {
+        spd *= 0.82;
+      }
+      if (this.uberSlowTimer > 0 && this.uberSlowPct > 0) {
+        spd *= Math.max(0.3, 1 - this.uberSlowPct / 100);
+      }
     }
     return spd;
+  }
+
+  /**
+   * UBERボス由来の特殊デバフを付与（状態異常回避・リペア中免疫が有効）
+   */
+  applyUberDebuff(kind, opts = {}, effects = null) {
+    if (this.hp <= 0 || this.invulnTimer > 0) return false;
+    const s = this.skillStats;
+    const avoidPct =
+      (s?.ailmentAvoidChancePct || 0) +
+      (this.ironCharges > 0 && s?.ironChargeAilmentAvoidPct > 0
+        ? this.ironCharges * s.ironChargeAilmentAvoidPct
+        : 0);
+    const repairImmune = this.repairGrantsAilmentImmune && this.repairEffectTimer > 0;
+    if (repairImmune || (avoidPct > 0 && Math.random() * 100 < avoidPct)) {
+      if (effects && this.uberDebuffResistCd <= 0) {
+        this.uberDebuffResistCd = 0.45;
+        effects.spawnFloatingText(this.x, this.y - 44, 'RESIST', '#5cf2ff', 0.82, 0.42);
+      }
+      return false;
+    }
+    const dur = Math.max(0.5, opts.duration || 5.0);
+    if (kind === 'corrosion') {
+      const wasOff = this.uberCorrosionTimer <= 0;
+      this.uberCorrosionTimer = Math.max(this.uberCorrosionTimer, dur);
+      this.uberCorrosionDrSubPct = Math.max(this.uberCorrosionDrSubPct, opts.drSubPct || 40);
+      this.uberCorrosionGuardSubPct = Math.max(this.uberCorrosionGuardSubPct, opts.guardSubPct || 0);
+      if (wasOff && effects) {
+        const gTxt = this.uberCorrosionGuardSubPct > 0 ? `/ガード-${this.uberCorrosionGuardSubPct}%` : '';
+        effects.spawnFloatingText(this.x, this.y - 46, `腐食 (軽減-${this.uberCorrosionDrSubPct}%${gTxt})`, '#f59e0b', 0.94, 0.7);
+      }
+      return true;
+    }
+    if (kind === 'scorch') {
+      const wasOff = this.uberScorchTimer <= 0;
+      this.uberScorchTimer = Math.max(this.uberScorchTimer, dur);
+      if (wasOff && effects) {
+        effects.spawnFloatingText(this.x, this.y - 46, '焼灼 (回復-75%)', '#fb7185', 0.94, 0.7);
+      }
+      return true;
+    }
+    if (kind === 'slow') {
+      const wasOff = this.uberSlowTimer <= 0;
+      this.uberSlowTimer = Math.max(this.uberSlowTimer, dur);
+      this.uberSlowPct = Math.max(this.uberSlowPct, opts.slowPct || 50);
+      if (wasOff && !opts.silent && effects) {
+        effects.spawnFloatingText(this.x, this.y - 46, `減速 (-${this.uberSlowPct}%)`, '#60a5fa', 0.9, 0.6);
+      }
+      return true;
+    }
+    if (kind === 'en_leak') {
+      const wasOff = this.uberEnLeakTimer <= 0;
+      this.uberEnLeakTimer = Math.max(this.uberEnLeakTimer, dur);
+      if (wasOff && effects) {
+        effects.spawnFloatingText(
+          this.x,
+          this.y - 46,
+          this.bloodMagic ? '循環漏洩 (回復-70%)' : 'EN漏洩 (回復-80%)',
+          '#c084fc',
+          0.94,
+          0.7
+        );
+      }
+      return true;
+    }
+    return false;
+  }
+
+  /**
+   * UBERボス由来のプレイヤー側状態異常（外傷 / 帯磁 / 余波）蓄積
+   */
+  addPlayerAilmentBuildup(kind, amount, effects = null) {
+    if (this.hp <= 0 || this.invulnTimer > 0 || !(amount > 0)) return false;
+    const s = this.skillStats;
+    const avoidPct =
+      (s?.ailmentAvoidChancePct || 0) +
+      (this.ironCharges > 0 && s?.ironChargeAilmentAvoidPct > 0
+        ? this.ironCharges * s.ironChargeAilmentAvoidPct
+        : 0);
+    const repairImmune = this.repairGrantsAilmentImmune && this.repairEffectTimer > 0;
+    if (repairImmune || (avoidPct > 0 && Math.random() * 100 < avoidPct)) {
+      if (effects && this.uberDebuffResistCd <= 0) {
+        this.uberDebuffResistCd = 0.45;
+        effects.spawnFloatingText(this.x, this.y - 44, 'RESIST', '#5cf2ff', 0.82, 0.42);
+      }
+      return false;
+    }
+    const threshold = 100 * (1 + (s?.ailmentThresholdIncPct || 0) / 100);
+    if (kind === 'trauma') {
+      this.playerTraumaBuildup += amount;
+      if (this.playerTraumaBuildup >= threshold) {
+        this.playerTraumaBuildup = 0;
+        this.playerTraumaTimer = 4.5;
+        if (effects) {
+          effects.spawnRing(this.x, this.y, 10, 56, '#ff4d5a', 3, 0.25);
+          effects.spawnFloatingText(this.x, this.y - 52, '外傷! (被ダメ+20%)', '#ff4d5a', 0.98, 0.72);
+        }
+        return true;
+      }
+    } else if (kind === 'magnet') {
+      this.playerMagnetBuildup += amount;
+      if (this.playerMagnetBuildup >= threshold) {
+        this.playerMagnetBuildup = 0;
+        this.playerMagnetTimer = 4.5;
+        if (effects) {
+          effects.spawnRing(this.x, this.y, 10, 56, '#38d9ff', 3, 0.25);
+          effects.spawnFloatingText(this.x, this.y - 52, '帯磁! (消費+25%)', '#38d9ff', 0.98, 0.72);
+        }
+        return true;
+      }
+    } else if (kind === 'aftershock') {
+      this.playerAftershockBuildup += amount;
+      if (this.playerAftershockBuildup >= threshold) {
+        this.playerAftershockBuildup = 0;
+        if (this.immuneToAilmentEffects) {
+          if (effects) effects.spawnFloatingText(this.x, this.y - 48, '余波 (無効)', '#fbbf24', 0.88, 0.5);
+          return true;
+        }
+        const shockDmg = Math.max(1, this.maxHp * 0.12);
+        const before = this.hp;
+        this.hp = Math.max(1, this.hp - shockDmg);
+        const lost = Math.max(0, before - this.hp);
+        if (lost > 0) this._onHpLost(lost, effects);
+        this.hitFlashTimer = Math.max(this.hitFlashTimer, 0.24);
+        if (effects) {
+          effects.spawnRing(this.x, this.y, 14, 96, '#ff9f43', 4.5, 0.3);
+          effects.spawnFloatingText(this.x, this.y - 54, `余波! -${Math.round(lost)}`, '#ff9f43', 1.02, 0.75);
+        }
+        return true;
+      }
+    }
+    return false;
+  }
+
+  getActiveDebuffBadges() {
+    const out = [];
+    if (this.selfAlwaysTraumaMagnet) {
+      out.push({ label: '外傷(無効)', t: 99, color: '#fbbf24', permanent: true });
+      out.push({ label: '帯磁(無効)', t: 99, color: '#fbbf24', permanent: true });
+    } else {
+      if (this.playerTraumaTimer > 0) out.push({ label: '外傷', t: this.playerTraumaTimer, color: '#ff4d5a' });
+      if (this.playerMagnetTimer > 0) out.push({ label: '帯磁', t: this.playerMagnetTimer, color: '#38d9ff' });
+    }
+    if (!this.immuneToAilmentEffects) {
+      if (this.uberCorrosionTimer > 0) out.push({ label: `腐食 -${this.uberCorrosionDrSubPct}%`, t: this.uberCorrosionTimer, color: '#f59e0b' });
+      if (this.uberScorchTimer > 0) out.push({ label: '焼灼', t: this.uberScorchTimer, color: '#fb7185' });
+      if (this.uberSlowTimer > 0) out.push({ label: '減速', t: this.uberSlowTimer, color: '#60a5fa' });
+      if (this.uberEnLeakTimer > 0) out.push({ label: this.bloodMagic ? '循環漏洩' : 'EN漏洩', t: this.uberEnLeakTimer, color: '#c084fc' });
+      if (this.enemyAilmentTimer > 0) out.push({ label: '異常', t: this.enemyAilmentTimer, color: '#f472b6' });
+    }
+    return out;
   }
 
   getEffectiveDodgeInvuln() {
@@ -617,6 +841,9 @@ class Player {
   }
 
   _getDodgeBoostColor() {
+    if (this.goldVisualParts && (this.goldVisualParts.booster || this.goldVisualParts.wing)) {
+      return '#fbbf24';
+    }
     const map = {
       'CL-51': '#38d9ff',
       'CL-54': '#f472b6',
@@ -746,7 +973,8 @@ class Player {
       const prevStacks = this.mentalScarStacks;
       this.mentalScarStacks += 1;
       if (prevStacks > 0) {
-        const selfRaw = this.maxHp * ((prevStacks * (s.mentalScarSelfDmgPctPerStack || 1)) / 100);
+        const scarMult = s.mentalScarSelfDmgMult ?? 1;
+        const selfRaw = this.maxHp * ((prevStacks * (s.mentalScarSelfDmgPctPerStack || 1)) / 100) * scarMult;
         this.applySelfHitDamage(selfRaw, effects);
       }
     }
@@ -819,6 +1047,11 @@ class Player {
       this.repairEffectBuildupMorePct > 0
     );
     this.energyRegenPctPerSec = Math.max(0, s?.energyRegenPctPerSec || 0);
+    this.cannotDodge = Boolean(s && s.cannotDodge);
+    this.immuneToAilmentEffects = Boolean(s && s.immuneToAilmentEffects);
+    this.selfAlwaysTraumaMagnet = Boolean(s && s.selfAlwaysTraumaMagnet);
+    this.heatCritGrantsIncinerator = Boolean(s && s.heatCritGrantsIncinerator);
+    this.goldVisualParts = (s && s.goldVisualParts) || {};
     if (this.noShieldAllowed) {
       this.isGuarding = false;
       this.parryTimer = 0;
@@ -920,7 +1153,7 @@ class Player {
       this.ironCharges = Math.min(this.ironCharges, s.ironChargeMax || 3);
     }
 
-    if (!this.incineratorKeystone) {
+    if (!this.incineratorKeystone && !this.heatCritGrantsIncinerator) {
       this.incineratorStacks = 0;
       this.incineratorTimer = 0;
     }
@@ -962,6 +1195,9 @@ class Player {
     if (this.masterCharges > 0 && this.skillStats?.masterChargeEnergyCostRedPct > 0) {
       const red = (this.masterCharges * this.skillStats.masterChargeEnergyCostRedPct) / 100;
       cost *= Math.max(0.1, 1 - red);
+    }
+    if (this.playerMagnetTimer > 0 && !this.immuneToAilmentEffects) {
+      cost *= 1.25;
     }
     return Math.max(0, cost);
   }
@@ -1048,9 +1284,13 @@ class Player {
     if (s && s.hitProcDrChancePct > 0 && Math.random() * 100 < s.hitProcDrChancePct) {
       totalDr += s.hitProcDrBonusPct || 50;
     }
-    const effectiveDr = Math.max(0, Math.min(this.maxDmgReductionCap || 75, totalDr));
+    const corrDrSubH = !this.immuneToAilmentEffects && this.uberCorrosionTimer > 0 ? this.uberCorrosionDrSubPct : 0;
+    const cappedDrH = Math.min(this.maxDmgReductionCap || 75, totalDr);
+    const effectiveDr = Math.max(0, cappedDrH - corrDrSubH);
     const dmgTakenMore = s && s.damageTaken ? evalB(1, s.damageTaken, 0.1) : 1;
-    const ailmentVulnMult = this.enemyAilmentTimer > 0 ? 1.2 : 1;
+    const ailmentVulnMult = this.immuneToAilmentEffects
+      ? 1
+      : (this.enemyAilmentTimer > 0 ? 1.2 : 1) * (this.playerTraumaTimer > 0 ? 1.2 : 1);
     const finalDamage = Math.max(0, rawDamage * (1 - effectiveDr / 100) * dmgTakenMore * ailmentVulnMult);
 
     // CL-62-03: 軽減前のダメージの50%を2秒かけて回復
@@ -1227,6 +1467,9 @@ class Player {
       }
       if (effects) effects.playHeal(this.x, this.y, this.hp - before);
     }
+    if (typeof NS.onPlayerHealed === 'function') {
+      NS.onPlayerHealed(this.healsRemaining);
+    }
     return true;
   }
 
@@ -1344,6 +1587,43 @@ class Player {
     return { dmg: damage, isCrit: false };
   }
 
+  _triggerOnAttackEvaded(effects = null, bypassCooldown = false) {
+    if (!bypassCooldown && this.evadeProcCooldown > 0) return false;
+    const s = this.skillStats;
+    let triggeredEvade = false;
+    if (s && s.ammoOnDodgeEvadePct > 0) {
+      this.generateSubAmmoByRatio(s.ammoOnDodgeEvadePct, effects, 'EVADE');
+      triggeredEvade = true;
+    }
+    // CL-57-02: 敵の攻撃を回避したとき、達人チャージを獲得
+    if (s && s.evadeGrantsMasterCharge) {
+      this._gainCharge('master', effects, false);
+      triggeredEvade = true;
+    }
+    // CL-57-05: 敵の攻撃を回避したとき、4秒間疾風を得る
+    if (s && s.evadeGrantsGale) {
+      this.galeTimer = 4.0;
+      this._refreshDynamicMeleeStats();
+      if (effects) {
+        effects.spawnFloatingText(this.x, this.y - 54, 'GALE!', '#7dd3fc', 0.95, 0.55);
+      }
+      triggeredEvade = true;
+    }
+    // ユニーク翼「五月の白い傘」: 敵の攻撃を回避した時、自機を中心に波動（基礎半径300px）を発生し敵をブレイク
+    if (s && s.evadeBreakWave) {
+      this.pendingActions.push({
+        kind: 'evade_break_wave',
+        x: this.x,
+        y: this.y,
+      });
+      triggeredEvade = true;
+    }
+    if (triggeredEvade && !bypassCooldown) {
+      this.evadeProcCooldown = 0.14;
+    }
+    return triggeredEvade;
+  }
+
   /**
    * 敵からの攻撃を受けた時の優先判定
    * パリィ時と通常防御時を明確に区別して効果を適用する
@@ -1351,31 +1631,7 @@ class Player {
   resolveIncomingAttack(sourceX, sourceY, damage, type, effects, damageType = null, isBossAttack = false) {
     // 回避無敵時間中のみ回避成立（dodgeTimerではなく厳密にinvulnTimerで判定）
     if (this.invulnTimer > 0) {
-      if (this.evadeProcCooldown <= 0) {
-        const s = this.skillStats;
-        let triggeredEvade = false;
-        if (s && s.ammoOnDodgeEvadePct > 0) {
-          this.generateSubAmmoByRatio(s.ammoOnDodgeEvadePct, effects, 'EVADE');
-          triggeredEvade = true;
-        }
-        // CL-57-02: 敵の攻撃を回避したとき、達人チャージを獲得
-        if (s && s.evadeGrantsMasterCharge) {
-          this._gainCharge('master', effects, false);
-          triggeredEvade = true;
-        }
-        // CL-57-05: 敵の攻撃を回避したとき、4秒間疾風を得る
-        if (s && s.evadeGrantsGale) {
-          this.galeTimer = 4.0;
-          this._refreshDynamicMeleeStats();
-          if (effects) {
-            effects.spawnFloatingText(this.x, this.y - 54, 'GALE!', '#7dd3fc', 0.95, 0.55);
-          }
-          triggeredEvade = true;
-        }
-        if (triggeredEvade) {
-          this.evadeProcCooldown = 0.14;
-        }
-      }
+      this._triggerOnAttackEvaded(effects, false);
       return { outcome: 'dodged' };
     }
 
@@ -1475,10 +1731,18 @@ class Player {
       if (this.ironCharges > 0) {
         totalDr += this.ironCharges * (s?.ironChargeDrPct || 2);
       }
-      const effectiveDr = Math.max(0, Math.min(this.maxDmgReductionCap || 75, totalDr));
+      const activeScalingG = typeof NS.getActiveDifficultyScaling === 'function' ? NS.getActiveDifficultyScaling() : null;
+      const enemyDrPenG = isBossAttack ? activeScalingG?.enemyDrPenPct || 0 : 0;
+      const corrDrSubG = !this.immuneToAilmentEffects && this.uberCorrosionTimer > 0 ? this.uberCorrosionDrSubPct : 0;
+      const corrGuardSubG = !this.immuneToAilmentEffects && this.uberCorrosionTimer > 0 ? this.uberCorrosionGuardSubPct : 0;
+      const cappedDrG = Math.min(this.maxDmgReductionCap || 75, totalDr);
+      const effectiveDr = Math.max(0, cappedDrG - enemyDrPenG - corrDrSubG);
       const dmgTakenMore = s && s.damageTaken ? evalB(1, s.damageTaken, 0.1) : 1;
-      const ailmentVulnMult = this.enemyAilmentTimer > 0 ? 1.2 : 1;
-      const guardMult = Math.max(0, 1 - (this.guardRatePct || 50) / 100);
+      const ailmentVulnMult = this.immuneToAilmentEffects
+        ? 1
+        : (this.enemyAilmentTimer > 0 ? 1.2 : 1) * (!isDot && this.playerTraumaTimer > 0 ? 1.2 : 1);
+      const effGuardRate = Math.max(0, (this.guardRatePct || 50) - corrGuardSubG);
+      const guardMult = Math.max(0, 1 - effGuardRate / 100);
       const critRes = this._rollEnemyCrit(damage, isDot, isBossAttack, effects);
       const incomingDmg = critRes.dmg;
       const guardDamage = Math.max(
@@ -1541,9 +1805,15 @@ class Player {
         effects.spawnFloatingText(this.x, this.y - 36, 'MITIGATE +50%!', '#4ade80', 0.95, 0.55);
       }
     }
-    const effectiveDr = Math.max(0, Math.min(this.maxDmgReductionCap || 75, totalDr));
+    const activeScalingH = typeof NS.getActiveDifficultyScaling === 'function' ? NS.getActiveDifficultyScaling() : null;
+    const enemyDrPenH = isBossAttack ? activeScalingH?.enemyDrPenPct || 0 : 0;
+    const corrDrSubH = !this.immuneToAilmentEffects && this.uberCorrosionTimer > 0 ? this.uberCorrosionDrSubPct : 0;
+    const cappedDrH = Math.min(this.maxDmgReductionCap || 75, totalDr);
+    const effectiveDr = Math.max(0, cappedDrH - enemyDrPenH - corrDrSubH);
     const dmgTakenMore = s && s.damageTaken ? evalB(1, s.damageTaken, 0.1) : 1;
-    const ailmentVulnMult = this.enemyAilmentTimer > 0 ? 1.2 : 1;
+    const ailmentVulnMult = this.immuneToAilmentEffects
+      ? 1
+      : (this.enemyAilmentTimer > 0 ? 1.2 : 1) * (!isDot && this.playerTraumaTimer > 0 ? 1.2 : 1);
     const critRes = this._rollEnemyCrit(damage, isDot, isBossAttack, effects);
     const incomingDmg = critRes.dmg;
     const finalDamage = Math.max(0, incomingDmg * (1 - effectiveDr / 100) * dmgTakenMore * ailmentVulnMult);
@@ -1638,11 +1908,32 @@ class Player {
       damage: this.getEffectiveSaberDamage(),
       meleeDoubleChancePct: this.meleeDoubleChancePct,
       swingId: this.saberSwingId,
+      isSecondSaber: false,
+      modStats: this.mainModStats,
     };
     const list = [baseBox];
     const extraAngles = this.getSaberExtraSlashAngles(this.saberAngle);
     for (const a of extraAngles) {
       list.push({ ...baseBox, angle: a });
+    }
+    // ユニークセイバー「ゼファルクス」：機銃スロット装備時、2本のセイバーで2ヒット攻撃
+    if (this.hasDualSaber()) {
+      const offBox = {
+        x: this.x,
+        y: this.y,
+        angle: this.saberAngle,
+        range: this.saberRange,
+        arcAngle: this.saberArcAngle,
+        damage: this.getEffectiveDualSaberDamage(),
+        meleeDoubleChancePct: this.meleeDoubleChancePct,
+        swingId: `${this.saberSwingId}_dual`,
+        isSecondSaber: true,
+        modStats: this.dualSaberModStats,
+      };
+      list.push(offBox);
+      for (const a of extraAngles) {
+        list.push({ ...offBox, angle: a });
+      }
     }
     return list;
   }
@@ -1660,8 +1951,16 @@ class Player {
   }
 
   update(dt, input, arenaWidth, arenaHeight, effects) {
-    // タイマー減算
-    if (this.dodgeCooldownTimer > 0) this.dodgeCooldownTimer = Math.max(0, this.dodgeCooldownTimer - dt);
+    // タイマー減算（準備完了クリック音トリガー付き）
+    const prevDodgeCd = this.dodgeCooldownTimer;
+    if (this.dodgeCooldownTimer > 0) {
+      this.dodgeCooldownTimer = Math.max(0, this.dodgeCooldownTimer - dt);
+      if (prevDodgeCd > 0 && this.dodgeCooldownTimer <= 0 && effects?.audio?.playDodgeReady) {
+        effects.audio.playDodgeReady();
+      }
+    }
+    if (this.attitudeJetCooldown > 0) this.attitudeJetCooldown = Math.max(0, this.attitudeJetCooldown - dt);
+    if (this.uTurnBarrierCooldown > 0) this.uTurnBarrierCooldown = Math.max(0, this.uTurnBarrierCooldown - dt);
     if (this.invulnTimer > 0) this.invulnTimer = Math.max(0, this.invulnTimer - dt);
     if (this.evadeProcCooldown > 0) this.evadeProcCooldown = Math.max(0, this.evadeProcCooldown - dt);
     if (this.hurtInvulnTimer > 0) this.hurtInvulnTimer = Math.max(0, this.hurtInvulnTimer - dt);
@@ -1672,7 +1971,19 @@ class Player {
     if (this.meleeParryTimer > 0) this.meleeParryTimer = Math.max(0, this.meleeParryTimer - dt);
     if (this.meleeParryCooldownTimer > 0) this.meleeParryCooldownTimer = Math.max(0, this.meleeParryCooldownTimer - dt);
     if (this.lowEnergyFlashTimer > 0) this.lowEnergyFlashTimer = Math.max(0, this.lowEnergyFlashTimer - dt);
-    if (this.energyRegenDelayTimer > 0) this.energyRegenDelayTimer = Math.max(0, this.energyRegenDelayTimer - dt);
+    const prevEnDelay = this.energyRegenDelayTimer;
+    if (this.energyRegenDelayTimer > 0) {
+      this.energyRegenDelayTimer = Math.max(0, this.energyRegenDelayTimer - dt);
+      if (
+        prevEnDelay > 0 &&
+        this.energyRegenDelayTimer <= 0 &&
+        !this.bloodMagic &&
+        this.energy < this.maxEnergy * 0.65 &&
+        effects?.audio?.playEnChargeClick
+      ) {
+        effects.audio.playEnChargeClick();
+      }
+    }
     if (this.healCooldownTimer > 0) this.healCooldownTimer = Math.max(0, this.healCooldownTimer - dt);
     if (this.healFlashTimer > 0) this.healFlashTimer = Math.max(0, this.healFlashTimer - dt);
     if (this.repairAutoCooldownTimer > 0) this.repairAutoCooldownTimer = Math.max(0, this.repairAutoCooldownTimer - dt);
@@ -1723,6 +2034,25 @@ class Player {
     if (this.recentHitRegenTimer > 0) this.recentHitRegenTimer = Math.max(0, this.recentHitRegenTimer - dt);
     if (this.thermalImmuneTextCd > 0) this.thermalImmuneTextCd = Math.max(0, this.thermalImmuneTextCd - dt);
     if (this.enemyAilmentTimer > 0) this.enemyAilmentTimer = Math.max(0, this.enemyAilmentTimer - dt);
+    if (this.uberDebuffResistCd > 0) this.uberDebuffResistCd = Math.max(0, this.uberDebuffResistCd - dt);
+    if (this.uberCorrosionTimer > 0) {
+      this.uberCorrosionTimer = Math.max(0, this.uberCorrosionTimer - dt);
+      if (this.uberCorrosionTimer <= 0) {
+        this.uberCorrosionDrSubPct = 0;
+        this.uberCorrosionGuardSubPct = 0;
+      }
+    }
+    if (this.uberScorchTimer > 0) this.uberScorchTimer = Math.max(0, this.uberScorchTimer - dt);
+    if (this.uberSlowTimer > 0) {
+      this.uberSlowTimer = Math.max(0, this.uberSlowTimer - dt);
+      if (this.uberSlowTimer <= 0) this.uberSlowPct = 0;
+    }
+    if (this.uberEnLeakTimer > 0) this.uberEnLeakTimer = Math.max(0, this.uberEnLeakTimer - dt);
+    if (this.playerTraumaTimer > 0) this.playerTraumaTimer = Math.max(0, this.playerTraumaTimer - dt);
+    if (this.playerMagnetTimer > 0) this.playerMagnetTimer = Math.max(0, this.playerMagnetTimer - dt);
+    if (this.playerTraumaBuildup > 0) this.playerTraumaBuildup = Math.max(0, this.playerTraumaBuildup - 12 * dt);
+    if (this.playerMagnetBuildup > 0) this.playerMagnetBuildup = Math.max(0, this.playerMagnetBuildup - 12 * dt);
+    if (this.playerAftershockBuildup > 0) this.playerAftershockBuildup = Math.max(0, this.playerAftershockBuildup - 12 * dt);
     if (this.ailmentDamageBuffTimer > 0) this.ailmentDamageBuffTimer = Math.max(0, this.ailmentDamageBuffTimer - dt);
     if (this.avengerTimer > 0) this.avengerTimer = Math.max(0, this.avengerTimer - dt);
     if (this.overloadTimer > 0) this.overloadTimer = Math.max(0, this.overloadTimer - dt);
@@ -1798,8 +2128,13 @@ class Player {
       moveY /= moveLen;
     }
 
-    // ---- 回避（Space：無敵時間中の重ね掛けは不可にして無限無敵ループを防止） ----
-    if (input.dodgePressed && this.dodgeTimer <= 0 && this.dodgeCooldownTimer <= 0 && this.invulnTimer <= 0) {
+    // ---- 回避（Space：無敵時間中の重ね掛けは不可にして無限無敵ループを防止 / ユニーク「不動炉心・無限循環」時は回避不可） ----
+    if (input.dodgePressed && this.cannotDodge) {
+      if (effects && this.lowEnergyFlashTimer <= 0) {
+        this.lowEnergyFlashTimer = 0.25;
+        effects.spawnFloatingText(this.x, this.y - 34, 'NO DODGE', '#fbbf24', 0.85, 0.42);
+      }
+    } else if (input.dodgePressed && this.dodgeTimer <= 0 && this.dodgeCooldownTimer <= 0 && this.invulnTimer <= 0) {
       if (this.canAffordEnergy(this.dodgeCost)) {
         this.consumeEnergy(this.dodgeCost, effects, true);
         this.dodgeTimer = this.dodgeDuration || PLAYER_CONFIG.dodgeDuration;
@@ -1826,12 +2161,39 @@ class Player {
         }
         // CL-57-04: 回避を行った時、すべての状態異常を解除する
         if (this.skillStats && this.skillStats.dodgeCleansesAilments) {
-          const hadAil = this.enemyAilmentTimer > 0 || (this.playerAilmentBuildup || 0) > 0;
+          const hadAil =
+            this.enemyAilmentTimer > 0 ||
+            (this.playerAilmentBuildup || 0) > 0 ||
+            this.uberCorrosionTimer > 0 ||
+            this.uberScorchTimer > 0 ||
+            this.uberSlowTimer > 0 ||
+            this.uberEnLeakTimer > 0 ||
+            this.playerTraumaTimer > 0 ||
+            this.playerMagnetTimer > 0 ||
+            this.playerTraumaBuildup > 0 ||
+            this.playerMagnetBuildup > 0 ||
+            this.playerAftershockBuildup > 0;
           this.enemyAilmentTimer = 0;
           this.playerAilmentBuildup = 0;
+          this.uberCorrosionTimer = 0;
+          this.uberCorrosionDrSubPct = 0;
+          this.uberCorrosionGuardSubPct = 0;
+          this.uberScorchTimer = 0;
+          this.uberSlowTimer = 0;
+          this.uberSlowPct = 0;
+          this.uberEnLeakTimer = 0;
+          this.playerTraumaTimer = 0;
+          this.playerTraumaBuildup = 0;
+          this.playerMagnetTimer = 0;
+          this.playerMagnetBuildup = 0;
+          this.playerAftershockBuildup = 0;
           if (hadAil && effects) {
             effects.spawnFloatingText(this.x, this.y - 42, 'CLEANSED!', '#34d399', 0.95, 0.55);
           }
+        }
+        // ユニーク翼「虚空見切りの翼」: 回避時、敵の攻撃を回避したと見なされる
+        if (this.skillStats && this.skillStats.dodgeCountsAsEvade) {
+          this._triggerOnAttackEvaded(effects, true);
         }
         // CL-57-03: 回避を行った時、元いた場所にミラージュを4秒間出現させる（最大2）
         if (this.skillStats && this.skillStats.dodgeSpawnsMirage) {
@@ -1969,7 +2331,8 @@ class Player {
         const modCostMult =
           Math.max(0.1, (this.mainModStats && this.mainModStats.energyCostMore) || 1) *
           Math.max(0.1, (this.mainModStats && this.mainModStats.heatEnergyCostMore) || 1);
-        const heatCostPerSec = evalB(spec.energyCostPerSec || 24, this.skillStats?.heatEnergyCost, 0);
+        const localCostMult = 1 + (spec.localHeatEnergyCostIncPct || 0) / 100;
+        const heatCostPerSec = evalB(spec.energyCostPerSec || 24, this.skillStats?.heatEnergyCost, 0) * localCostMult;
         const incinBonus =
           this.incineratorStacks > 0 && typeof NS.getIncineratorBonus === 'function'
             ? NS.getIncineratorBonus(this.incineratorStacks)
@@ -1977,12 +2340,15 @@ class Player {
         const incinCostMult = incinBonus.costMult;
         // SM-64(血の代償)＋SM-69(焼却者)同時取得時：高最大ライフでも燃費悪化デメリットが消えないよう最大ライフ比の下限コストを適用
         const effectiveHeatCostPerSec =
-          this.bloodMagic && this.incineratorKeystone
+          this.bloodMagic && (this.incineratorKeystone || this.heatCritGrantsIncinerator)
             ? Math.max(heatCostPerSec, this.maxHp * (heatCostPerSec / 100) * 0.35)
             : heatCostPerSec;
         const drainStep = effectiveHeatCostPerSec * modCostMult * incinCostMult * dt;
         const startCost =
-          evalB(spec.minEnergyToStart || 6, this.skillStats?.heatEnergyCost, 0) * modCostMult * incinCostMult;
+          evalB(spec.minEnergyToStart || 6, this.skillStats?.heatEnergyCost, 0) *
+          localCostMult *
+          modCostMult *
+          incinCostMult;
         const canStart = this.beamActive
           ? this.canAffordEnergy(Math.max(0.15, drainStep))
           : this.canAffordEnergy(startCost);
@@ -2014,13 +2380,17 @@ class Player {
             this.triggerLowEnergyFeedback(effects);
           }
           this.beamActive = false;
-          this.incineratorStacks = 0;
-          this.incineratorTimer = 0;
+          if (!this.heatCritGrantsIncinerator) {
+            this.incineratorStacks = 0;
+            this.incineratorTimer = 0;
+          }
         }
       } else {
         this.beamActive = false;
-        this.incineratorStacks = 0;
-        this.incineratorTimer = 0;
+        if (!this.heatCritGrantsIncinerator) {
+          this.incineratorStacks = 0;
+          this.incineratorTimer = 0;
+        }
       }
     } else if (this.chargeNovaMelee) {
       // CL-59-01: チャージノヴァ（長押しチャネリング → 離して円形範囲ダメージ、2秒で最大）
@@ -2146,9 +2516,10 @@ class Player {
           }
 
           if (this.boomerangSaber) {
-            // SM-66: ブーメラン投擲セイバー（マルチショットMODで角度ずらし追加投擲）
-            this.saberCooldownTimer = Math.max(0.28, this.saberCooldown * 1.45);
+            // SM-66: ブーメラン投擲セイバー（攻撃速度補正を素直に反映し、高連射へ対応）
+            this.saberCooldownTimer = Math.max(0.06, this.saberCooldown * 0.85);
             const count = 1 + ((this.mainModStats && this.mainModStats.extraProjectiles) || 0);
+            const isGoldSaber = Boolean(this.goldVisualParts && this.goldVisualParts.saber);
             for (let k = 0; k < count; k++) {
               const fan = count > 1 ? (k - (count - 1) / 2) * 0.22 : 0;
               this.pendingActions.push({
@@ -2159,7 +2530,24 @@ class Player {
                 damage: this.getEffectiveSaberDamage(),
                 maxDist: this.saberRange * 2.5,
                 speedMult: this.meleeSpeedMult,
+                isGold: isGoldSaber,
               });
+            }
+            if (this.hasDualSaber()) {
+              const dualDmg = this.getEffectiveDualSaberDamage();
+              for (let k = 0; k < count; k++) {
+                const fan = count > 1 ? (k - (count - 1) / 2) * 0.22 : 0;
+                this.pendingActions.push({
+                  kind: 'boomerang_saber',
+                  x: this.x,
+                  y: this.y,
+                  angle: this.angle + fan + 0.08,
+                  damage: dualDmg,
+                  maxDist: this.saberRange * 2.5,
+                  speedMult: this.meleeSpeedMult,
+                  isGold: true,
+                });
+              }
             }
             effects.audio.playSaberSwing();
           } else {
@@ -2180,14 +2568,31 @@ class Player {
         this.saberState = 'active';
         this.saberTimer = this.saberActive;
         this.saberAngle = this.angle;
+        const isGoldSaber = Boolean(this.goldVisualParts && this.goldVisualParts.saber);
+        const slashCol = isGoldSaber ? '#fbbf24' : '#6ef7ff';
         effects.playSaberSwing(
           this.x,
           this.y,
           this.saberAngle,
           this.saberArcAngle,
           this.saberRange,
-          this.saberSwingDir
+          this.saberSwingDir,
+          slashCol
         );
+        // ゼファルクス二刀流：2本目の逆軌道黄金斬撃アークを重ねて描画！
+        if (this.hasDualSaber()) {
+          effects.spawnSlashArc(
+            this.x,
+            this.y,
+            this.saberAngle,
+            this.saberArcAngle,
+            this.saberRange * 1.03,
+            '#fde047',
+            0.18,
+            -this.saberSwingDir,
+            false
+          );
+        }
         // CL-53-04: ライフ最大時、セイバーから光波が発射される（角度=近接攻撃角度・射程=中程度×近接射程スケール）
         if (this.fullHpLightWave && this.hp >= this.maxHp - 0.5) {
           const rangeScale = this.saberRange / Math.max(1, PLAYER_CONFIG.saberRange);
@@ -2199,6 +2604,7 @@ class Player {
             arcAngle: this.saberArcAngle,
             damage: this.getEffectiveSaberDamage() * 0.5,
             range: 260 * rangeScale,
+            isGold: isGoldSaber,
           });
         }
         // MODマルチショット：セイバー装備時は背後（複数装着時は全周囲）にもう1つ斬撃を発生
@@ -2210,7 +2616,7 @@ class Player {
             extraAngles[k],
             this.saberArcAngle,
             this.saberRange,
-            '#6ef7ff',
+            slashCol,
             0.16,
             k % 2 === 0 ? -this.saberSwingDir : this.saberSwingDir,
             false
@@ -2243,9 +2649,43 @@ class Player {
     }
     this.vx = moveX * speed;
     this.vy = moveY * speed;
+    // 急反転時の姿勢制御スラスター噴射（110度以上の急切り返しを検知）
+    if (moveLen > 0) {
+      if (this.attitudeJetCooldown <= 0 && (this.prevMoveX !== 0 || this.prevMoveY !== 0)) {
+        const dot = moveX * this.prevMoveX + moveY * this.prevMoveY;
+        if (dot < -0.35) {
+          const jetAngle = Math.atan2(this.prevMoveY, this.prevMoveX);
+          if (effects && typeof effects.spawnAttitudeJet === 'function') {
+            effects.spawnAttitudeJet(this.x, this.y, jetAngle, this._getDodgeBoostColor());
+          }
+          // ユニーク翼「アエギスヴェール」：Uターン時、パリィ判定を持つ短い弧のバリアを2秒間設置（CD 3秒）
+          if (this.skillStats && this.skillStats.uTurnParryBarrier && this.uTurnBarrierCooldown <= 0) {
+            this.uTurnBarrierCooldown = 3.0;
+            this.pendingActions.push({
+              kind: 'spawn_parry_barrier',
+              x: this.x,
+              y: this.y,
+              angle: this.angle,
+              duration: 2.0,
+            });
+          }
+          this.attitudeJetCooldown = 0.26;
+        }
+      }
+      this.prevMoveX = moveX;
+      this.prevMoveY = moveY;
+    } else {
+      this.prevMoveX *= 0.85;
+      this.prevMoveY *= 0.85;
+      if (Math.hypot(this.prevMoveX, this.prevMoveY) < 0.2) {
+        this.prevMoveX = 0;
+        this.prevMoveY = 0;
+      }
+    }
     this._moveAndClamp(dt, arenaWidth, arenaHeight);
 
     // ---- エネルギー自動回復（血の代償時・ビーム照射中・チャージノヴァ中・手動防御中は通常回復しない）＆ HP自然回復 ----
+    const enLeakMult = !this.immuneToAilmentEffects && this.uberEnLeakTimer > 0 ? 0.2 : 1;
     if (
       !this.bloodMagic &&
       !(this.isGuarding && this.isNormalGuarding()) &&
@@ -2254,7 +2694,7 @@ class Player {
       this.energyRegenDelayTimer <= 0 &&
       this.energy < this.maxEnergy
     ) {
-      this.energy = Math.min(this.maxEnergy, this.energy + this.energyRegenRate * dt);
+      this.energy = Math.min(this.maxEnergy, this.energy + this.energyRegenRate * enLeakMult * dt);
     }
     // CL-60-05 / CL-79 / CL-71-03 / CL-72-03 / SM-207: 毎秒最大エネルギーのX%を自動回復
     if (!this.bloodMagic && this.energy < this.maxEnergy) {
@@ -2269,7 +2709,7 @@ class Player {
           : 0) +
         (this.emCritBuffTimer > 0 && s?.emCritEnRegenPct > 0 ? s.emCritEnRegenPct : 0);
       if (totalEnPct > 0) {
-        this.energy = Math.min(this.maxEnergy, this.energy + this.maxEnergy * (totalEnPct / 100) * dt);
+        this.energy = Math.min(this.maxEnergy, this.energy + this.maxEnergy * (totalEnPct / 100) * enLeakMult * dt);
       }
     }
     // ライフ自動回復（固定回復 + 最大ライフ%自動回復 + 鉄人チャージ回復 + 被弾後回復 × ライフ回復量乗算）
@@ -2321,20 +2761,32 @@ class Player {
     if (isSlot2) this.sub2MaxAmmo = maxMag;
     else this.subMaxAmmo = maxMag;
 
+    let remDt = dt;
     if (isSlot2) {
-      if (this.sub2FireCooldown > 0) this.sub2FireCooldown = Math.max(0, this.sub2FireCooldown - dt);
       if (this.sub2ReloadTimer > 0) {
-        this.sub2ReloadTimer = Math.max(0, this.sub2ReloadTimer - dt);
-        if (this.sub2ReloadTimer <= 0 && maxMag > 0) this.sub2Ammo = maxMag;
-        return;
+        this.sub2ReloadTimer -= remDt;
+        if (this.sub2ReloadTimer > 0) return;
+        remDt = Math.min(dt, -this.sub2ReloadTimer);
+        this.sub2ReloadTimer = 0;
+        if (maxMag > 0) {
+          this.sub2Ammo = maxMag;
+          if (effects?.audio?.playReloadDone) effects.audio.playReloadDone();
+        }
       }
+      // クールダウンは余剰時間（負値）を1フレーム分まで持ち越し、60発/秒の壁を撤廃
+      this.sub2FireCooldown = Math.max(-dt, this.sub2FireCooldown - remDt);
     } else {
-      if (this.subFireCooldown > 0) this.subFireCooldown = Math.max(0, this.subFireCooldown - dt);
       if (this.subReloadTimer > 0) {
-        this.subReloadTimer = Math.max(0, this.subReloadTimer - dt);
-        if (this.subReloadTimer <= 0 && maxMag > 0) this.subAmmo = maxMag;
-        return;
+        this.subReloadTimer -= remDt;
+        if (this.subReloadTimer > 0) return;
+        remDt = Math.min(dt, -this.subReloadTimer);
+        this.subReloadTimer = 0;
+        if (maxMag > 0) {
+          this.subAmmo = maxMag;
+          if (effects?.audio?.playReloadDone) effects.audio.playReloadDone();
+        }
       }
+      this.subFireCooldown = Math.max(-dt, this.subFireCooldown - remDt);
     }
 
     if (this.guardBreakTimer > 0) return;
@@ -2409,7 +2861,7 @@ class Player {
     this.y = Math.max(pad, Math.min(arenaHeight - pad, this.y));
   }
 
-  draw(ctx) {
+  draw(ctx, dangerInfo = null) {
     ctx.save();
     ctx.translate(this.x, this.y);
 
@@ -2625,6 +3077,33 @@ class Player {
       ctx.restore();
     }
 
+    // ---- UBER特殊デバフ＆状態異常バッジ（自機頭上へコンパクト表示） ----
+    const debuffBadges = this.getActiveDebuffBadges();
+    if (debuffBadges.length > 0) {
+      ctx.save();
+      ctx.font = 'bold 10px "Segoe UI", "Yu Gothic UI", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      const totalW = debuffBadges.length * 64 - 4;
+      let bx = -totalW / 2 + 30;
+      const by = -this.radius - 26;
+      for (const db of debuffBadges) {
+        const txt = db.permanent ? db.label : `${db.label} ${db.t.toFixed(1)}`;
+        const w = Math.max(54, ctx.measureText(txt).width + 10);
+        ctx.fillStyle = 'rgba(7, 11, 20, 0.86)';
+        ctx.strokeStyle = db.color;
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.roundRect(bx - w / 2, by - 8, w, 16, 4);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = db.color;
+        ctx.fillText(txt, bx, by + 0.5);
+        bx += w + 4;
+      }
+      ctx.restore();
+    }
+
     // ---- 覇者チャージオーブ表示（シアン系ダイヤ） ----
     if (this.championCharges > 0) {
       const t = -performance.now() * 0.005;
@@ -2664,10 +3143,11 @@ class Player {
       }
     }
 
-    // ---- 熱武器ビーム（熱エリア・マルチショット複数本対応）描画 ----
+    // ---- 熱武器ビーム（熱エリア・マルチショット複数本対応・ユニーク装備時は黄金レーザー）描画 ----
     if (this.beamActive && this.isHeatWeaponEquipped()) {
       const beams = this.getActiveBeamAreas();
       const pulse = 0.88 + 0.12 * Math.sin(this.beamPulse);
+      const isGoldBeam = Boolean(this.goldVisualParts && this.goldVisualParts.beam);
       for (const beam of beams) {
         const startX = this.radius + 8;
         const endX = startX + beam.length;
@@ -2675,8 +3155,10 @@ class Player {
         ctx.rotate(beam.angle);
         ctx.globalCompositeOperation = 'lighter';
 
-        // 1. 熱エリア外郭（赤橙の広がり：ダメージ判定ゾーン）
-        ctx.strokeStyle = `rgba(255, 72, 32, ${0.34 * pulse})`;
+        // 1. 熱エリア外郭（赤橙 or 黄金の広がり：ダメージ判定ゾーン）
+        ctx.strokeStyle = isGoldBeam
+          ? `rgba(251, 191, 36, ${0.42 * pulse})`
+          : `rgba(255, 72, 32, ${0.34 * pulse})`;
         ctx.lineWidth = beam.width;
         ctx.lineCap = 'round';
         ctx.beginPath();
@@ -2685,7 +3167,7 @@ class Player {
         ctx.stroke();
 
         // 2. 熱エリア境界ライン（ゾーン視認用）
-        ctx.strokeStyle = 'rgba(255, 160, 64, 0.45)';
+        ctx.strokeStyle = isGoldBeam ? 'rgba(254, 240, 138, 0.72)' : 'rgba(255, 160, 64, 0.45)';
         ctx.lineWidth = 1.5;
         ctx.setLineDash([8, 6]);
         ctx.beginPath();
@@ -2696,8 +3178,10 @@ class Player {
         ctx.stroke();
         ctx.setLineDash([]);
 
-        // 3. 中間プラズマ層（オレンジ〜黄金）
-        ctx.strokeStyle = `rgba(255, 168, 48, ${0.72 * pulse})`;
+        // 3. 中間プラズマ層（オレンジ〜黄金 / 白金）
+        ctx.strokeStyle = isGoldBeam
+          ? `rgba(253, 224, 71, ${0.82 * pulse})`
+          : `rgba(255, 168, 48, ${0.72 * pulse})`;
         ctx.lineWidth = beam.width * 0.52;
         ctx.lineCap = 'round';
         ctx.beginPath();
@@ -2706,7 +3190,7 @@ class Player {
         ctx.stroke();
 
         // 4. 中心白熱コア
-        ctx.strokeStyle = '#fff5d6';
+        ctx.strokeStyle = isGoldBeam ? '#ffffff' : '#fff5d6';
         ctx.lineWidth = Math.max(4, beam.width * 0.22 * pulse);
         ctx.beginPath();
         ctx.moveTo(startX, 0);
@@ -2714,11 +3198,11 @@ class Player {
         ctx.stroke();
 
         // 5. 砲口＆先端熱フレア
-        ctx.fillStyle = 'rgba(255, 196, 86, 0.78)';
+        ctx.fillStyle = isGoldBeam ? 'rgba(254, 240, 138, 0.88)' : 'rgba(255, 196, 86, 0.78)';
         ctx.beginPath();
         ctx.arc(startX, 0, beam.halfWidth * 0.7 * pulse, 0, Math.PI * 2);
         ctx.fill();
-        ctx.fillStyle = 'rgba(255, 110, 48, 0.55)';
+        ctx.fillStyle = isGoldBeam ? 'rgba(251, 191, 36, 0.68)' : 'rgba(255, 110, 48, 0.55)';
         ctx.beginPath();
         ctx.arc(endX, 0, beam.halfWidth * 0.9 * pulse, 0, Math.PI * 2);
         ctx.fill();
@@ -2789,67 +3273,92 @@ class Player {
     else if (hurtBlink) ctx.globalAlpha = 0.5;
 
     if (showSaberRod) {
-      ctx.save();
-      ctx.rotate(rodWorldAngle);
+      const isGoldMainSaber = Boolean(this.goldVisualParts && this.goldVisualParts.saber);
+      const drawOneSaberRod = (wAngle, sDir, isGold) => {
+        ctx.save();
+        ctx.rotate(wAngle);
 
-      if (this.saberState === 'active') {
-        for (let i = 1; i <= 3; i++) {
-          const offset = -this.saberSwingDir * i * 0.17;
-          ctx.save();
-          ctx.rotate(offset);
-          ctx.globalCompositeOperation = 'lighter';
-          ctx.strokeStyle = dodgeInvuln
-            ? `rgba(160, 168, 180, ${(0.3 / i) * rodSwingGlow})`
-            : `rgba(92, 242, 255, ${(0.38 / i) * rodSwingGlow})`;
-          ctx.lineWidth = 8 - i;
-          ctx.lineCap = 'round';
-          ctx.beginPath();
-          ctx.moveTo(this.radius * 0.65, 0);
-          ctx.lineTo(rodLength, 0);
-          ctx.stroke();
-          ctx.restore();
+        if (this.saberState === 'active') {
+          for (let i = 1; i <= 3; i++) {
+            const offset = -sDir * i * 0.17;
+            ctx.save();
+            ctx.rotate(offset);
+            ctx.globalCompositeOperation = 'lighter';
+            ctx.strokeStyle = dodgeInvuln
+              ? `rgba(160, 168, 180, ${(0.3 / i) * rodSwingGlow})`
+              : isGold
+                ? `rgba(251, 191, 36, ${(0.5 / i) * rodSwingGlow})`
+                : `rgba(92, 242, 255, ${(0.38 / i) * rodSwingGlow})`;
+            ctx.lineWidth = 8 - i;
+            ctx.lineCap = 'round';
+            ctx.beginPath();
+            ctx.moveTo(this.radius * 0.65, 0);
+            ctx.lineTo(rodLength, 0);
+            ctx.stroke();
+            ctx.restore();
+          }
         }
+
+        ctx.strokeStyle = dodgeInvuln ? '#6b7280' : isGold ? '#d97706' : '#94a3b8';
+        ctx.lineWidth = 5;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(this.radius * 0.4, 0);
+        ctx.lineTo(this.radius + 7, 0);
+        ctx.stroke();
+
+        ctx.save();
+        if (!dodgeInvuln) ctx.globalCompositeOperation = 'lighter';
+        ctx.strokeStyle = dodgeInvuln
+          ? '#8b93a0'
+          : isGold
+            ? rodSwingGlow > 0.7
+              ? '#fde047'
+              : 'rgba(251, 191, 36, 0.92)'
+            : rodSwingGlow > 0.7
+              ? '#6ef7ff'
+              : 'rgba(76, 232, 255, 0.85)';
+        ctx.lineWidth = 7 + rodSwingGlow * 4;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(this.radius + 6, 0);
+        ctx.lineTo(rodLength, 0);
+        ctx.stroke();
+
+        ctx.strokeStyle = dodgeInvuln ? '#cbd5e1' : isGold ? '#fffbeb' : '#ffffff';
+        ctx.lineWidth = 2.6 + rodSwingGlow * 1.4;
+        ctx.beginPath();
+        ctx.moveTo(this.radius + 7, 0);
+        ctx.lineTo(rodLength - 2, 0);
+        ctx.stroke();
+        ctx.restore();
+        ctx.restore();
+      };
+
+      drawOneSaberRod(rodWorldAngle, this.saberSwingDir, isGoldMainSaber);
+      // ゼファルクス二刀流装備時：もう一方の手に黄金の2本目セイバーを描画！
+      if (this.hasDualSaber()) {
+        const mirroredAngle = this.angle - normalizeAngle(rodWorldAngle - this.angle);
+        drawOneSaberRod(mirroredAngle, -this.saberSwingDir, true);
       }
-
-      ctx.strokeStyle = dodgeInvuln ? '#6b7280' : '#94a3b8';
-      ctx.lineWidth = 5;
-      ctx.lineCap = 'round';
-      ctx.beginPath();
-      ctx.moveTo(this.radius * 0.4, 0);
-      ctx.lineTo(this.radius + 7, 0);
-      ctx.stroke();
-
-      ctx.save();
-      if (!dodgeInvuln) ctx.globalCompositeOperation = 'lighter';
-      ctx.strokeStyle = dodgeInvuln
-        ? '#8b93a0'
-        : rodSwingGlow > 0.7
-          ? '#6ef7ff'
-          : 'rgba(76, 232, 255, 0.85)';
-      ctx.lineWidth = 7 + rodSwingGlow * 4;
-      ctx.lineCap = 'round';
-      ctx.beginPath();
-      ctx.moveTo(this.radius + 6, 0);
-      ctx.lineTo(rodLength, 0);
-      ctx.stroke();
-
-      ctx.strokeStyle = dodgeInvuln ? '#cbd5e1' : '#ffffff';
-      ctx.lineWidth = 2.6 + rodSwingGlow * 1.4;
-      ctx.beginPath();
-      ctx.moveTo(this.radius + 7, 0);
-      ctx.lineTo(rodLength - 2, 0);
-      ctx.stroke();
-      ctx.restore();
-      ctx.restore();
     }
 
     ctx.rotate(bodyAngle);
 
-    // 熱武器（ビーム）装備時の前方エミッタノズル
+    // 熱武器（ビーム）装備時の前方エミッタノズル（ユニーク時は黄金）
     if (this.isHeatWeaponEquipped()) {
+      const isGoldBeam = Boolean(this.goldVisualParts && this.goldVisualParts.beam);
       ctx.save();
-      ctx.fillStyle = dodgeInvuln ? '#6b7280' : this.beamActive ? '#ffb347' : '#d97706';
-      ctx.strokeStyle = dodgeInvuln ? '#9ca3af' : '#ff6b4a';
+      ctx.fillStyle = dodgeInvuln
+        ? '#6b7280'
+        : isGoldBeam
+          ? this.beamActive
+            ? '#fef08a'
+            : '#f59e0b'
+          : this.beamActive
+            ? '#ffb347'
+            : '#d97706';
+      ctx.strokeStyle = dodgeInvuln ? '#9ca3af' : isGoldBeam ? '#fde047' : '#ff6b4a';
       ctx.lineWidth = 2;
       ctx.beginPath();
       ctx.rect(this.radius - 2, -5.5, 12, 11);
@@ -2858,7 +3367,7 @@ class Player {
       ctx.restore();
     }
 
-    // トップダウン人型エヴァ風メカ本体（スターゲイザー別9種シルエット変化）
+    // トップダウン人型戦闘フレーム本体（スターゲイザー別9種シルエット変化）
     this.drawMechaBody(ctx, {
       dodgeInvuln,
       dodging,
@@ -2870,10 +3379,127 @@ class Player {
     });
 
     ctx.restore();
+
+    // 自機まわりの極細ダイエジェティック計器（視線を中央から離さずにEN/AP/リロード/危険方向を把握）
+    this.drawDiegeticHud(ctx, dangerInfo);
   }
 
   /**
-   * エヴァンゲリオンを真上から見たような人型メカ描画
+   * 画面中央に集中し続けるための自機周囲・極細コックピット計器リング
+   */
+  drawDiegeticHud(ctx, dangerInfo = null) {
+    const r = this.radius + 17;
+    const now = performance.now() * 0.001;
+    const hpRatio = this.maxHp > 0 ? Math.max(0, Math.min(1, this.hp / this.maxHp)) : 0;
+    const enRatio = this.maxEnergy > 0 ? Math.max(0, Math.min(1, this.energy / this.maxEnergy)) : 0;
+    const lowHp = hpRatio <= 0.3;
+    const midHp = !lowHp && hpRatio <= 0.55;
+    const lowEn = !this.bloodMagic && (enRatio <= 0.25 || this.lowEnergyFlashTimer > 0 || this.guardBreakTimer > 0);
+    const pulse = 0.55 + 0.45 * Math.sin(now * 12);
+
+    ctx.save();
+    ctx.translate(this.x, this.y);
+    ctx.lineCap = 'round';
+
+    // 1. 左アーク：EN残量（血の代償時は深紅）
+    const enStart = Math.PI * 0.72; // 左下
+    const enSpan = Math.PI * 0.56; // 左上方向へ伸びる
+    ctx.strokeStyle = 'rgba(8, 16, 30, 0.42)';
+    ctx.lineWidth = 2.6;
+    ctx.beginPath();
+    ctx.arc(0, 0, r, enStart, enStart + enSpan);
+    ctx.stroke();
+
+    if (this.bloodMagic) {
+      ctx.strokeStyle = `rgba(255, 71, 87, ${0.42 + 0.22 * pulse})`;
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.arc(0, 0, r, enStart, enStart + enSpan * hpRatio);
+      ctx.stroke();
+    } else if (enRatio > 0.01) {
+      ctx.strokeStyle = lowEn
+        ? `rgba(255, 112, 72, ${0.58 + 0.4 * pulse})`
+        : 'rgba(92, 242, 255, 0.62)';
+      ctx.lineWidth = lowEn ? 2.8 : 2.2;
+      ctx.beginPath();
+      ctx.arc(0, 0, r, enStart, enStart + enSpan * enRatio);
+      ctx.stroke();
+    } else if (lowEn) {
+      ctx.strokeStyle = `rgba(255, 59, 92, ${0.45 + 0.5 * pulse})`;
+      ctx.lineWidth = 2.6;
+      ctx.beginPath();
+      ctx.arc(0, 0, r, enStart, enStart + enSpan);
+      ctx.stroke();
+    }
+
+    // 2. 右アーク：AP（HP）残量（満タン付近は邪魔にならない極薄、30%以下で鮮烈な警告色）
+    const hpStart = Math.PI * 0.28; // 右下
+    const hpSpan = Math.PI * 0.56; // 右上方向へ（反時計回り）
+    ctx.strokeStyle = lowHp ? `rgba(60, 12, 20, ${0.5 + 0.25 * pulse})` : 'rgba(8, 16, 30, 0.3)';
+    ctx.lineWidth = lowHp ? 3.0 : 2.2;
+    ctx.beginPath();
+    ctx.arc(0, 0, r, hpStart, hpStart - hpSpan, true);
+    ctx.stroke();
+
+    if (hpRatio > 0.005) {
+      ctx.strokeStyle = lowHp
+        ? `rgba(255, 59, 92, ${0.72 + 0.28 * pulse})`
+        : midHp
+        ? 'rgba(251, 191, 36, 0.58)'
+        : 'rgba(52, 211, 153, 0.34)';
+      ctx.lineWidth = lowHp ? 3.2 : 2.1;
+      ctx.beginPath();
+      ctx.arc(0, 0, r, hpStart, hpStart - hpSpan * hpRatio, true);
+      ctx.stroke();
+    }
+
+    // 3. 上部マイクロアーク：機銃リロード中のみ進捗を表示
+    if (this.subReloadTimer > 0 && this.subReloadDuration > 0) {
+      const reloadP = Math.max(0, Math.min(1, 1 - this.subReloadTimer / this.subReloadDuration));
+      const relStart = -Math.PI * 0.68;
+      const relSpan = Math.PI * 0.36;
+      ctx.strokeStyle = 'rgba(15, 23, 42, 0.55)';
+      ctx.lineWidth = 2.6;
+      ctx.beginPath();
+      ctx.arc(0, 0, r + 4, relStart, relStart + relSpan);
+      ctx.stroke();
+      ctx.strokeStyle = '#fde047';
+      ctx.lineWidth = 2.6;
+      ctx.beginPath();
+      ctx.arc(0, 0, r + 4, relStart, relStart + relSpan * reloadP);
+      ctx.stroke();
+    }
+
+    // 4. 外周・危険方向インジケータ（強攻撃／近接ミサイル方向へ赤い極細シェブロン）
+    if (dangerInfo && Number.isFinite(dangerInfo.angle)) {
+      const dr = r + 13;
+      const a = dangerInfo.angle;
+      const urgency = dangerInfo.urgency || 1;
+      const col = urgency >= 2 ? `rgba(255, 59, 92, ${0.75 + 0.25 * pulse})` : `rgba(255, 140, 66, ${0.58 + 0.3 * pulse})`;
+      ctx.save();
+      ctx.rotate(a);
+      ctx.strokeStyle = col;
+      ctx.lineWidth = urgency >= 2 ? 2.6 : 2.0;
+      // 外周アーク片
+      ctx.beginPath();
+      ctx.arc(0, 0, dr, -0.26, 0.26);
+      ctx.stroke();
+      // 矢じりシェブロン
+      ctx.fillStyle = col;
+      ctx.beginPath();
+      ctx.moveTo(dr + 7, 0);
+      ctx.lineTo(dr + 1, -4.5);
+      ctx.lineTo(dr + 1, 4.5);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+    }
+
+    ctx.restore();
+  }
+
+  /**
+   * 真上から見たスリム人型戦闘フレーム描画
    * ・スターゲイザー（全9種）ごとに明確なシルエット＆装備デザインに変化
    * ・ミラージュ／シャドウ描画からも共有可能
    */
@@ -2955,24 +3581,50 @@ class Player {
     if (scale !== 1) ctx.scale(scale, scale);
 
     const speedRatio = Math.min(1, Math.hypot(this.vx || 0, this.vy || 0) / Math.max(1, this.moveSpeed || 295));
+    const gvp = !overridePalette && !dodgeInvuln && !hitFlash ? (this.goldVisualParts || {}) : {};
+    const goldBooster = Boolean(gvp.booster);
+    const goldWing = Boolean(gvp.wing);
+    const goldCore = Boolean(gvp.core);
 
-    // ---- 1. 背面スラスター噴射（移動・回避時に伸びる） ----
+    // ---- 1. 背面スラスター噴射（移動・回避時に伸びる / ユニークブースター装備時は黄金噴射） ----
     if (!overridePalette) {
-      const jetLen = 6 + speedRatio * 9 + (dodging ? 10 : 0) + pulse * 2.5;
+      const jetLen = (goldBooster ? 10 : 6) + speedRatio * (goldBooster ? 13 : 9) + (dodging ? 10 : 0) + pulse * 2.5;
       ctx.save();
       if (!dodgeInvuln) ctx.globalCompositeOperation = 'lighter';
       for (const side of [-1, 1]) {
         const py = side * 6.5 * torsoW;
         const grad = ctx.createLinearGradient(-11 * bodyLen, py, -11 * bodyLen - jetLen, py);
-        grad.addColorStop(0, pal.glow);
+        grad.addColorStop(0, goldBooster ? '#fffbeb' : pal.glow);
+        if (goldBooster) grad.addColorStop(0.45, '#fbbf24');
         grad.addColorStop(1, 'rgba(0,0,0,0)');
         ctx.fillStyle = grad;
         ctx.beginPath();
-        ctx.moveTo(-10 * bodyLen, py - 2.3);
+        ctx.moveTo(-10 * bodyLen, py - (goldBooster ? 3.2 : 2.3));
         ctx.lineTo(-11 * bodyLen - jetLen, py);
-        ctx.lineTo(-10 * bodyLen, py + 2.3);
+        ctx.lineTo(-10 * bodyLen, py + (goldBooster ? 3.2 : 2.3));
         ctx.closePath();
         ctx.fill();
+      }
+      ctx.restore();
+    }
+
+    // ---- 1b. ユニーク翼装備時：黄金エナジー翼フィン（下層） ----
+    if (goldWing) {
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      for (const side of [-1, 1]) {
+        ctx.fillStyle = `rgba(251, 191, 36, ${0.28 + pulse * 0.16})`;
+        ctx.strokeStyle = '#fde047';
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.moveTo(1, side * 11 * shoulderSpan);
+        ctx.lineTo(-20 * bodyLen, side * 24 * shoulderSpan);
+        ctx.lineTo(-14 * bodyLen, side * 14 * shoulderSpan);
+        ctx.lineTo(-22 * bodyLen, side * 15 * shoulderSpan);
+        ctx.lineTo(-9 * bodyLen, side * 8 * shoulderSpan);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
       }
       ctx.restore();
     }
@@ -3255,7 +3907,7 @@ class Player {
       }
     }
 
-    // ---- 4. 胴体（くびれのある人型胸部＋背面エントリープラグ背骨） ----
+    // ---- 4. 胴体（くびれのある人型胸部＋背面神経模倣スパイン） ----
     ctx.fillStyle = pal.body;
     ctx.strokeStyle = bloodRim ? '#ff4757' : trimColor;
     ctx.lineWidth = sg === 'CL-59' ? 2.4 : 1.9;
@@ -3272,7 +3924,7 @@ class Player {
     ctx.fill();
     ctx.stroke();
 
-    // 背面脊椎＆エントリープラグ背骨プレート（エヴァ特有の背骨ディテール）
+    // 背面脊椎＆神経模倣スパインプレート
     ctx.fillStyle = pal.armor;
     ctx.strokeStyle = trimColor;
     ctx.lineWidth = 1.1;
@@ -3286,12 +3938,26 @@ class Player {
     ctx.fill();
     ctx.stroke();
 
-    // 脊椎発光ノード（3節）
-    const spineColor = sg === 'CL-61' ? '#fff3c4' : bloodRim ? '#ff4757' : pal.glow;
+    // 脊椎発光ノード（3節 / ユニークシステムコア装備時は黄金発光＋中枢コア光輪）
+    const spineColor = goldCore ? '#fde047' : sg === 'CL-61' ? '#fff3c4' : bloodRim ? '#ff4757' : pal.glow;
     ctx.fillStyle = spineColor;
     for (let i = 0; i < 3; i++) {
       const sx = 1.5 - i * 4.5 * bodyLen;
       ctx.fillRect(sx - 1.4, -1.3, 2.8, 2.6);
+    }
+    if (goldCore) {
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.fillStyle = `rgba(251, 191, 36, ${0.42 + pulse * 0.25})`;
+      ctx.beginPath();
+      ctx.arc(-2.5 * bodyLen, 0, 5.8, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#fef08a';
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.arc(-2.5 * bodyLen, 0, 8.2, t * 2.4, t * 2.4 + Math.PI * 1.4);
+      ctx.stroke();
+      ctx.restore();
     }
 
     // 灼熱の星：露出した白熱炉心リブ
@@ -3327,15 +3993,15 @@ class Player {
       ctx.restore();
     }
 
-    // ---- 5. エヴァ象徴の左右垂直ショルダーパイロン（肩拘束具装甲） ----
+    // ---- 5. 左右垂直ショルダー・スタビライザー（肩部大型装甲） ----
     for (const side of [-1, 1]) {
       const sY = side * 11.5 * shoulderSpan;
       const outerY = side * (sg === 'CL-59' ? 21.5 : sg === 'CL-57' ? 14.0 : 17.5) * shoulderSpan;
       const frontX = (sg === 'CL-58' ? 8.5 : sg === 'CL-57' ? 5.5 : 6.5) * bodyLen;
       const backX = (sg === 'CL-57' ? -16.5 : sg === 'CL-59' ? -13.5 : -13.0) * bodyLen;
 
-      ctx.fillStyle = pal.armor;
-      ctx.strokeStyle = trimColor;
+      ctx.fillStyle = goldWing ? '#422c0c' : pal.armor;
+      ctx.strokeStyle = goldWing ? '#fbbf24' : trimColor;
       ctx.lineWidth = sg === 'CL-59' ? 2.2 : 1.7;
       ctx.beginPath();
       ctx.moveTo(frontX, sY);
@@ -3346,8 +4012,8 @@ class Player {
       ctx.fill();
       ctx.stroke();
 
-      // パイロン上のアクセントストライプ（エヴァ肩のライン装飾）
-      ctx.strokeStyle = pal.glow;
+      // スタビライザー上のアクセントストライプ装飾
+      ctx.strokeStyle = goldWing ? '#fef08a' : pal.glow;
       ctx.lineWidth = 1.4;
       ctx.beginPath();
       ctx.moveTo(frontX - 2.5, (sY + outerY) * 0.5);
@@ -3375,7 +4041,7 @@ class Player {
       }
     }
 
-    // ---- 6. エヴァ風スリム人型ヘルメット頭部（前方＋X向き） ----
+    // ---- 6. スリム人型ヘルメット頭部（前方＋X向き） ----
     const headFwd = 6 * bodyLen;
     ctx.fillStyle = pal.head;
     ctx.strokeStyle = trimColor;
@@ -3413,7 +4079,7 @@ class Player {
       ctx.lineTo(headFwd + 1, 8.5);
       ctx.stroke();
     } else if (sg === 'CL-62') {
-      // 不屈の星：エヴァ初号機風の鋭い一本角クレスト
+      // 不屈の星：鋭い一本角クレスト
       ctx.fillStyle = pal.glow;
       ctx.beginPath();
       ctx.moveTo(headFwd + 16, 0);

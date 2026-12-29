@@ -62,7 +62,7 @@ const MOD_CATALOG = {
     rarity: 'rare',
     rarityRank: 3,
     weight: 10,
-    summary: '攻撃範囲・射程75%上昇（乗算）。',
+    summary: '攻撃範囲・射程75%上昇。',
     buildEffects: () => ({ areaMorePct: 75, rangeMorePct: 75 }),
   },
   small_enlarge: {
@@ -75,7 +75,7 @@ const MOD_CATALOG = {
     rarity: 'uncommon',
     rarityRank: 2,
     weight: 12,
-    summary: '攻撃範囲・射程32%上昇（乗算）。',
+    summary: '攻撃範囲・射程32%上昇。',
     buildEffects: () => ({ areaMorePct: 32, rangeMorePct: 32 }),
   },
   big_magazine: {
@@ -88,7 +88,7 @@ const MOD_CATALOG = {
     rarity: 'common',
     rarityRank: 1,
     weight: 15,
-    summary: 'マガジンサイズ45%上昇（乗算）。',
+    summary: 'マガジンサイズ45%上昇。',
     buildEffects: () => ({ magazineMorePct: 45 }),
   },
   mini_magazine: {
@@ -101,7 +101,7 @@ const MOD_CATALOG = {
     rarity: 'common',
     rarityRank: 1,
     weight: 14,
-    summary: 'マガジンサイズ20%上昇（乗算）。',
+    summary: 'マガジンサイズ20%上昇。',
     buildEffects: () => ({ magazineMorePct: 20 }),
   },
   fast_reload: {
@@ -114,7 +114,7 @@ const MOD_CATALOG = {
     rarity: 'common',
     rarityRank: 1,
     weight: 15,
-    summary: 'リロード速度45%上昇（乗算）。',
+    summary: 'リロード速度45%上昇。',
     buildEffects: () => ({ reloadSpeedMorePct: 45 }),
   },
   quick_reload: {
@@ -127,7 +127,7 @@ const MOD_CATALOG = {
     rarity: 'common',
     rarityRank: 1,
     weight: 14,
-    summary: 'リロード速度20%上昇（乗算）。',
+    summary: 'リロード速度20%上昇。',
     buildEffects: () => ({ reloadSpeedMorePct: 20 }),
   },
   smooth: {
@@ -140,7 +140,7 @@ const MOD_CATALOG = {
     rarity: 'uncommon',
     rarityRank: 2,
     weight: 13,
-    summary: '攻撃速度20%上昇（乗算）。',
+    summary: '攻撃速度20%上昇。',
     buildEffects: () => ({ attackSpeedMorePct: 20 }),
   },
   impact: {
@@ -155,7 +155,7 @@ const MOD_CATALOG = {
     rarity: 'common',
     rarityRank: 1,
     weight: 18,
-    summary: 'ダメージ上昇・乗算（S[1マス]:12% / M[2マス]:26% / L[3マス]:45%）。',
+    summary: 'ダメージ上昇（S:12% / M:26% / L:45%）。',
     buildEffects: (cellCount) => {
       const table = { 1: 12, 2: 26, 3: 45 };
       return { damageMorePct: table[cellCount] || 12 };
@@ -171,7 +171,7 @@ const MOD_CATALOG = {
     rarity: 'uncommon',
     rarityRank: 2,
     weight: 11,
-    summary: '体幹ダメージ40%上昇 / 対ブレイク倍率30%上昇（乗算）。',
+    summary: '体幹ダメージ40%上昇 / 対ブレイク倍率30%上昇。',
     buildEffects: () => ({ postureMorePct: 40, breakDamageMorePct: 30 }),
   },
   condenser: {
@@ -186,7 +186,7 @@ const MOD_CATALOG = {
     rarity: 'common',
     rarityRank: 1,
     weight: 14,
-    summary: '消費エネルギー低下・乗算（S[1マス]:12% / M[2マス]:26% / L[3マス]:45%）。',
+    summary: '消費エネルギー低下（S:12% / M:26% / L:45%）。',
     buildEffects: (cellCount) => {
       const table = { 1: 12, 2: 26, 3: 45 };
       return { energyCostLessPct: table[cellCount] || 12 };
@@ -202,7 +202,7 @@ const MOD_CATALOG = {
     rarity: 'uncommon',
     rarityRank: 2,
     weight: 11,
-    summary: '状態異常付与確率50%上昇 / 蓄積効率30%上昇（乗算）。',
+    summary: '状態異常付与確率50%上昇 / 蓄積効率30%上昇。',
     buildEffects: () => ({ ailmentChanceMorePct: 50, ailmentBuildupMorePct: 30 }),
   },
   overclock: {
@@ -215,21 +215,21 @@ const MOD_CATALOG = {
     rarity: 'rare',
     rarityRank: 3,
     weight: 8,
-    summary: 'ダメージ28%上昇 / 攻撃速度10%上昇（乗算）。',
+    summary: 'ダメージ28%上昇 / 攻撃速度10%上昇。',
     buildEffects: () => ({ damageMorePct: 28, attackSpeedMorePct: 10 }),
   },
-  pierce: {
-    id: 'pierce',
-    name: 'ピアース',
-    en: 'PIERCE',
-    category: 'special',
+  velocity: {
+    id: 'velocity',
+    name: 'ベロシティ',
+    en: 'VELOCITY',
+    category: 'damage',
     cells: 3,
-    color: '#a78bfa',
+    color: '#38bdf8',
     rarity: 'uncommon',
     rarityRank: 2,
     weight: 10,
-    summary: '貫通付与（ライフル弾が敵を貫通） / 射程・弾速20%上昇（乗算）。',
-    buildEffects: () => ({ pierce: true, rangeMorePct: 20, bulletSpeedMorePct: 20 }),
+    summary: 'ダメージ26%上昇 / 弾速35%上昇。',
+    buildEffects: () => ({ damageMorePct: 26, bulletSpeedMorePct: 35 }),
   },
   // ---- 熱武器向け専用・高相性MOD（4種追加） ----
   thermal_core: {
@@ -242,7 +242,7 @@ const MOD_CATALOG = {
     rarity: 'uncommon',
     rarityRank: 2,
     weight: 11,
-    summary: '熱ダメージ32%上昇 / 熱エリア幅15%上昇（乗算）。',
+    summary: '熱ダメージ32%上昇 / 熱エリア幅15%上昇。',
     buildEffects: () => ({ thermalDamageMorePct: 32, heatWidthMorePct: 15 }),
   },
   inferno: {
@@ -255,7 +255,7 @@ const MOD_CATALOG = {
     rarity: 'rare',
     rarityRank: 3,
     weight: 9,
-    summary: '熱ダメージ加速35%上昇（乗算） / 熱ダメージ効果時間+0.8秒。',
+    summary: '熱ダメージ加速35%上昇 / 熱ダメージ効果時間+0.8秒。',
     buildEffects: () => ({ heatSpeedMorePct: 35, heatDecayBonusSec: 0.8 }),
   },
   meltdown: {
@@ -268,7 +268,7 @@ const MOD_CATALOG = {
     rarity: 'epic',
     rarityRank: 4,
     weight: 7,
-    summary: '熱ダメージ中の敵に融解（被ダメージ22%上昇）を付与 / 熱ダメージ18%上昇（乗算）。',
+    summary: '熱ダメージ中の敵に融解（被ダメージ22%上昇）を付与 / 熱ダメージ18%上昇。',
     buildEffects: () => ({ thermalDamageMorePct: 18, meltdownVulnPct: 22 }),
   },
   heatsink: {
@@ -281,7 +281,7 @@ const MOD_CATALOG = {
     rarity: 'common',
     rarityRank: 1,
     weight: 13,
-    summary: '熱武器のエネルギー消費28%低下 / 射程12%上昇（乗算）。',
+    summary: '熱武器のエネルギー消費28%低下 / 射程12%上昇。',
     buildEffects: () => ({ heatEnergyCostLessPct: 28, rangeMorePct: 12 }),
   },
   // ---- クリティカル強化MOD（3種） ----
@@ -295,7 +295,7 @@ const MOD_CATALOG = {
     rarity: 'rare',
     rarityRank: 3,
     weight: 9,
-    summary: 'クリティカル確率60%上昇（乗算）。',
+    summary: 'クリティカル確率60%上昇。',
     buildEffects: () => ({ critChanceMorePct: 60 }),
   },
   deadly_edge: {
@@ -308,7 +308,7 @@ const MOD_CATALOG = {
     rarity: 'rare',
     rarityRank: 3,
     weight: 9,
-    summary: 'クリティカル倍率35%上昇（乗算）。',
+    summary: 'クリティカル倍率35%上昇。',
     buildEffects: () => ({ critMultMorePct: 35 }),
   },
   pinpoint: {
@@ -321,7 +321,7 @@ const MOD_CATALOG = {
     rarity: 'epic',
     rarityRank: 4,
     weight: 7,
-    summary: '基礎クリティカル確率+2.5% / クリティカル倍率20%上昇（乗算）。',
+    summary: '基礎クリティカル確率+2.5% / クリティカル倍率20%上昇。',
     buildEffects: () => ({ baseCritChanceAddPct: 2.5, critMultMorePct: 20 }),
   },
 };
@@ -334,7 +334,7 @@ const MOD_FILTER_CATEGORIES = [
   { id: 'speed_area', label: '速度・範囲' },
   { id: 'ammo', label: 'マガジン・リロード・エネルギー' },
   { id: 'thermal', label: '熱武器 (サーマル/融解/加速)' },
-  { id: 'special', label: '特殊 (マルチ/スプリット/貫通/異常)' },
+  { id: 'special', label: '特殊 (マルチ/スプリット/異常)' },
 ];
 
 // ============================================================
@@ -428,24 +428,114 @@ function generateRandomModShape(cellCount) {
 function getModDisplayName(modInstance) {
   if (!modInstance) return '';
   const def = MOD_CATALOG[modInstance.typeId];
-  if (!def) return modInstance.typeId || '';
-  if (def.sizeLabels) {
+  let base = def ? def.name : modInstance.typeId || '';
+  if (def && def.sizeLabels) {
     const sz = def.sizeLabels[modInstance.cellCount];
-    if (sz) return `${def.name} ${sz}`;
+    if (sz) base = `${def.name} ${sz}`;
   }
-  return def.name;
+  return modInstance.irregular ? `イレギュラー・${base}` : base;
+}
+
+// ============================================================
+// イレギュラーMOD 逆転デバフ候補プール（全MOD内の数値強化項目）
+// ・0.5倍〜0.8倍で効果を逆転（上昇↔低下、低下↔上昇）して付与
+// ============================================================
+const IRREGULAR_INVERT_POOL = [
+  { key: 'damageMorePct', baseVal: 28, label: 'ダメージ', isCostLess: false },
+  { key: 'attackSpeedMorePct', baseVal: 20, label: '攻撃速度', isCostLess: false },
+  { key: 'areaMorePct', baseVal: 32, label: '攻撃範囲', isCostLess: false },
+  { key: 'rangeMorePct', baseVal: 32, label: '射程', isCostLess: false },
+  { key: 'bulletSpeedMorePct', baseVal: 30, label: '弾速', isCostLess: false },
+  { key: 'magazineMorePct', baseVal: 30, label: 'マガジンサイズ', isCostLess: false },
+  { key: 'reloadSpeedMorePct', baseVal: 30, label: 'リロード速度', isCostLess: false },
+  { key: 'postureMorePct', baseVal: 40, label: '体幹ダメージ', isCostLess: false },
+  { key: 'breakDamageMorePct', baseVal: 30, label: '対ブレイク倍率', isCostLess: false },
+  { key: 'energyCostLessPct', baseVal: 26, label: '消費エネルギー', isCostLess: true },
+  { key: 'thermalDamageMorePct', baseVal: 32, label: '熱ダメージ', isCostLess: false },
+  { key: 'heatWidthMorePct', baseVal: 15, label: '熱エリア幅', isCostLess: false },
+  { key: 'heatSpeedMorePct', baseVal: 35, label: '熱ダメージ加速', isCostLess: false },
+  { key: 'heatEnergyCostLessPct', baseVal: 28, label: '熱武器エネルギー消費', isCostLess: true },
+  { key: 'ailmentChanceMorePct', baseVal: 50, label: '状態異常付与確率', isCostLess: false },
+  { key: 'ailmentBuildupMorePct', baseVal: 30, label: '状態異常蓄積効率', isCostLess: false },
+  { key: 'critChanceMorePct', baseVal: 60, label: 'クリティカル確率', isCostLess: false },
+  { key: 'critMultMorePct', baseVal: 35, label: 'クリティカル倍率', isCostLess: false },
+];
+
+const MOD_EFFECT_LABELS = {
+  damageMorePct: { label: 'ダメージ', kind: 'more' },
+  attackSpeedMorePct: { label: '攻撃速度', kind: 'more' },
+  areaMorePct: { label: '攻撃範囲', kind: 'more' },
+  rangeMorePct: { label: '射程', kind: 'more' },
+  bulletSpeedMorePct: { label: '弾速', kind: 'more' },
+  magazineMorePct: { label: 'マガジンサイズ', kind: 'more' },
+  reloadSpeedMorePct: { label: 'リロード速度', kind: 'more' },
+  postureMorePct: { label: '体幹ダメージ', kind: 'more' },
+  breakDamageMorePct: { label: '対ブレイク倍率', kind: 'more' },
+  energyCostLessPct: { label: '消費エネルギー', kind: 'less' },
+  thermalDamageMorePct: { label: '熱ダメージ', kind: 'more' },
+  heatWidthMorePct: { label: '熱エリア幅', kind: 'more' },
+  heatSpeedMorePct: { label: '熱ダメージ加速', kind: 'more' },
+  heatEnergyCostLessPct: { label: '熱武器エネルギー消費', kind: 'less' },
+  heatDecayBonusSec: { label: '熱ダメージ効果時間', kind: 'sec' },
+  meltdownVulnPct: { label: '融解被ダメージ', kind: 'more' },
+  ailmentChanceMorePct: { label: '状態異常付与確率', kind: 'more' },
+  ailmentBuildupMorePct: { label: '状態異常蓄積効率', kind: 'more' },
+  critChanceMorePct: { label: 'クリティカル確率', kind: 'more' },
+  critMultMorePct: { label: 'クリティカル倍率', kind: 'more' },
+  baseCritChanceAddPct: { label: '基礎クリティカル確率', kind: 'addPct' },
+};
+
+function formatModEffectsObject(eff) {
+  if (!eff || typeof eff !== 'object') return '';
+  const parts = [];
+  if (eff.extraProjectiles) parts.push(`追加攻撃 +${eff.extraProjectiles}`);
+  if (eff.splitCount) {
+    const pct = Math.round((eff.splitRatio || 0.25) * 100);
+    parts.push(`着弾時最大${eff.splitCount}体へ${pct}%威力小弾`);
+  }
+  if (eff.pierce) parts.push('貫通付与');
+  for (const [k, meta] of Object.entries(MOD_EFFECT_LABELS)) {
+    const v = eff[k];
+    if (typeof v !== 'number' || Math.abs(v) < 0.001) continue;
+    if (meta.kind === 'more') {
+      parts.push(v > 0 ? `${meta.label}${v}%上昇` : `${meta.label}${Math.abs(v)}%低下`);
+    } else if (meta.kind === 'less') {
+      parts.push(v > 0 ? `${meta.label}${v}%低下` : `${meta.label}${Math.abs(v)}%上昇`);
+    } else if (meta.kind === 'sec') {
+      parts.push(`${meta.label}${v > 0 ? '+' : ''}${v.toFixed(1)}秒`);
+    } else if (meta.kind === 'addPct') {
+      parts.push(`${meta.label}${v > 0 ? '+' : ''}${v.toFixed(1)}%`);
+    }
+  }
+  return parts.join(' / ');
+}
+
+function getModEffectiveEffects(modInstance) {
+  if (!modInstance) return {};
+  const def = MOD_CATALOG[modInstance.typeId];
+  if (!def) return {};
+  if (modInstance.irregular && modInstance.irregular.effects) {
+    return { ...modInstance.irregular.effects };
+  }
+  return def.buildEffects(modInstance.cellCount);
 }
 
 function getModEffectSummary(modInstance) {
+  if (!modInstance) return '';
   const def = MOD_CATALOG[modInstance.typeId];
   if (!def) return '';
+  if (modInstance.irregular && modInstance.irregular.effects) {
+    const mainTxt = formatModEffectsObject(modInstance.irregular.effects);
+    const invTxt = modInstance.irregular.invertedLabel ? ` / ${modInstance.irregular.invertedLabel}` : '';
+    return `${mainTxt}${invTxt}`;
+  }
   if (modInstance.typeId === 'impact') {
     const eff = def.buildEffects(modInstance.cellCount);
-    return `ダメージ ${eff.damageMorePct}% 上昇（乗算 / ${modInstance.cellCount}マス）`;
+    return `ダメージ ${eff.damageMorePct}% 上昇`;
   }
   if (modInstance.typeId === 'condenser') {
     const eff = def.buildEffects(modInstance.cellCount);
-    return `消費エネルギー ${eff.energyCostLessPct}% 低下（乗算 / ${modInstance.cellCount}マス）`;
+    return `消費エネルギー ${eff.energyCostLessPct}% 低下`;
   }
   return def.summary;
 }
@@ -495,6 +585,7 @@ class ModManager {
     this.equipped = {};
     this.nextUid = 1;
     this.unseenCount = 0;
+    this.dataShards = 0;
     this.extraCellsProvider = () => [];
     this.listeners = new Set();
     this._load();
@@ -562,10 +653,26 @@ class ModManager {
       if (typeof d.unseenCount === 'number' && Number.isFinite(d.unseenCount)) {
         this.unseenCount = Math.max(0, Math.floor(d.unseenCount));
       }
+      if (typeof d.dataShards === 'number' && Number.isFinite(d.dataShards)) {
+        this.dataShards = Math.max(0, Math.floor(d.dataShards));
+      }
       if (Array.isArray(d.inventory)) {
-        this.inventory = d.inventory.filter(
-          (m) => m && MOD_CATALOG[m.typeId] && Array.isArray(m.shape) && m.shape.length > 0
-        );
+        this.inventory = d.inventory
+          .map((m) => {
+            if (!m) return null;
+            if (m.typeId === 'pierce') {
+              m.typeId = 'velocity';
+              if (m.irregular && m.irregular.effects && typeof m.irregular.effects === 'object') {
+                const mult = Number(m.irregular.boostMult) || 1.2;
+                delete m.irregular.effects.pierce;
+                delete m.irregular.effects.rangeMorePct;
+                m.irregular.effects.damageMorePct = Math.max(1, Math.round(26 * mult));
+                m.irregular.effects.bulletSpeedMorePct = Math.max(1, Math.round(35 * mult));
+              }
+            }
+            return m;
+          })
+          .filter((m) => m && MOD_CATALOG[m.typeId] && Array.isArray(m.shape) && m.shape.length > 0);
       }
       if (d.equipped && typeof d.equipped === 'object') {
         const invIds = new Set(this.inventory.map((m) => m.uid));
@@ -582,13 +689,18 @@ class ModManager {
     }
   }
 
-  _save() {
+  _flushSave() {
+    if (this._saveTimer) {
+      clearTimeout(this._saveTimer);
+      this._saveTimer = null;
+    }
     try {
       localStorage.setItem(
         MOD_SAVE_KEY,
         JSON.stringify({
           nextUid: this.nextUid,
           unseenCount: this.unseenCount,
+          dataShards: this.dataShards,
           inventory: this.inventory,
           equipped: this.equipped,
         })
@@ -596,6 +708,21 @@ class ModManager {
     } catch {
       // ignore
     }
+  }
+
+  _save(immediate = false) {
+    if (immediate || typeof setTimeout !== 'function') {
+      this._flushSave();
+      return;
+    }
+    if (!this._unloadHookBound && typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+      this._unloadHookBound = true;
+      window.addEventListener('beforeunload', () => {
+        if (this._saveTimer) this._flushSave();
+      });
+    }
+    if (this._saveTimer) clearTimeout(this._saveTimer);
+    this._saveTimer = setTimeout(() => this._flushSave(), 140);
   }
 
   markAllSeen() {
@@ -636,35 +763,139 @@ class ModManager {
     if (!mod) return 0;
     const def = MOD_CATALOG[mod.typeId];
     const rarityMult = def?.rarityRank || 1;
-    return Math.round(60 * rarityMult + (mod.cellCount || 1) * 20);
+    const base = Math.round(60 * rarityMult + (mod.cellCount || 1) * 20);
+    return mod.irregular ? Math.round(base * 1.5) : base;
+  }
+
+  getModSellShards(mod) {
+    if (!mod) return 0;
+    const def = MOD_CATALOG[mod.typeId];
+    const rarityRank = def?.rarityRank || 1;
+    const base = Math.max(2, rarityRank * 2 + Math.floor((mod.cellCount || 1) / 2));
+    return mod.irregular ? base * 2 : base;
+  }
+
+  addDataShards(amount) {
+    const add = Math.max(0, Math.floor(Number(amount) || 0));
+    if (add <= 0) return this.dataShards;
+    this.dataShards += add;
+    this._save();
+    this._emit();
+    return this.dataShards;
+  }
+
+  getIrregularizeCost(mod) {
+    if (!mod) return 0;
+    const def = MOD_CATALOG[mod.typeId];
+    const rarityRank = def?.rarityRank || 1;
+    return 15 + rarityRank * 10 + (mod.cellCount || 1) * 5;
+  }
+
+  /**
+   * データシャードを消費してMODをイレギュラーMOD化する（異常化済みMODも同コストで再抽選可能）
+   * ・元MODの基礎効果に対して 1.1倍〜1.3倍 の間で強化
+   * ・全MOD内の数値強化項目からランダムに1項目を選び、0.5倍〜0.8倍で効果逆転（上昇↔低下）した状態で追加
+   */
+  irregularizeMod(uid) {
+    const mod = this.getModByUid(uid);
+    if (!mod) return { ok: false, reason: 'not_found' };
+    const def = MOD_CATALOG[mod.typeId];
+    if (!def) return { ok: false, reason: 'invalid_def' };
+
+    const cost = this.getIrregularizeCost(mod);
+    if (this.dataShards < cost) {
+      return { ok: false, reason: 'no_shards', cost, current: this.dataShards };
+    }
+
+    this.dataShards -= cost;
+    const boostMult = Math.round((1.1 + Math.random() * 0.2) * 100) / 100; // 1.10 〜 1.30
+    const baseEff = def.buildEffects(mod.cellCount);
+    const boostedEff = {};
+
+    for (const [k, v] of Object.entries(baseEff)) {
+      if (k === 'extraProjectiles' || k === 'splitCount' || k === 'pierce') {
+        boostedEff[k] = v;
+      } else if (k === 'splitRatio') {
+        boostedEff[k] = Math.round(v * boostMult * 100) / 100;
+      } else if (k === 'heatDecayBonusSec' || k === 'baseCritChanceAddPct') {
+        boostedEff[k] = Math.round(v * boostMult * 10) / 10;
+      } else if (k === 'energyCostLessPct' || k === 'heatEnergyCostLessPct') {
+        boostedEff[k] = Math.min(75, Math.round(v * boostMult));
+      } else if (typeof v === 'number') {
+        boostedEff[k] = Math.max(1, Math.round(v * boostMult));
+      } else {
+        boostedEff[k] = v;
+      }
+    }
+    // マルチショット等、整数効果のみのMODは出力1.1〜1.3倍相当のダメージ上昇を直接付与
+    if (mod.typeId === 'multishot') {
+      boostedEff.damageMorePct = Math.round((boostMult - 1) * 100);
+    }
+
+    // 既存項目と重複しない逆転候補をランダム選出（0.5倍〜0.8倍で逆転）
+    const existingKeys = new Set(Object.keys(boostedEff));
+    const candidates = IRREGULAR_INVERT_POOL.filter((item) => !existingKeys.has(item.key));
+    const pool = candidates.length > 0 ? candidates : IRREGULAR_INVERT_POOL;
+    const picked = pool[Math.floor(Math.random() * pool.length)];
+    const invertMult = Math.round((0.5 + Math.random() * 0.3) * 100) / 100; // 0.50 〜 0.80
+    const invertedMag = Math.max(1, Math.round(picked.baseVal * invertMult));
+    const invertedVal = -invertedMag;
+    const invertedLabel = picked.isCostLess
+      ? `${picked.label}${invertedMag}%上昇`
+      : `${picked.label}${invertedMag}%低下`;
+
+    mod.irregular = {
+      boostMult,
+      invertMult,
+      effects: boostedEff,
+      invertedKey: picked.key,
+      invertedVal,
+      invertedLabel,
+    };
+    mod.isNew = false;
+
+    this._save();
+    this._emit();
+    return {
+      ok: true,
+      mod,
+      cost,
+      boostMult,
+      invertMult,
+      invertedLabel,
+    };
   }
 
   sellMods(uids) {
     const idSet = new Set(Array.isArray(uids) ? uids : [uids]);
     let soldCount = 0;
     let totalGold = 0;
+    let totalShards = 0;
     this.inventory = this.inventory.filter((m) => {
       if (!idSet.has(m.uid)) return true;
       if (this.findEquippedWeaponOf(m.uid)) return true; // 装着中MODは売却保護
       totalGold += this.getModSellPrice(m);
+      totalShards += this.getModSellShards(m);
       soldCount += 1;
       return false;
     });
     if (soldCount > 0) {
+      this.dataShards += totalShards;
       this._save();
       this._emit();
     }
-    return { soldCount, totalGold };
+    return { soldCount, totalGold, totalShards };
   }
 
   /**
    * 名前と形状（90度回転同一含む）が完全に一致するMODが maxKeep 個を超える場合、
-   * 装着中MODを優先保持しつつ超過分の未装着MODを自動売却する
+   * 装着中MOD・イレギュラーMODを優先保護しつつ超過分の未装着通常MODを自動売却する
    */
-  pruneDuplicateMods(maxKeep = 2) {
+  pruneDuplicateMods(maxKeep = 3) {
     const limit = Math.max(1, Math.floor(Number(maxKeep) || 1));
     const groups = new Map();
     for (const m of this.inventory) {
+      if (m.irregular) continue; // イレギュラーMODは自動売却の対象外
       const k = getModExactKey(m);
       if (!groups.has(k)) groups.set(k, []);
       groups.get(k).push(m);
@@ -688,29 +919,33 @@ class ModManager {
     }
 
     if (toSellUids.length === 0) {
-      return { soldCount: 0, totalGold: 0, soldUids: [] };
+      return { soldCount: 0, totalGold: 0, totalShards: 0, soldUids: [] };
     }
     const soldSet = new Set(toSellUids);
     let soldCount = 0;
     let totalGold = 0;
+    let totalShards = 0;
     this.inventory = this.inventory.filter((m) => {
       if (!soldSet.has(m.uid)) return true;
-      if (this.findEquippedWeaponOf(m.uid)) return true;
+      if (m.irregular || this.findEquippedWeaponOf(m.uid)) return true;
       totalGold += this.getModSellPrice(m);
+      totalShards += this.getModSellShards(m);
       soldCount += 1;
       return false;
     });
     if (soldCount > 0) {
+      this.dataShards += totalShards;
       this.unseenCount = Math.max(0, this.unseenCount - soldCount);
       this._save();
       this._emit();
     }
-    return { soldCount, totalGold, soldUids: toSellUids };
+    return { soldCount, totalGold, totalShards, soldUids: toSellUids };
   }
 
   resetAllData() {
     this.nextUid = 1;
     this.unseenCount = 0;
+    this.dataShards = 0;
     this.inventory = [];
     this.equipped = {};
     try {
@@ -1043,48 +1278,71 @@ class ModManager {
     return drops;
   }
 
-  computeWeaponModStats(weaponId) {
+  computeWeaponModStats(weaponId, modEffectMorePctOverride = null) {
     const stats = createEmptyModStats();
     if (!weaponId) return stats;
     const placements = this.getEquippedPlacements(weaponId);
     stats.equippedCount = placements.length;
     stats.usedCells = placements.reduce((s, p) => s + p.shape.length, 0);
 
-    // MOD補正は1個ごとに乗算（上昇 / 低下）で適用
+    // ユニークシステムコア「オムニグリス」：MODの効果 X%上昇
+    const bonusPct =
+      modEffectMorePctOverride !== null && modEffectMorePctOverride !== undefined
+        ? Number(modEffectMorePctOverride) || 0
+        : typeof NS.getActiveSkillStats === 'function'
+          ? Number(NS.getActiveSkillStats()?.modEffectMorePct) || 0
+          : 0;
+    const effectScale = Math.max(0.1, 1 + bonusPct / 100);
+    const scalePos = (v) => (v > 0 ? v * effectScale : v);
+
+    // MOD補正は1個ごとに乗算（上昇 / 低下）で適用（イレギュラーMODの強化＋逆転項目も含む）
+    const applyEffPair = (eff) => {
+      if (!eff) return;
+      if (eff.damageMorePct) stats.damageMore *= Math.max(0.15, 1 + scalePos(eff.damageMorePct) / 100);
+      if (eff.attackSpeedMorePct) stats.attackSpeedMore *= Math.max(0.15, 1 + scalePos(eff.attackSpeedMorePct) / 100);
+      if (eff.areaMorePct) stats.areaMore *= Math.max(0.2, 1 + scalePos(eff.areaMorePct) / 100);
+      if (eff.rangeMorePct) stats.rangeMore *= Math.max(0.2, 1 + scalePos(eff.rangeMorePct) / 100);
+      if (eff.bulletSpeedMorePct) stats.bulletSpeedMore *= Math.max(0.2, 1 + scalePos(eff.bulletSpeedMorePct) / 100);
+      if (eff.magazineMorePct) stats.magazineMore *= Math.max(0.2, 1 + scalePos(eff.magazineMorePct) / 100);
+      if (eff.reloadSpeedMorePct) stats.reloadSpeedMore *= Math.max(0.2, 1 + scalePos(eff.reloadSpeedMorePct) / 100);
+      if (eff.postureMorePct) stats.postureMore *= Math.max(0.15, 1 + scalePos(eff.postureMorePct) / 100);
+      if (eff.breakDamageMorePct) stats.breakDamageMore *= Math.max(0.15, 1 + scalePos(eff.breakDamageMorePct) / 100);
+      if (eff.energyCostLessPct) {
+        const scaledCost = eff.energyCostLessPct > 0 ? Math.min(85, eff.energyCostLessPct * effectScale) : eff.energyCostLessPct;
+        stats.energyCostMore *= Math.max(0.1, 1 - scaledCost / 100);
+      }
+      if (eff.thermalDamageMorePct) stats.thermalDamageMore *= Math.max(0.15, 1 + scalePos(eff.thermalDamageMorePct) / 100);
+      if (eff.heatWidthMorePct) stats.heatWidthMore *= Math.max(0.2, 1 + scalePos(eff.heatWidthMorePct) / 100);
+      if (eff.heatSpeedMorePct) stats.heatSpeedMore *= Math.max(0.15, 1 + scalePos(eff.heatSpeedMorePct) / 100);
+      if (eff.heatEnergyCostLessPct) {
+        const scaledHCost = eff.heatEnergyCostLessPct > 0 ? Math.min(85, eff.heatEnergyCostLessPct * effectScale) : eff.heatEnergyCostLessPct;
+        stats.heatEnergyCostMore *= Math.max(0.1, 1 - scaledHCost / 100);
+      }
+      if (eff.heatDecayBonusSec) stats.heatDecayBonusSec += scalePos(eff.heatDecayBonusSec);
+      if (eff.meltdownVulnPct) stats.meltdownVulnPct += scalePos(eff.meltdownVulnPct);
+      if (eff.ailmentChanceAddPct) stats.ailmentChanceAddPct += scalePos(eff.ailmentChanceAddPct);
+      if (eff.ailmentChanceMorePct) stats.ailmentChanceMore *= Math.max(0.15, 1 + scalePos(eff.ailmentChanceMorePct) / 100);
+      if (eff.ailmentBuildupMorePct) stats.ailmentBuildupMore *= Math.max(0.15, 1 + scalePos(eff.ailmentBuildupMorePct) / 100);
+      if (eff.critChanceMorePct) stats.critChanceMore *= Math.max(0.15, 1 + scalePos(eff.critChanceMorePct) / 100);
+      if (eff.critMultMorePct) stats.critMultMore *= Math.max(0.2, 1 + scalePos(eff.critMultMorePct) / 100);
+      if (eff.baseCritChanceAddPct) stats.baseCritChanceAddPct += scalePos(eff.baseCritChanceAddPct);
+      if (eff.extraProjectiles) stats.extraProjectiles += eff.extraProjectiles;
+      if (eff.splitCount) {
+        stats.splitCount += eff.splitCount;
+        stats.splitRatio = Math.max(stats.splitRatio, scalePos(eff.splitRatio || 0.25));
+      }
+      if (eff.pierce) stats.pierce = true;
+    };
+
     for (const p of placements) {
       const mod = this.getModByUid(p.uid);
       if (!mod) continue;
       const def = MOD_CATALOG[mod.typeId];
       if (!def) continue;
-      const eff = def.buildEffects(mod.cellCount);
-      if (eff.damageMorePct) stats.damageMore *= 1 + eff.damageMorePct / 100;
-      if (eff.attackSpeedMorePct) stats.attackSpeedMore *= 1 + eff.attackSpeedMorePct / 100;
-      if (eff.areaMorePct) stats.areaMore *= 1 + eff.areaMorePct / 100;
-      if (eff.rangeMorePct) stats.rangeMore *= 1 + eff.rangeMorePct / 100;
-      if (eff.bulletSpeedMorePct) stats.bulletSpeedMore *= 1 + eff.bulletSpeedMorePct / 100;
-      if (eff.magazineMorePct) stats.magazineMore *= 1 + eff.magazineMorePct / 100;
-      if (eff.reloadSpeedMorePct) stats.reloadSpeedMore *= 1 + eff.reloadSpeedMorePct / 100;
-      if (eff.postureMorePct) stats.postureMore *= 1 + eff.postureMorePct / 100;
-      if (eff.breakDamageMorePct) stats.breakDamageMore *= 1 + eff.breakDamageMorePct / 100;
-      if (eff.energyCostLessPct) stats.energyCostMore *= Math.max(0.1, 1 - eff.energyCostLessPct / 100);
-      if (eff.thermalDamageMorePct) stats.thermalDamageMore *= 1 + eff.thermalDamageMorePct / 100;
-      if (eff.heatWidthMorePct) stats.heatWidthMore *= 1 + eff.heatWidthMorePct / 100;
-      if (eff.heatSpeedMorePct) stats.heatSpeedMore *= 1 + eff.heatSpeedMorePct / 100;
-      if (eff.heatEnergyCostLessPct) stats.heatEnergyCostMore *= Math.max(0.1, 1 - eff.heatEnergyCostLessPct / 100);
-      if (eff.heatDecayBonusSec) stats.heatDecayBonusSec += eff.heatDecayBonusSec;
-      if (eff.meltdownVulnPct) stats.meltdownVulnPct += eff.meltdownVulnPct;
-      if (eff.ailmentChanceAddPct) stats.ailmentChanceAddPct += eff.ailmentChanceAddPct;
-      if (eff.ailmentChanceMorePct) stats.ailmentChanceMore *= 1 + eff.ailmentChanceMorePct / 100;
-      if (eff.ailmentBuildupMorePct) stats.ailmentBuildupMore *= 1 + eff.ailmentBuildupMorePct / 100;
-      if (eff.critChanceMorePct) stats.critChanceMore *= 1 + eff.critChanceMorePct / 100;
-      if (eff.critMultMorePct) stats.critMultMore *= 1 + eff.critMultMorePct / 100;
-      if (eff.baseCritChanceAddPct) stats.baseCritChanceAddPct += eff.baseCritChanceAddPct;
-      if (eff.extraProjectiles) stats.extraProjectiles += eff.extraProjectiles;
-      if (eff.splitCount) {
-        stats.splitCount += eff.splitCount;
-        stats.splitRatio = Math.max(stats.splitRatio, eff.splitRatio || 0.25);
+      applyEffPair(getModEffectiveEffects(mod));
+      if (mod.irregular && mod.irregular.invertedKey && typeof mod.irregular.invertedVal === 'number') {
+        applyEffPair({ [mod.irregular.invertedKey]: mod.irregular.invertedVal });
       }
-      if (eff.pierce) stats.pierce = true;
     }
 
     return stats;
@@ -1105,7 +1363,9 @@ NS.getCanonicalShapeKey = getCanonicalShapeKey;
 NS.getModExactKey = getModExactKey;
 NS.generateRandomModShape = generateRandomModShape;
 NS.getModDisplayName = getModDisplayName;
+NS.getModEffectiveEffects = getModEffectiveEffects;
 NS.getModEffectSummary = getModEffectSummary;
+NS.IRREGULAR_INVERT_POOL = IRREGULAR_INVERT_POOL;
 NS.createEmptyModStats = createEmptyModStats;
 NS.ModManager = ModManager;
 })(window.DanmakuProto = window.DanmakuProto || {});

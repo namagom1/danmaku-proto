@@ -82,6 +82,10 @@ class Bullet {
     this.radius = options.radius ?? BULLET_CONFIG.radius;
     this.damage = options.damage ?? BULLET_CONFIG.enemyDamage;
     this.maxLifetime = options.maxLifetime ?? BULLET_CONFIG.maxLifetime;
+    this.style = options.style ?? 'default'; // 'default' | 'crescent_wave' | 'star_shard' | 'holo_bolt'
+    this.color = options.color ?? null;
+    this.onHitDebuff = options.onHitDebuff ?? null;
+    this.onHitAilment = options.onHitAilment ?? null;
     this.vx = Math.cos(angle) * this.speed;
     this.vy = Math.sin(angle) * this.speed;
     this.age = 0;
@@ -153,11 +157,69 @@ class Bullet {
 
     ctx.save();
     if (this.owner === 'enemy') {
-      // 敵弾：鮮やかな赤〜クリムゾンの高視認性プラズマ球（赤い収束粒子と統一）
+      if (this.style === 'crescent_wave') {
+        // UBER STEEL: 巨大な白銀の三日月斬撃波（パリィ反射可能）
+        ctx.translate(this.x, this.y);
+        ctx.rotate(this.angle);
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.strokeStyle = 'rgba(203, 213, 225, 0.55)';
+        ctx.lineWidth = 14;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.arc(-8, 0, this.radius * 1.55, -0.95, 0.95);
+        ctx.stroke();
+
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 5;
+        ctx.beginPath();
+        ctx.arc(-5, 0, this.radius * 1.5, -0.9, 0.9);
+        ctx.stroke();
+        ctx.restore();
+        return;
+      }
+
+      if (this.style === 'star_shard') {
+        // UBER SHOOTING STAR: 星屑ダイヤ弾
+        const col = this.color || '#fde047';
+        ctx.translate(this.x, this.y);
+        ctx.rotate(this.angle + this.age * 4);
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.fillStyle = col;
+        ctx.globalAlpha = 0.45;
+        ctx.beginPath();
+        ctx.arc(0, 0, this.radius * 2.1, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.globalAlpha = 1;
+        ctx.fillStyle = col;
+        ctx.beginPath();
+        const rOut = this.radius * 1.45;
+        const rIn = this.radius * 0.55;
+        for (let k = 0; k < 8; k++) {
+          const a = (k * Math.PI) / 4;
+          const r = k % 2 === 0 ? rOut : rIn;
+          if (k === 0) ctx.moveTo(Math.cos(a) * r, Math.sin(a) * r);
+          else ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r);
+        }
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath();
+        ctx.arc(0, 0, this.radius * 0.45, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+        return;
+      }
+
+      // 敵弾：鮮やかな赤〜クリムゾンの高視認性プラズマ球（holo_bolt等は色オーバーライド可）
+      const mainCol = this.color || '#ff2a4b';
+      const glowCol = this.style === 'holo_bolt' ? 'rgba(56, 217, 255, 0.55)' : 'rgba(255, 42, 75, 0.5)';
       if (this.trail.length > 1) {
         for (let i = 1; i < this.trail.length; i++) {
           const t = i / this.trail.length;
-          ctx.strokeStyle = `rgba(255, 42, 75, ${t * 0.6})`;
+          ctx.strokeStyle =
+            this.style === 'holo_bolt'
+              ? `rgba(56, 217, 255, ${t * 0.65})`
+              : `rgba(255, 42, 75, ${t * 0.6})`;
           ctx.lineWidth = this.radius * 1.45 * t;
           ctx.lineCap = 'round';
           ctx.beginPath();
@@ -169,16 +231,32 @@ class Bullet {
 
       // 外側グロー
       ctx.globalCompositeOperation = 'lighter';
-      ctx.fillStyle = 'rgba(255, 42, 75, 0.5)';
+      ctx.fillStyle = glowCol;
       ctx.beginPath();
       ctx.arc(this.x, this.y, this.radius * 1.95, 0, Math.PI * 2);
       ctx.fill();
 
       // 本体
-      ctx.fillStyle = '#ff2a4b';
+      ctx.fillStyle = mainCol;
       ctx.beginPath();
       ctx.arc(this.x, this.y, this.radius, 0, Math.PI * 2);
       ctx.fill();
+
+      // 高コントラスト敵弾強調（視認性オプション）
+      if (NS.EFFECT_CONFIG && NS.EFFECT_CONFIG.highContrastBullets) {
+        ctx.globalCompositeOperation = 'source-over';
+        ctx.strokeStyle = '#050810';
+        ctx.lineWidth = 3.2;
+        ctx.beginPath();
+        ctx.arc(this.x, this.y, this.radius + 2.2, 0, Math.PI * 2);
+        ctx.stroke();
+
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 2.0;
+        ctx.beginPath();
+        ctx.arc(this.x, this.y, this.radius + 0.6, 0, Math.PI * 2);
+        ctx.stroke();
+      }
 
       // コア白光
       ctx.fillStyle = '#fff0f3';
@@ -187,6 +265,8 @@ class Bullet {
       ctx.fill();
     } else {
       // 反射弾：シアン＆白の鋭いビームボルト（スターウォーズ風）
+      const allyAlpha = Math.max(0.2, Math.min(1, Number(NS.EFFECT_CONFIG?.allyEffectAlpha) || 1));
+      ctx.globalAlpha *= allyAlpha;
       ctx.globalCompositeOperation = 'lighter';
       if (this.trail.length > 1) {
         const tail = this.trail[0];
@@ -258,6 +338,13 @@ class Missile {
     this.detonating = false;
     this.detonateTimer = 0;
     this.chainDepth = 0;
+
+    // UBER MISSILE MAN: 大型クラスター・コアミサイル（時間経過で4分裂／分裂前パリィで特大誘爆）
+    this.isUberCore = Boolean(options.isUberCore);
+    this.splitTimer = this.isUberCore ? (options.splitTimer ?? 1.25) : 0;
+    this.splitTimerMax = this.splitTimer || 1.25;
+    this.onHitDebuff = options.onHitDebuff ?? null;
+    this.onHitAilment = options.onHitAilment ?? null;
   }
 
   triggerChainDetonation(delay = 0, chainDepth = 0) {
@@ -284,6 +371,15 @@ class Missile {
     this.prevX = this.x;
     this.prevY = this.y;
     this.age += dt;
+
+    // UBERコアミサイル：未パリィのまま一定時間経過で4発の小型弾へ分裂
+    if (this.isUberCore && this.splitTimer > 0) {
+      this.splitTimer -= dt;
+      if (this.splitTimer <= 0) {
+        this.alive = false;
+        return 'split';
+      }
+    }
 
     // 上限速度なしで加速し続ける
     this.speed += this.acceleration * dt;
@@ -367,6 +463,21 @@ class Missile {
       ctx.beginPath();
       ctx.arc(0, 0, this.radius * 2.4, 0, Math.PI * 2);
       ctx.fill();
+    } else if (this.isUberCore) {
+      // UBERコアミサイル：黄金の分裂カウントダウンリング＆大型グロー（パリィ誘爆チャンス表示）
+      const ratio = Math.max(0, Math.min(1, this.splitTimer / Math.max(0.01, this.splitTimerMax)));
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.strokeStyle = ratio < 0.35 ? '#ffffff' : '#ffe066';
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      ctx.arc(0, 0, this.radius * (1.35 + ratio * 1.45), 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.fillStyle = 'rgba(255, 224, 102, 0.38)';
+      ctx.beginPath();
+      ctx.arc(0, 0, this.radius * 1.8, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
     }
 
     // 噴射炎
@@ -419,7 +530,7 @@ class PlayerGunBullet {
     this.prevY = y;
     this.angle = angle;
     this.speed = opts.speed || 980;
-    this.maxAge = opts.maxAge || 1.8;
+    this.maxAge = opts.maxAge || 2.0;
     this.isSplitChild = Boolean(opts.isSplitChild);
     this.radius = opts.radius || (this.isSplitChild ? 3.8 : opts.isShrapnel ? 4 : 5);
     this.damage = damage;
@@ -428,6 +539,11 @@ class PlayerGunBullet {
     this.ailmentBonusPct = opts.ailmentBonusPct || 0;
     this.modStats = opts.modStats || null;
     this.pierce = Boolean(opts.pierce);
+    this.wallBounce = Boolean(opts.wallBounce);
+    this.bounceDmgMorePct = Number(opts.bounceDmgMorePct) || 0;
+    this.bounceSpeedMorePct = Number(opts.bounceSpeedMorePct) || 0;
+    this.isGold = Boolean(opts.isGold);
+    this.bouncedCount = 0;
     this.isShrapnel = Boolean(opts.isShrapnel);
     this.hitEntities = new Set();
     if (opts.ignoreEntity) this.hitEntities.add(opts.ignoreEntity);
@@ -443,8 +559,53 @@ class PlayerGunBullet {
     this.x += this.vx * dt;
     this.y += this.vy * dt;
     this.age += dt;
+    if (this.age > this.maxAge) {
+      this.alive = false;
+      return;
+    }
+
+    if (this.wallBounce) {
+      const pad = Math.max(4, this.radius);
+      let bounced = false;
+      if (this.x < pad) {
+        this.x = pad + (pad - this.x);
+        this.vx = Math.abs(this.vx);
+        bounced = true;
+      } else if (this.x > arenaWidth - pad) {
+        this.x = (arenaWidth - pad) - (this.x - (arenaWidth - pad));
+        this.vx = -Math.abs(this.vx);
+        bounced = true;
+      }
+      if (this.y < pad) {
+        this.y = pad + (pad - this.y);
+        this.vy = Math.abs(this.vy);
+        bounced = true;
+      } else if (this.y > arenaHeight - pad) {
+        this.y = (arenaHeight - pad) - (this.y - (arenaHeight - pad));
+        this.vy = -Math.abs(this.vy);
+        bounced = true;
+      }
+      if (bounced) {
+        this.angle = Math.atan2(this.vy, this.vx);
+        this.bouncedCount += 1;
+        // ユニークライフル「クォリベル」：画面端反射ごとにダメージ＆弾速上昇
+        if (this.bounceDmgMorePct > 0) {
+          this.damage *= 1 + this.bounceDmgMorePct / 100;
+        }
+        if (this.bounceSpeedMorePct > 0) {
+          this.speed = Math.min(4200, this.speed * (1 + this.bounceSpeedMorePct / 100));
+          this.vx = Math.cos(this.angle) * this.speed;
+          this.vy = Math.sin(this.angle) * this.speed;
+        }
+        // 画面端で一度反射するとヒット判定が復活する（貫通済みの敵にも再ヒット可能）
+        this.hitEntities.clear();
+        this.prevX = this.x;
+        this.prevY = this.y;
+      }
+      return;
+    }
+
     if (
-      this.age > this.maxAge ||
       this.x < -40 ||
       this.x > arenaWidth + 40 ||
       this.y < -40 ||
@@ -461,7 +622,28 @@ class PlayerGunBullet {
   draw(ctx) {
     if (!this.alive) return;
     ctx.save();
+    const allyAlpha = Math.max(0.2, Math.min(1, Number(NS.EFFECT_CONFIG?.allyEffectAlpha) || 1));
+    ctx.globalAlpha *= allyAlpha;
     ctx.globalCompositeOperation = 'lighter';
+    if (this.isGold && !this.isSplitChild && !this.isShrapnel) {
+      const boostW = Math.min(8, this.bouncedCount * 1.4);
+      ctx.strokeStyle = 'rgba(251, 191, 36, 0.85)';
+      ctx.lineWidth = Math.max(7, this.radius * 1.45) + boostW;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(this.prevX, this.prevY);
+      ctx.lineTo(this.x, this.y);
+      ctx.stroke();
+
+      ctx.strokeStyle = '#fffbeb';
+      ctx.lineWidth = 3.0 + boostW * 0.35;
+      ctx.beginPath();
+      ctx.moveTo(this.prevX, this.prevY);
+      ctx.lineTo(this.x, this.y);
+      ctx.stroke();
+      ctx.restore();
+      return;
+    }
     ctx.strokeStyle = this.isSplitChild
       ? 'rgba(192, 132, 252, 0.8)'
       : this.isShrapnel
@@ -501,33 +683,86 @@ class PlayerMissile {
     this.speed = (this.isSubMissile ? 280 : 210) * spdMult;
     this.acceleration = (this.isSubMissile ? 520 : 620) * spdMult;
     this.turnRate = opts.turnRate || 6.2;
+    this.seekRange = Math.max(120, Number(opts.seekRange) || (this.isSubMissile ? 220 : 340));
+    this.seekHalfAngle = opts.seekHalfAngle !== undefined ? opts.seekHalfAngle : (75 * Math.PI) / 180;
     this.radius = this.isSubMissile ? 4.5 : 7;
     this.damage = damage;
     this.postureDamage = opts.postureDamage !== undefined ? opts.postureDamage : (this.isSubMissile ? 0.5 : 4.0);
     this.blastRadius = opts.blastRadius || (this.isSubMissile ? 34 : 56);
     this.modStats = opts.modStats || null;
     this.ignoreEntity = opts.ignoreEntity || null;
+    this.isGold = Boolean(opts.isGold);
     this.age = 0;
     this.alive = true;
     this.trail = [{ x, y }];
   }
 
-  update(dt, arenaWidth, arenaHeight, fallbackTarget) {
+  _isTargetInSeeker(tgt) {
+    if (!tgt || tgt === this.ignoreEntity) return false;
+    if (tgt.alive === false || (tgt.hp !== undefined && tgt.hp <= 0)) return false;
+    const dx = tgt.x - this.x;
+    const dy = tgt.y - this.y;
+    const distSq = dx * dx + dy * dy;
+    if (distSq > this.seekRange * this.seekRange) return false;
+    const desired = Math.atan2(dy, dx);
+    const diff = Math.abs(normalizeMissileAngle(desired - this.angle));
+    return diff <= this.seekHalfAngle;
+  }
+
+  _acquireTargetInSeeker(candidates) {
+    if (!Array.isArray(candidates) || candidates.length === 0) return null;
+    let best = null;
+    let bestDistSq = this.seekRange * this.seekRange;
+    for (const c of candidates) {
+      if (!c || c === this.ignoreEntity) continue;
+      if (c.alive === false || (c.hp !== undefined && c.hp <= 0)) continue;
+      const dx = c.x - this.x;
+      const dy = c.y - this.y;
+      const dSq = dx * dx + dy * dy;
+      if (dSq > bestDistSq) continue;
+      const diff = Math.abs(normalizeMissileAngle(Math.atan2(dy, dx) - this.angle));
+      if (diff <= this.seekHalfAngle) {
+        bestDistSq = dSq;
+        best = c;
+      }
+    }
+    return best;
+  }
+
+  update(dt, arenaWidth, arenaHeight, targetCandidates = null) {
     this.prevX = this.x;
     this.prevY = this.y;
     this.age += dt;
+
+    // UBERコアミサイル：未パリィのまま一定時間経過で4発の小型弾へ分裂
+    if (this.isUberCore && this.splitTimer > 0) {
+      this.splitTimer -= dt;
+      if (this.splitTimer <= 0) {
+        this.alive = false;
+        return 'split';
+      }
+    }
     this.speed += this.acceleration * dt;
 
-    let tgt = this.target;
-    if (tgt && ((tgt.alive === false) || (tgt.hp !== undefined && tgt.hp <= 0))) {
-      tgt = fallbackTarget || null;
-      this.target = tgt;
-    }
-    if (tgt && this.age >= (this.isSubMissile ? 0.14 : 0.08)) {
-      const desired = Math.atan2(tgt.y - this.y, tgt.x - this.x);
-      const diff = normalizeMissileAngle(desired - this.angle);
-      const step = this.turnRate * dt;
-      this.angle += Math.abs(diff) <= step ? diff : Math.sign(diff) * step;
+    const homingDelay = this.isSubMissile ? 0.14 : 0.08;
+    if (this.age >= homingDelay) {
+      let tgt = this.target;
+      if (!this._isTargetInSeeker(tgt)) {
+        const list = Array.isArray(targetCandidates)
+          ? targetCandidates
+          : targetCandidates
+            ? [targetCandidates]
+            : [];
+        tgt = this._acquireTargetInSeeker(list);
+        this.target = tgt;
+      }
+      if (tgt) {
+        const desired = Math.atan2(tgt.y - this.y, tgt.x - this.x);
+        const diff = normalizeMissileAngle(desired - this.angle);
+        const step = this.turnRate * dt;
+        this.angle += Math.abs(diff) <= step ? diff : Math.sign(diff) * step;
+      }
+      // 索敵範囲内に敵がいない場合は角度を変えずそのまま直進する
     }
 
     this.x += Math.cos(this.angle) * this.speed * dt;
@@ -535,8 +770,8 @@ class PlayerMissile {
     this.trail.push({ x: this.x, y: this.y });
     if (this.trail.length > (this.isSubMissile ? 5 : 8)) this.trail.shift();
 
-    const m = 220;
-    if (this.age > (this.isSubMissile ? 2.8 : 5.0) || this.x < -m || this.x > arenaWidth + m || this.y < -m || this.y > arenaHeight + m) {
+    const m = 120;
+    if (this.age > (this.isSubMissile ? 2.0 : 3.2) || this.x < -m || this.x > arenaWidth + m || this.y < -m || this.y > arenaHeight + m) {
       this.alive = false;
     }
   }
@@ -548,14 +783,18 @@ class PlayerMissile {
   draw(ctx) {
     if (!this.alive) return;
     ctx.save();
+    const allyAlpha = Math.max(0.2, Math.min(1, Number(NS.EFFECT_CONFIG?.allyEffectAlpha) || 1));
+    ctx.globalAlpha *= allyAlpha;
     const scale = this.isSubMissile ? 0.65 : 1;
     if (this.trail.length > 1) {
       for (let i = 1; i < this.trail.length; i++) {
         const t = i / this.trail.length;
-        ctx.strokeStyle = this.isSubMissile
-          ? `rgba(255, 179, 71, ${t * 0.65})`
-          : `rgba(92, 242, 255, ${t * 0.65})`;
-        ctx.lineWidth = 6 * scale * t;
+        ctx.strokeStyle = this.isGold
+          ? `rgba(251, 191, 36, ${t * 0.82})`
+          : this.isSubMissile
+            ? `rgba(255, 179, 71, ${t * 0.65})`
+            : `rgba(92, 242, 255, ${t * 0.65})`;
+        ctx.lineWidth = (this.isGold ? 7.5 : 6) * scale * t;
         ctx.lineCap = 'round';
         ctx.beginPath();
         ctx.moveTo(this.trail[i - 1].x, this.trail[i - 1].y);
@@ -566,8 +805,17 @@ class PlayerMissile {
     ctx.translate(this.x, this.y);
     ctx.rotate(this.angle);
     ctx.scale(scale, scale);
-    ctx.fillStyle = this.isSubMissile ? '#ffb347' : '#38d9ff';
-    ctx.strokeStyle = '#ffffff';
+    if (this.isGold) {
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.fillStyle = 'rgba(253, 224, 71, 0.42)';
+      ctx.beginPath();
+      ctx.arc(0, 0, 12, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+    ctx.fillStyle = this.isGold ? '#fbbf24' : this.isSubMissile ? '#ffb347' : '#38d9ff';
+    ctx.strokeStyle = this.isGold ? '#fffbeb' : '#ffffff';
     ctx.lineWidth = 1.5;
     ctx.beginPath();
     ctx.moveTo(11, 0);
@@ -582,9 +830,10 @@ class PlayerMissile {
 }
 
 class LightWaveProjectile {
-  constructor(x, y, angle, damage, range = 260, arcAngle = (118 * Math.PI) / 180) {
+  constructor(x, y, angle, damage, range = 260, arcAngle = (118 * Math.PI) / 180, isGold = false) {
     this.kind = 'light_wave';
     this.owner = 'player';
+    this.isGold = Boolean(isGold);
     this.originX = x;
     this.originY = y;
     this.x = x;
@@ -646,23 +895,24 @@ class LightWaveProjectile {
     ctx.translate(this.originX, this.originY);
     ctx.rotate(this.angle);
     ctx.globalCompositeOperation = 'lighter';
-    ctx.globalAlpha = 0.88 * Math.min(1, fade * 2.4);
+    const allyAlpha = Math.max(0.2, Math.min(1, Number(NS.EFFECT_CONFIG?.allyEffectAlpha) || 1));
+    ctx.globalAlpha = 0.88 * Math.min(1, fade * 2.4) * allyAlpha;
 
-    // 外側シアン光波アーク（近接攻撃角度と同一角で拡大）
-    ctx.strokeStyle = 'rgba(110, 247, 255, 0.55)';
+    // 外側シアン（ユニーク時は黄金）光波アーク（近接攻撃角度と同一角で拡大）
+    ctx.strokeStyle = this.isGold ? 'rgba(251, 191, 36, 0.65)' : 'rgba(110, 247, 255, 0.55)';
     ctx.lineWidth = 14;
     ctx.lineCap = 'round';
     ctx.beginPath();
     ctx.arc(0, 0, this.traveled, -halfArc, halfArc);
     ctx.stroke();
 
-    ctx.strokeStyle = '#6ef7ff';
+    ctx.strokeStyle = this.isGold ? '#fde047' : '#6ef7ff';
     ctx.lineWidth = 7.5;
     ctx.beginPath();
     ctx.arc(0, 0, this.traveled, -halfArc, halfArc);
     ctx.stroke();
 
-    ctx.strokeStyle = '#ffffff';
+    ctx.strokeStyle = this.isGold ? '#fffbeb' : '#ffffff';
     ctx.lineWidth = 3;
     ctx.beginPath();
     ctx.arc(0, 0, this.traveled, -halfArc * 0.94, halfArc * 0.94);
@@ -672,9 +922,10 @@ class LightWaveProjectile {
 }
 
 class BoomerangSaberProjectile {
-  constructor(x, y, angle, damage, maxDist, speedMult = 1) {
+  constructor(x, y, angle, damage, maxDist, speedMult = 1, isGold = false) {
     this.kind = 'boomerang_saber';
     this.owner = 'player';
+    this.isGold = Boolean(isGold);
     this.x = x;
     this.y = y;
     this.prevX = x;
@@ -684,8 +935,8 @@ class BoomerangSaberProjectile {
     this.damage = damage;
     this.radius = 26;
     this.maxDist = Math.max(160, maxDist);
-    this.outSpeed = 660 * Math.max(0.6, speedMult);
-    this.returnSpeed = 760 * Math.max(0.6, speedMult);
+    this.outSpeed = 760 * Math.max(0.6, speedMult);
+    this.returnSpeed = 900 * Math.max(0.6, speedMult);
     this.traveled = 0;
     this.phase = 'outgoing'; // 'outgoing' | 'returning'
     this.outHits = new Set();
@@ -736,19 +987,21 @@ class BoomerangSaberProjectile {
   draw(ctx) {
     if (!this.alive) return;
     ctx.save();
+    const allyAlpha = Math.max(0.2, Math.min(1, Number(NS.EFFECT_CONFIG?.allyEffectAlpha) || 1));
+    ctx.globalAlpha *= allyAlpha;
     ctx.translate(this.x, this.y);
     ctx.rotate(this.spinAngle);
     ctx.globalCompositeOperation = 'lighter';
 
     // 回転ブレード円環
-    ctx.strokeStyle = 'rgba(92, 242, 255, 0.45)';
+    ctx.strokeStyle = this.isGold ? 'rgba(251, 191, 36, 0.6)' : 'rgba(92, 242, 255, 0.45)';
     ctx.lineWidth = 6;
     ctx.beginPath();
     ctx.arc(0, 0, this.radius, 0, Math.PI * 2);
     ctx.stroke();
 
     // 回転セイバー棒
-    ctx.strokeStyle = '#6ef7ff';
+    ctx.strokeStyle = this.isGold ? '#fde047' : '#6ef7ff';
     ctx.lineWidth = 8;
     ctx.lineCap = 'round';
     ctx.beginPath();
@@ -756,7 +1009,7 @@ class BoomerangSaberProjectile {
     ctx.lineTo(this.radius, 0);
     ctx.stroke();
 
-    ctx.strokeStyle = '#ffffff';
+    ctx.strokeStyle = this.isGold ? '#fffbeb' : '#ffffff';
     ctx.lineWidth = 3;
     ctx.beginPath();
     ctx.moveTo(-this.radius + 2, 0);
@@ -767,8 +1020,9 @@ class BoomerangSaberProjectile {
 }
 
 class TornadoHazard {
-  constructor(x, y, radius, damagePerTick, tickInterval, duration = 3.2) {
+  constructor(x, y, radius, damagePerTick, tickInterval, duration = 3.2, isGold = false) {
     this.kind = 'tornado';
+    this.isGold = Boolean(isGold);
     this.x = x;
     this.y = y;
     this.radius = Math.max(36, radius);
@@ -805,12 +1059,12 @@ class TornadoHazard {
     ctx.globalCompositeOperation = 'lighter';
 
     // 毎フレームのRadialGradient生成を避けた軽量な2層発光円＋渦巻きアーク
-    ctx.fillStyle = 'rgba(56, 217, 255, 0.12)';
+    ctx.fillStyle = this.isGold ? 'rgba(251, 191, 36, 0.14)' : 'rgba(56, 217, 255, 0.12)';
     ctx.beginPath();
     ctx.arc(0, 0, this.radius, 0, Math.PI * 2);
     ctx.fill();
 
-    ctx.fillStyle = 'rgba(110, 247, 255, 0.18)';
+    ctx.fillStyle = this.isGold ? 'rgba(253, 224, 71, 0.22)' : 'rgba(110, 247, 255, 0.18)';
     ctx.beginPath();
     ctx.arc(0, 0, this.radius * 0.52, 0, Math.PI * 2);
     ctx.fill();
@@ -819,7 +1073,7 @@ class TornadoHazard {
     for (let ring = 0; ring < 3; ring++) {
       const rr = this.radius * (0.35 + ring * 0.28);
       const baseA = this.spin * (1 + ring * 0.25) + ring * 2.1;
-      ctx.strokeStyle = ring === 0 ? '#ffffff' : '#6ef7ff';
+      ctx.strokeStyle = ring === 0 ? '#fffbeb' : this.isGold ? '#fbbf24' : '#6ef7ff';
       ctx.lineWidth = 3 - ring * 0.6;
       ctx.beginPath();
       ctx.arc(0, 0, rr, baseA, baseA + Math.PI * 1.15);
