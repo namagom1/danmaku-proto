@@ -267,9 +267,16 @@ const ui = {
   pauseMenuTitle: document.getElementById('pause-menu-title'),
   btnPauseClose: document.getElementById('btn-pause-close'),
   btnPauseResume: document.getElementById('btn-pause-resume'),
+  btnPauseDummyAttack: document.getElementById('btn-pause-dummy-attack'),
   btnPauseRetry: document.getElementById('btn-pause-retry'),
   btnPauseBase: document.getElementById('btn-pause-base'),
   btnPauseOpenOptions: document.getElementById('btn-pause-open-options'),
+  appDialogModal: document.getElementById('app-dialog-modal'),
+  appDialogTitle: document.getElementById('app-dialog-title'),
+  appDialogMessage: document.getElementById('app-dialog-message'),
+  appDialogInput: document.getElementById('app-dialog-input'),
+  btnAppDialogCancel: document.getElementById('btn-app-dialog-cancel'),
+  btnAppDialogOk: document.getElementById('btn-app-dialog-ok'),
   optionsModal: document.getElementById('options-modal'),
   btnOptionsClose: document.getElementById('btn-options-close'),
   rangePauseMasterVol: document.getElementById('range-pause-master-vol'),
@@ -3704,7 +3711,7 @@ function updateBaseUnlocksAndGuide() {
         )}<br>` +
         `${tr(
           '・Wave 60〜：UBERボス2体同時飛来 ／ Wave 39以下は控えめ・20Wave ごとに報酬大幅UP',
-          '• Wave 60+: 2 UBER Bosses simultaneously  |  Major reward boost every 20 Waves'
+          '• Wave 60+: 2 UBER Bosses simultaneously  |  Modest rewards through Wave 39 • Major boost every 20 Waves'
         )}` +
         `</div>`;
       btn.setAttribute('data-tip-html', tipHtml);
@@ -4502,6 +4509,15 @@ function renderPauseMenuState() {
   if (ui.btnPauseResume) {
     ui.btnPauseResume.textContent = inCombat ? tr('ゲームに戻る [Esc]', 'Resume [Esc]') : tr('閉じる [Esc]', 'Close [Esc]');
   }
+  if (ui.btnPauseDummyAttack) {
+    const showDummyAtk = inCombat && isTrainingMode && boss instanceof TrainingDummy;
+    ui.btnPauseDummyAttack.classList.toggle('hidden', !showDummyAtk);
+    if (showDummyAtk) {
+      const atkOn = Boolean(boss.attackEnabled);
+      ui.btnPauseDummyAttack.textContent = tr('カカシ攻撃: {0}', 'Dummy Atk: {0}', [atkOn ? 'ON' : 'OFF']);
+      ui.btnPauseDummyAttack.classList.toggle('danger', atkOn);
+    }
+  }
   if (ui.btnPauseRetry) {
     ui.btnPauseRetry.classList.toggle('hidden', !inCombat);
     ui.btnPauseRetry.textContent = isTrainingMode
@@ -4772,7 +4788,7 @@ function renderModModal() {
     ui.modModalTitle.textContent = `MOD BAY // ${titleName}`;
   }
   if (ui.modBoardCaption) {
-    ui.modBoardCaption.textContent = tr('MODスロット（{0}/{1} マス使用・最大3×4=12枠 ／ 3行目は増設パッチで開放）', 'MOD Slots ({0}/{1} cells used • Max 3×4=12  |  Row 3 unlocked via Expand Patch)', [used, maxCells]);
+    ui.modBoardCaption.textContent = tr('MODスロット（{0}/{1} マス使用・最大3×4=12枠 ／ 3行目は増設パッチで解放）', 'MOD Slots ({0}/{1} cells used • Max 3×4=12  |  Row 3 unlocked via Expand Patch)', [used, maxCells]);
   }
 
   // ボードセル描画＋配置プレビュー計算
@@ -4844,7 +4860,7 @@ function renderModModal() {
             ? `<span class="mod-cell-name">${isAnchor ? dispName : '●'}</span>`
             : '';
         const title = !unlocked
-          ? tr('未開放スロット（パッチターミナルで増設パッチを使用して開放）', 'Locked Slot (Unlock at Patch Terminal using Expand Patches)')
+          ? tr('未解放スロット（パッチターミナルで増設パッチを使用して解放）', 'Locked Slot (Unlock at Patch Terminal using Expand Patches)')
           : def
             ? tr('{0}（{1}） - クリックで取り外し', '{0} ({1}) — Click to remove', [dispName, getModEffectSummary(mod)])
             : tr('空きマス（選択中MODをクリックで装着）', 'Empty Cell (Click to install selected MOD)');
@@ -5475,8 +5491,8 @@ function showBossBattleLine(missionId, mode = 'enter', duration = 7.0, forceUber
         queueArchiveRecordPopup(
           tr('UBER記録：{0}', 'UBER Record: {0}', [cfg.name || `M${missionId}`]),
           tr(
-            'UBER開戦時通信が ARCHIVE「Uber記録」に記録されました（撃破で討伐後記録を復号）',
-            'UBER engagement comm recorded in ARCHIVE "Uber Logs" (Defeat to decrypt clear log)'
+            'UBER開戦時通信が ARCHIVE「UBER記録」に記録されました（撃破で討伐後記録を復号）',
+            'UBER engagement comm recorded in ARCHIVE "UBER Logs" (Defeat to decrypt clear log)'
           )
         );
       }
@@ -5542,6 +5558,130 @@ function hasExistingSaveProgress() {
   );
 }
 
+let appDialogState = null;
+
+function isAppDialogOpen() {
+  return Boolean(appDialogState);
+}
+
+function closeAppDialog(result) {
+  if (!appDialogState) return;
+  const st = appDialogState;
+  appDialogState = null;
+  ui.appDialogModal?.classList.add('hidden');
+  if (ui.appDialogInput) {
+    ui.appDialogInput.value = '';
+    ui.appDialogInput.readOnly = false;
+    ui.appDialogInput.classList.add('hidden');
+  }
+  st.resolve(result);
+}
+
+function showConfirmModal(message, opts = {}) {
+  if (appDialogState) closeAppDialog(appDialogState.mode === 'prompt' ? null : false);
+  return new Promise((resolve) => {
+    appDialogState = { mode: 'confirm', resolve };
+    if (ui.appDialogTitle) ui.appDialogTitle.textContent = opts.title || tr('確認', 'Confirm');
+    if (ui.appDialogMessage) ui.appDialogMessage.textContent = String(message ?? '');
+    if (ui.appDialogInput) ui.appDialogInput.classList.add('hidden');
+    if (ui.btnAppDialogCancel) {
+      ui.btnAppDialogCancel.textContent = opts.cancelLabel || tr('キャンセル', 'Cancel');
+      ui.btnAppDialogCancel.classList.remove('hidden');
+    }
+    if (ui.btnAppDialogOk) {
+      ui.btnAppDialogOk.textContent = opts.okLabel || tr('実行', 'Confirm');
+      ui.btnAppDialogOk.classList.toggle('danger', Boolean(opts.danger));
+      ui.btnAppDialogOk.classList.toggle('primary', !opts.danger);
+    }
+    ui.appDialogModal?.classList.remove('hidden');
+    if (padState.connected && ui.btnAppDialogCancel) {
+      setGamepadFocus(ui.btnAppDialogCancel, { scroll: false });
+    } else {
+      ui.btnAppDialogOk?.focus();
+    }
+  });
+}
+
+function showPromptModal(message, defaultValue = '', opts = {}) {
+  if (appDialogState) closeAppDialog(appDialogState.mode === 'prompt' ? null : false);
+  return new Promise((resolve) => {
+    const readOnly = Boolean(opts.readOnly);
+    appDialogState = { mode: 'prompt', readOnly, resolve };
+    if (ui.appDialogTitle) {
+      ui.appDialogTitle.textContent = opts.title || (readOnly ? tr('出力データ', 'Export Data') : tr('データ入力', 'Input Data'));
+    }
+    if (ui.appDialogMessage) ui.appDialogMessage.textContent = String(message ?? '');
+    if (ui.appDialogInput) {
+      ui.appDialogInput.classList.remove('hidden');
+      ui.appDialogInput.value = String(defaultValue ?? '');
+      ui.appDialogInput.readOnly = readOnly;
+    }
+    if (ui.btnAppDialogCancel) {
+      ui.btnAppDialogCancel.textContent = opts.cancelLabel || tr('閉じる', 'Close');
+      ui.btnAppDialogCancel.classList.toggle('hidden', readOnly);
+    }
+    if (ui.btnAppDialogOk) {
+      ui.btnAppDialogOk.textContent = opts.okLabel || (readOnly ? tr('閉じる', 'Close') : tr('決定', 'OK'));
+      ui.btnAppDialogOk.classList.remove('danger');
+      ui.btnAppDialogOk.classList.add('primary');
+    }
+    ui.appDialogModal?.classList.remove('hidden');
+    if (padState.connected && ui.btnAppDialogOk) {
+      setGamepadFocus(ui.btnAppDialogOk, { scroll: false });
+    } else if (ui.appDialogInput) {
+      ui.appDialogInput.focus();
+      if (readOnly) ui.appDialogInput.select();
+    }
+  });
+}
+
+NS.showConfirmModal = showConfirmModal;
+NS.showPromptModal = showPromptModal;
+
+ui.btnAppDialogCancel?.addEventListener('click', () => {
+  effects.playUiCancel();
+  closeAppDialog(appDialogState?.mode === 'prompt' ? null : false);
+});
+ui.btnAppDialogOk?.addEventListener('click', () => {
+  effects.playUiClick();
+  if (!appDialogState) return;
+  if (appDialogState.mode === 'prompt') {
+    closeAppDialog(appDialogState.readOnly ? null : (ui.appDialogInput?.value ?? ''));
+  } else {
+    closeAppDialog(true);
+  }
+});
+ui.appDialogModal?.addEventListener('click', (ev) => {
+  if (ev.target === ui.appDialogModal) {
+    effects.playUiCancel();
+    closeAppDialog(appDialogState?.mode === 'prompt' ? null : false);
+  }
+});
+
+function getTitleMenuItems() {
+  const hasSave = hasExistingSaveProgress();
+  const items = [
+    { action: 'start', el: document.getElementById('btn-title-start') },
+  ];
+  if (hasSave) {
+    items.push({ action: 'new', el: document.getElementById('btn-title-new') });
+  }
+  items.push(
+    { action: 'glossary', el: document.getElementById('btn-title-glossary') },
+    { action: 'lang', el: document.getElementById('btn-title-lang-row') }
+  );
+  return items.filter((it) => Boolean(it.el));
+}
+
+function cycleTitleLanguage(dir = 1) {
+  const sel = document.getElementById('sel-title-lang');
+  if (!sel || !sel.options || sel.options.length === 0) return;
+  const len = sel.options.length;
+  sel.selectedIndex = (sel.selectedIndex + dir + len) % len;
+  sel.dispatchEvent(new Event('change', { bubbles: true }));
+  effects.playUiClick();
+}
+
 function updateTitleMenuHighlight() {
   const hasSave = hasExistingSaveProgress();
   const btnStart = document.getElementById('btn-title-start');
@@ -5581,11 +5721,20 @@ function updateTitleMenuHighlight() {
     }
   }
 
-  const maxIdx = hasSave ? 1 : 0;
+  const items = getTitleMenuItems();
+  const maxIdx = Math.max(0, items.length - 1);
   if (titleSelection > maxIdx) titleSelection = 0;
   if (titleSelection < 0) titleSelection = maxIdx;
-  btnStart?.classList.toggle('selected', titleSelection === 0);
-  btnNew?.classList.toggle('selected', hasSave && titleSelection === 1);
+  const allRows = [
+    btnStart,
+    btnNew,
+    document.getElementById('btn-title-glossary'),
+    document.getElementById('btn-title-lang-row'),
+  ];
+  const activeEl = items[titleSelection]?.el || null;
+  for (const row of allRows) {
+    if (row) row.classList.toggle('selected', row === activeEl);
+  }
 }
 
 function goToTitle() {
@@ -5606,17 +5755,23 @@ function goToTitle() {
   updateTitleMenuHighlight();
 }
 
-function triggerTitleAction(idx) {
+async function triggerTitleAction(actionOrIdx) {
   effects.unlockAudio();
-  if (idx === 0) {
+  let action = actionOrIdx;
+  if (typeof actionOrIdx === 'number') {
+    const items = getTitleMenuItems();
+    action = items[actionOrIdx]?.action || 'start';
+  }
+  if (action === 'start') {
     effects.playUiClick();
     goToBase();
-  } else if (idx === 1 && hasExistingSaveProgress()) {
-    const ok = window.confirm(
+  } else if (action === 'new' && hasExistingSaveProgress()) {
+    const ok = await showConfirmModal(
       tr(
         '現在のセーブデータをすべて初期化し、最初から開始しますか？',
         'Reset all current save data and start a new test from the beginning?'
-      )
+      ),
+      { danger: true }
     );
     if (!ok) return;
     progression.resetAllData();
@@ -5625,6 +5780,11 @@ function triggerTitleAction(idx) {
     endgame.resetAllData();
     effects.playUiClick();
     goToBase();
+  } else if (action === 'glossary') {
+    effects.playUiClick();
+    document.getElementById('btn-title-glossary')?.click();
+  } else if (action === 'lang') {
+    cycleTitleLanguage(1);
   }
 }
 
@@ -5759,8 +5919,8 @@ function renderTitleBackground(nowMs) {
   tctx.restore();
 }
 
-document.getElementById('btn-title-start')?.addEventListener('click', () => triggerTitleAction(0));
-document.getElementById('btn-title-new')?.addEventListener('click', () => triggerTitleAction(1));
+document.getElementById('btn-title-start')?.addEventListener('click', () => triggerTitleAction('start'));
+document.getElementById('btn-title-new')?.addEventListener('click', () => triggerTitleAction('new'));
 document.getElementById('btn-back-to-title')?.addEventListener('click', () => {
   effects.unlockAudio();
   goToTitle();
@@ -6603,8 +6763,8 @@ function finishGame(result) {
           queueArchiveRecordPopup(
             tr('UBER記録：{0}', 'UBER Record: {0}', [uCfg.name || `M${currentMission}`]),
             tr(
-              'UBER討伐時通信が ARCHIVE「Uber記録」に復号・追記されました',
-              'UBER post-battle comm decrypted and added to ARCHIVE "Uber Logs"'
+              'UBER討伐時通信が ARCHIVE「UBER記録」に復号・追記されました',
+              'UBER post-battle comm decrypted and added to ARCHIVE "UBER Logs"'
             )
           );
         } else if (Math.random() < 0.75) {
@@ -7025,13 +7185,29 @@ function adjustGamepadFocusedControl(el, dirX) {
     return true;
   }
   if (el.tagName === 'INPUT' && el.type === 'number') {
-    const min = el.min !== '' ? Number(el.min) : -9999;
+    const hasMin = el.min !== '';
+    const min = hasMin ? Number(el.min) : -9999;
     const max = el.max !== '' ? Number(el.max) : 9999;
     const step = el.step && el.step !== 'any' ? Number(el.step) : 1;
-    const cur = Number(el.value) || 0;
-    const next = Math.max(min, Math.min(max, cur + dirX * step));
-    if (next !== cur) {
-      el.value = String(next);
+    const isNullable = el.classList.contains('if-num-input') && el.hasAttribute('placeholder');
+    const isEmpty = el.value === '';
+    let nextStr = null;
+    if (isEmpty) {
+      if (dirX > 0 || !isNullable) {
+        nextStr = String(hasMin ? min : 0);
+      }
+    } else {
+      const cur = Number(el.value);
+      const floorVal = hasMin ? min : 0;
+      if (isNullable && dirX < 0 && cur <= floorVal) {
+        nextStr = '';
+      } else {
+        const next = Math.max(min, Math.min(max, cur + dirX * step));
+        if (next !== cur) nextStr = String(next);
+      }
+    }
+    if (nextStr !== null && nextStr !== el.value) {
+      el.value = nextStr;
       el.dispatchEvent(new Event('input', { bubbles: true }));
       el.dispatchEvent(new Event('change', { bubbles: true }));
       effects.playUiClick();
@@ -7079,11 +7255,35 @@ function activateGamepadElement(el) {
 
 function cycleModalTabsByGamepad(container, dir) {
   if (!container || dir === 0) return false;
+  // RECORDS / COLLECTION モーダル：戦績 ⇔ ユニーク図鑑 ⇔ 試験官ファイル を1本のサイクルで切替
+  if (container.id === 'records-modal') {
+    const finalLogUnlocked = endgame.isFinalLogUnlocked ? endgame.isFinalLogUnlocked() : false;
+    const views = [{ menu: 'records', sub: null }];
+    if (finalLogUnlocked) views.push({ menu: 'collection', sub: 'uniques' });
+    views.push({ menu: 'collection', sub: 'bosses' });
+    let curIdx = 0;
+    if (recordsActiveMenu === 'collection') {
+      curIdx = views.findIndex((v) => v.menu === 'collection' && v.sub === collectionActiveTab);
+      if (curIdx < 0) curIdx = 1;
+    }
+    const target = views[(curIdx + dir + views.length) % views.length];
+    if (target.menu === 'records') {
+      ui.btnRcMenuRecords?.click();
+    } else {
+      recordsActiveMenu = 'collection';
+      collectionActiveTab = target.sub;
+      renderRecordsModal();
+    }
+    effects.playUiTab();
+    return true;
+  }
   const tabBtns = Array.from(
     container.querySelectorAll('.shop-tab-btn, [data-shop-tab], [data-garage-left-tab], [data-archive-cat]')
   ).filter((b) => isElementVisibleForGamepad(b));
   if (tabBtns.length < 2) return false;
-  let idx = tabBtns.findIndex((b) => b.classList.contains('active'));
+  let idx = tabBtns.findIndex(
+    (b) => b.classList.contains('active') || (b.hasAttribute('data-archive-cat') && b.classList.contains('primary'))
+  );
   if (idx < 0) idx = 0;
   const next = tabBtns[(idx + dir + tabBtns.length) % tabBtns.length];
   if (next) {
@@ -7141,6 +7341,7 @@ function dismissOnboardingGuideBubbleByGamepad() {
 }
 
 function getActiveGamepadUiContext() {
+  if (isAppDialogOpen()) return { kind: 'modal', container: ui.appDialogModal };
   if (isCreditsOpen) return { kind: 'credits', container: ui.creditsModal };
   if (isCinematicLogOpen) return { kind: 'cinematic', container: ui.cinematicLogModal };
   if (skillTreeUI.isTestModalOpen) return { kind: 'modal', container: document.getElementById('test-mode-modal') };
@@ -7176,6 +7377,11 @@ function getActiveGamepadUiContext() {
 }
 
 function triggerGamepadBackAction(ctxInfo) {
+  if (isAppDialogOpen()) {
+    closeAppDialog(appDialogState?.mode === 'prompt' ? null : false);
+    effects.playUiCancel();
+    return true;
+  }
   if (dismissOnboardingGuideBubbleByGamepad()) return true;
   if (isCreditsOpen) {
     closeCreditsModal();
@@ -7223,7 +7429,8 @@ function triggerGamepadBackAction(ctxInfo) {
     return true;
   }
   if (endgameUI?.isKeyTutorialOpen || endgameUI?.isPatchTutorialOpen) {
-    closeBaseModals();
+    endgameUI.closeTutorialModal();
+    scheduleRefreshOnboardingGuideBubble();
     effects.playUiCancel();
     return true;
   }
@@ -7359,12 +7566,45 @@ const EMPTY_PAD_INPUT = {
   subWeaponHeld: false,
 };
 
+function autoPauseCombatOnGamepadDisconnect() {
+  if (
+    gameState === 'playing' &&
+    !isPauseMenuOpen &&
+    !isOptionsModalOpen &&
+    !isControlsModalOpen &&
+    !isKeybindModalOpen &&
+    !isAppDialogOpen() &&
+    !skillTreeUI.isOpen &&
+    !skillTreeUI.isTestModalOpen &&
+    !isShopOpen &&
+    !isGarageOpen &&
+    !isModModalOpen &&
+    !endgameUI?.hasAnyOpenModal()
+  ) {
+    togglePauseMenu(true);
+    skillTreeUI?.showToast(
+      tr('コントローラーの接続が切れました（自動一時停止）', 'Controller disconnected (Auto-paused)'),
+      'info'
+    );
+  }
+}
+
+window.addEventListener('gamepaddisconnected', () => {
+  if (!getActiveGamepad()) {
+    autoPauseCombatOnGamepadDisconnect();
+  }
+});
+
 function pollGamepad(dt = 0.016) {
+  const wasConnected = padState.connected;
   const gp = getActiveGamepad();
   padState.connected = Boolean(gp);
   document.body?.classList.toggle('gamepad-connected', padState.connected);
 
   if (!gp) {
+    if (wasConnected) {
+      autoPauseCombatOnGamepadDisconnect();
+    }
     padState.prevDodge = false;
     padState.prevSaber = false;
     padState.prevShield = false;
@@ -7416,11 +7656,31 @@ function pollGamepad(dt = 0.016) {
   if (isKeybindModalOpen && keybindListeningAction && keybindActiveTab === 'gamepad') {
     for (let bi = 0; bi < btnCount; bi++) {
       if (pressedButtons[bi]) {
+        if (bi === 8 || bi === 9) {
+          // Start(9) / Back(8) はポーズ予約のため割り当て不可・入力待ちキャンセル扱い
+          keybindListeningAction = null;
+          effects.playUiCancel();
+          renderKeybindModal();
+          break;
+        }
+        const conflictItem = KEYBIND_PAD_ITEMS.find(
+          (it) => it.key !== keybindListeningAction && userSettings.padBinds[it.key] === bi
+        );
         userSettings.padBinds[keybindListeningAction] = bi;
         keybindListeningAction = null;
         saveUserSettings();
         effects.playUiEquip();
         renderKeybindModal();
+        if (conflictItem) {
+          skillTreeUI?.showToast(
+            tr(
+              '注意: {0} は「{1}」と同じボタンに割り当てられています',
+              'Warning: {0} is also assigned to "{1}"',
+              [formatPadButtonLabel(bi), tr(conflictItem.label, conflictItem.labelEn)]
+            ),
+            'info'
+          );
+        }
         break;
       }
     }
@@ -7629,15 +7889,21 @@ function pollGamepad(dt = 0.016) {
 
   // タイトル画面
   if (ctxInfo.kind === 'title') {
+    const items = getTitleMenuItems();
+    const count = Math.max(1, items.length);
     if (uiPad.navY !== 0) {
-      const hasSave = hasExistingSaveProgress();
-      const count = hasSave ? 2 : 1;
       titleSelection = (titleSelection + uiPad.navY + count) % count;
       updateTitleMenuHighlight();
       effects.playUiClick();
     }
-    if (uiPad.aPressed || uiPad.startPressed) {
+    const curItem = items[titleSelection];
+    if (uiPad.navX !== 0 && curItem && curItem.action === 'lang') {
+      cycleTitleLanguage(uiPad.navX);
+    }
+    if (uiPad.aPressed) {
       triggerTitleAction(titleSelection);
+    } else if (uiPad.startPressed) {
+      triggerTitleAction('start');
     }
     return EMPTY_PAD_INPUT;
   }
@@ -7941,9 +8207,33 @@ ui.btnModSellClear?.addEventListener('click', () => {
   modSelectedSellUids.clear();
   renderModModal();
 });
-ui.btnModSellExec?.addEventListener('click', () => {
+ui.btnModSellExec?.addEventListener('click', async () => {
   if (modSelectedSellUids.size === 0) return;
-  const res = modManager.sellMods(Array.from(modSelectedSellUids));
+  const uids = Array.from(modSelectedSellUids);
+  let estCount = 0;
+  let estGold = 0;
+  let estShards = 0;
+  for (const uid of uids) {
+    const m = modManager.getModByUid(uid);
+    if (m && !m.equippedWeaponId) {
+      estCount += 1;
+      estGold += modManager.getModSellPrice(m);
+      estShards += modManager.getModSellShards ? modManager.getModSellShards(m) : 0;
+    }
+  }
+  if (estCount === 0) return;
+  const estShardTxt =
+    estShards > 0
+      ? tr(' / +❖{0} データシャード', ' / +❖{0} Data Shards', [estShards.toLocaleString()])
+      : '';
+  const msg = tr(
+    '選択中のMOD {0}個を売却しますか？（売却額: +${1}{2}）',
+    'Sell {0} selected MOD(s)? (Value: +${1}{2})',
+    [estCount, estGold.toLocaleString(), estShardTxt]
+  );
+  const ok = await showConfirmModal(msg, { danger: true });
+  if (!ok) return;
+  const res = modManager.sellMods(uids);
   if (res.soldCount > 0) {
     progression.addMoney(res.totalGold);
     modSelectedSellUids.clear();
@@ -8008,6 +8298,11 @@ ui.optionsModal?.addEventListener('click', (e) => {
 });
 ui.pauseMenuModal?.addEventListener('click', (e) => {
   if (e.target === ui.pauseMenuModal) togglePauseMenu(false);
+});
+ui.btnPauseDummyAttack?.addEventListener('click', () => {
+  if (!isTrainingMode || !(boss instanceof TrainingDummy)) return;
+  ui.btnDummyToggleAttack?.click();
+  renderPauseMenuState();
 });
 ui.btnPauseRetry?.addEventListener('click', () => {
   togglePauseMenu(false);
@@ -8318,6 +8613,21 @@ window.addEventListener('mouseup', (e) => {
 window.addEventListener('keydown', (e) => {
   effects.unlockAudio();
 
+  // ゲーム内確認／入力ダイアログが開いている時
+  if (isAppDialogOpen()) {
+    if (e.code === 'Escape') {
+      e.preventDefault();
+      effects.playUiCancel();
+      closeAppDialog(appDialogState?.mode === 'prompt' ? null : false);
+    } else if (e.code === 'Enter' && !e.repeat) {
+      if (appDialogState.mode === 'confirm' || e.ctrlKey || appDialogState.readOnly) {
+        e.preventDefault();
+        ui.btnAppDialogOk?.click();
+      }
+    }
+    return;
+  }
+
   // 検索欄などのテキスト入力中はグローバルショートカットを抑止
   const activeTag = document.activeElement?.tagName;
   if (activeTag === 'INPUT' || activeTag === 'TEXTAREA') {
@@ -8385,11 +8695,24 @@ window.addEventListener('keydown', (e) => {
         effects.playUiEquip();
         renderKeybindModal();
       } else {
+        const conflictItem = KEYBIND_KB_ITEMS.find(
+          (it) => it.key !== keybindListeningAction && userSettings.keybinds[it.key] === e.code
+        );
         userSettings.keybinds[keybindListeningAction] = e.code;
         keybindListeningAction = null;
         saveUserSettings();
         effects.playUiEquip();
         renderKeybindModal();
+        if (conflictItem) {
+          skillTreeUI?.showToast(
+            tr(
+              '注意: {0} は「{1}」と同じキーに割り当てられています',
+              'Warning: {0} is also assigned to "{1}"',
+              [formatKeyCodeLabel(e.code), tr(conflictItem.label, conflictItem.labelEn)]
+            ),
+            'info'
+          );
+        }
       }
       return;
     }
@@ -8441,7 +8764,8 @@ window.addEventListener('keydown', (e) => {
   if (endgameUI?.isKeyTutorialOpen || endgameUI?.isPatchTutorialOpen) {
     if (e.code === 'Escape' || e.code === 'Enter' || e.code === 'Space') {
       e.preventDefault();
-      closeBaseModals();
+      endgameUI.closeTutorialModal();
+      scheduleRefreshOnboardingGuideBubble();
       effects.playUiCancel();
     }
     return;
@@ -8488,15 +8812,23 @@ window.addEventListener('keydown', (e) => {
   }
 
   if (gameState === 'title') {
-    const hasSave = hasExistingSaveProgress();
+    const items = getTitleMenuItems();
+    const count = Math.max(1, items.length);
+    const curItem = items[titleSelection];
     if (e.code === 'ArrowUp' || e.code === 'KeyW') {
       e.preventDefault();
-      titleSelection = hasSave ? (titleSelection + 1) % 2 : 0;
+      titleSelection = (titleSelection - 1 + count) % count;
       updateTitleMenuHighlight();
     } else if (e.code === 'ArrowDown' || e.code === 'KeyS' || e.code === 'Tab') {
       e.preventDefault();
-      titleSelection = hasSave ? (titleSelection + 1) % 2 : 0;
+      titleSelection = (titleSelection + 1) % count;
       updateTitleMenuHighlight();
+    } else if ((e.code === 'ArrowLeft' || e.code === 'KeyA') && curItem?.action === 'lang') {
+      e.preventDefault();
+      cycleTitleLanguage(-1);
+    } else if ((e.code === 'ArrowRight' || e.code === 'KeyD') && curItem?.action === 'lang') {
+      e.preventDefault();
+      cycleTitleLanguage(1);
     } else if ((e.code === 'Enter' || e.code === 'Space') && !e.repeat) {
       e.preventDefault();
       triggerTitleAction(titleSelection);
@@ -12717,7 +13049,7 @@ function updateHUD(dt) {
     }
     ui.bossWarningBadge.classList.toggle('hidden', !isBossAlertActive);
   } else {
-    if (isEndlessMission(currentMission) && boss && ui.bossHudTitle) {
+    if (!isTrainingMode && isEndlessMission(currentMission) && boss && ui.bossHudTitle) {
       const wNum = boss.wave || 1;
       const aliveN = typeof boss.getAliveBossCount === 'function' ? boss.getAliveBossCount() : 0;
       const nextSec = Math.max(0, boss.waveTimer || 0).toFixed(1);
@@ -14258,6 +14590,7 @@ function loop(now) {
       !isPauseMenuOpen &&
       !isOptionsModalOpen &&
       !isControlsModalOpen &&
+      !isAppDialogOpen() &&
       !isShopOpen &&
       !isGarageOpen &&
       !isModModalOpen &&
@@ -14273,11 +14606,21 @@ function loop(now) {
         if (eventBanners[i].timer <= 0) eventBanners.splice(i, 1);
       }
       if (hitstopTimer > 0) {
+        if (padInput.dodgePressed) inputState.dodgePressed = true;
+        if (padInput.saberPressed) inputState.saberPressed = true;
+        if (padInput.shieldPressed) inputState.shieldPressed = true;
+        if (padInput.healPressed) inputState.healPressed = true;
+        if (padInput.subWeaponPressed) inputState.subWeaponPressed = true;
         hitstopTimer = Math.max(0, hitstopTimer - dt);
         effects.update(dt, true);
       } else if (stagePhase === 'boss_dying') {
         updateBossDeathSequence(dt, padInput);
       } else if (missionStartIntro && !missionStartIntro.landed) {
+        if (padInput.dodgePressed) inputState.dodgePressed = true;
+        if (padInput.saberPressed) inputState.saberPressed = true;
+        if (padInput.shieldPressed) inputState.shieldPressed = true;
+        if (padInput.healPressed) inputState.healPressed = true;
+        if (padInput.subWeaponPressed) inputState.subWeaponPressed = true;
         // 0.22秒の超高速ブースト突入（残像＆逆噴射衝撃波のあと即通常戦闘へ）
         missionStartIntro.elapsed += dt;
         const p = Math.min(1, missionStartIntro.elapsed / missionStartIntro.slideDuration);
@@ -14720,7 +15063,9 @@ function renderKeybindModal() {
   }).join('');
   if (ui.keybindHintText) {
     ui.keybindHintText.textContent = keybindListeningAction
-      ? tr('割り当てたい入力を押してください（Esc でキャンセル）', 'Press the input you want to assign (Esc to cancel)')
+      ? keybindActiveTab === 'gamepad'
+        ? tr('割り当てたいボタンを押してください（Esc / Start / Back でキャンセル）', 'Press a button to assign (Esc / Start / Back to cancel)')
+        : tr('割り当てたい入力を押してください（Esc でキャンセル）', 'Press the input you want to assign (Esc to cancel)')
       : tr('変更したいボタンをクリックしてください', 'Click a button to rebind');
   }
 }

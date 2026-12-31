@@ -2525,7 +2525,7 @@ class SkillTreeManager {
       if (Array.isArray(saved.allocatedIds)) {
         this.allocatedIds.clear();
         for (const id of saved.allocatedIds) {
-          if (this.nodeMap.has(id)) this.allocatedIds.add(id);
+          if (typeof id === 'string' && id) this.allocatedIds.add(id);
         }
       }
       this._sanitizeAllocations(true);

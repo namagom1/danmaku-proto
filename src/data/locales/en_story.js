@@ -144,7 +144,7 @@ const archiveLogs = {
     date: '4,813,310 DAYS AGO',
     unlockHint: 'Clear all Rank III Milestones',
     body: [
-      'With permanent maintenance crews no longer viable, frames have been granted direct write privileges to overwrite gear parameters using field-recovered Modify, Adjust, Improve, Add, and Expand Patches.',
+      'With permanent maintenance crews no longer viable, frames have been granted direct write privileges to overwrite gear parameters using field-recovered Reroll, Tune, Upgrade, Augment, and Expand Patches.',
       'In theory, this allows weapon MOD matrices to be forced beyond standard limits up to 12 slots.',
       'Safety margins have been abandoned completely. Let the frames that survive prove which designs were right.',
     ],
@@ -156,7 +156,7 @@ const archiveLogs = {
     unlockHint: 'Clear all Rank IV Milestones',
     body: [
       'Nine specialized core architectures left behind by the chief engineers of the three divisions, codenamed "STARGAZER".',
-      'Barrage, Anomaly, Gale, Shatter, Bastion, Shadowblade, Scorch, Resolve, and Renewal—each reconstructs the frame\'s exoskeletal layout to unlock extreme combat profiles.',
+      'Barrage, Anomaly, Gale, Shatter, Fortress, Shadowblade, Scorch, Unyielding, and Renewal—each reconstructs the frame\'s exoskeletal layout to unlock extreme combat profiles.',
       'Activation demands vast combat telemetry. Still, if any frame can master one of these, perhaps...',
     ],
   },

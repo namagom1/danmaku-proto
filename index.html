@@ -2069,6 +2069,7 @@
       color: #e6f2ff;
       font-size: 12px;
       outline: none;
+      max-width: 100%;
     }
 
     .mod-filter-input {
@@ -2671,6 +2672,14 @@
       border-radius: 5px;
       background: rgba(6, 11, 22, 0.72);
       border: 1px solid rgba(35, 57, 90, 0.55);
+      min-width: 0;
+      overflow-wrap: anywhere;
+      word-break: break-word;
+    }
+    .equip-card-affix-line {
+      min-width: 0;
+      overflow-wrap: anywhere;
+      word-break: break-word;
     }
     .equip-card-affix-line.local { color: #fde047; font-weight: 700; }
     .paperdoll-slot-meta {
@@ -3343,6 +3352,9 @@
       gap: 5px;
       font-size: 11px;
       line-height: 1.35;
+      min-width: 0;
+      overflow-wrap: anywhere;
+      word-break: break-word;
     }
 
     .affix-line.local {
@@ -3461,6 +3473,8 @@
       display: flex;
       flex-direction: column;
       gap: 6px;
+      min-width: 0;
+      overflow-wrap: anywhere;
       transition: border-color 0.12s, background 0.12s;
     }
 
@@ -5690,8 +5704,8 @@
       <div class="title-menu-stack" id="title-menu-stack">
         <button type="button" id="btn-title-start" class="title-menu-btn primary selected">▶ BOOT FRAME // 起動</button>
         <button type="button" id="btn-title-new" class="title-menu-btn danger hidden">↺ NEW TEST // 最初から</button>
-        <a href="./glossary.html" target="_blank" rel="noopener" class="title-menu-btn">📘 GLOSSARY // 用語集</a>
-        <div class="title-menu-btn" style="display:flex;align-items:center;justify-content:center;gap:10px;cursor:default;">
+        <a href="./glossary.html" target="_blank" rel="noopener" id="btn-title-glossary" class="title-menu-btn">📘 GLOSSARY // 用語集</a>
+        <div id="btn-title-lang-row" class="title-menu-btn" style="display:flex;align-items:center;justify-content:center;gap:10px;cursor:default;">
           <span>🌐 LANGUAGE</span>
           <select id="sel-title-lang" data-lang-select class="tm-select" style="font-size:13px;padding:4px 10px;cursor:pointer;"></select>
         </div>
@@ -5723,9 +5737,9 @@
         <!-- 左カラム：ガイド・基地施設・キー管理・操作ガイドを縦積み -->
         <aside class="base-left-col">
           <button id="base-next-action-bar" type="button" class="next-action-bar">
-            <span style="display:flex;align-items:center;gap:8px;min-width:0;">
+            <span style="display:flex;align-items:center;gap:8px;min-width:0;flex:1;">
               <span class="next-action-pill" id="base-next-action-pill">NEXT</span>
-              <span id="base-next-action-text" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">M1：殲滅 に出撃</span>
+              <span id="base-next-action-text" style="display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;white-space:normal;line-height:1.35;text-align:left;">M1：殲滅 に出撃</span>
             </span>
             <span class="next-action-cta" id="base-next-action-cta">進む ▶</span>
           </button>
@@ -6626,7 +6640,7 @@
           <div id="garage-equip-pane" style="display:flex;flex-direction:column;gap:10px;min-height:0;overflow-y:auto;">
             <div class="tm-section-title">EQUIPPED LOADOUT // スロットをクリックして所持装備を切替</div>
             <div id="garage-paperdoll" class="paperdoll-grid"></div>
-            <button type="button" class="st-btn primary" id="btn-open-all-equip" style="width:100%;padding:8px 12px;border-color:#38d9ff;color:#e0f7ff;font-weight:800;" data-tip="二丁拳銃中や機銃不可中でも、近接武器・機銃・フレームを含むすべての所持装備を一覧表示・フィルター・管理できます。">
+            <button type="button" class="st-btn primary" id="btn-open-all-equip" style="width:100%;padding:8px 12px;border-color:#38d9ff;color:#e0f7ff;font-weight:800;" data-tip="機銃二丁中や機銃不可中でも、近接武器・機銃・フレームを含むすべての所持装備を一覧表示・フィルター・管理できます。">
               📦 全装備一覧 // EQUIPMENT LIST
             </button>
             <div id="garage-loadout-box" class="loadout-box"></div>
@@ -6869,6 +6883,7 @@
 
       <div class="pause-menu-btns">
         <button type="button" class="st-btn primary" id="btn-pause-resume">ゲームに戻る [Esc]</button>
+        <button type="button" class="st-btn hidden" id="btn-pause-dummy-attack">カカシ攻撃: OFF</button>
         <button type="button" class="st-btn" id="btn-pause-retry">ミッションをリトライ</button>
         <button type="button" class="st-btn danger" id="btn-pause-base">基地へ帰還</button>
         <button type="button" class="st-btn" id="btn-pause-open-options">⚙ オプション</button>
@@ -6995,7 +7010,7 @@
         <!-- 左：キーボード＆マウス図解SVG -->
         <div class="controls-panel-box">
           <div class="controls-panel-title">KEYBOARD + MOUSE // キーボード＆マウス</div>
-          <svg class="controls-svg" viewBox="0 0 560 220" xmlns="http://www.w3.org/2000/svg">
+          <svg class="controls-svg" viewBox="0 0 560 250" xmlns="http://www.w3.org/2000/svg">
             <defs>
               <linearGradient id="keyBg" x1="0" y1="0" x2="0" y2="1">
                 <stop offset="0%" stop-color="#192944"/>
@@ -7007,71 +7022,72 @@
               </linearGradient>
             </defs>
             <!-- Esc -->
-            <rect x="14" y="14" width="44" height="30" rx="6" fill="url(#keyBg)" stroke="#4e74a8" stroke-width="1.5"/>
-            <text x="36" y="33" text-anchor="middle" fill="#cfe6ff" font-size="11" font-weight="800">Esc</text>
-            <text x="36" y="57" text-anchor="middle" fill="#8fb0d8" font-size="9.5" font-weight="700">メニュー</text>
+            <rect x="14" y="20" width="44" height="30" rx="6" fill="url(#keyBg)" stroke="#4e74a8" stroke-width="1.5"/>
+            <text x="36" y="39" text-anchor="middle" fill="#cfe6ff" font-size="11" font-weight="800">Esc</text>
+            <text x="36" y="63" text-anchor="middle" fill="#8fb0d8" font-size="9.5" font-weight="700">メニュー</text>
 
             <!-- WASD cluster -->
-            <rect x="116" y="48" width="42" height="38" rx="7" fill="url(#keyAct)" stroke="#38d9ff" stroke-width="1.8"/>
-            <text x="137" y="72" text-anchor="middle" fill="#fff" font-size="14" font-weight="900">W</text>
-            <rect x="68" y="92" width="42" height="38" rx="7" fill="url(#keyAct)" stroke="#38d9ff" stroke-width="1.8"/>
-            <text x="89" y="116" text-anchor="middle" fill="#fff" font-size="14" font-weight="900">A</text>
-            <rect x="116" y="92" width="42" height="38" rx="7" fill="url(#keyAct)" stroke="#38d9ff" stroke-width="1.8"/>
-            <text x="137" y="116" text-anchor="middle" fill="#fff" font-size="14" font-weight="900">S</text>
-            <rect x="164" y="92" width="42" height="38" rx="7" fill="url(#keyAct)" stroke="#38d9ff" stroke-width="1.8"/>
-            <text x="185" y="116" text-anchor="middle" fill="#fff" font-size="14" font-weight="900">D</text>
-            <text x="137" y="36" text-anchor="middle" fill="#6ef7ff" font-size="11" font-weight="900">移動</text>
+            <rect x="116" y="58" width="42" height="38" rx="7" fill="url(#keyAct)" stroke="#38d9ff" stroke-width="1.8"/>
+            <text x="137" y="82" text-anchor="middle" fill="#fff" font-size="14" font-weight="900">W</text>
+            <rect x="68" y="102" width="42" height="38" rx="7" fill="url(#keyAct)" stroke="#38d9ff" stroke-width="1.8"/>
+            <text x="89" y="126" text-anchor="middle" fill="#fff" font-size="14" font-weight="900">A</text>
+            <rect x="116" y="102" width="42" height="38" rx="7" fill="url(#keyAct)" stroke="#38d9ff" stroke-width="1.8"/>
+            <text x="137" y="126" text-anchor="middle" fill="#fff" font-size="14" font-weight="900">S</text>
+            <rect x="164" y="102" width="42" height="38" rx="7" fill="url(#keyAct)" stroke="#38d9ff" stroke-width="1.8"/>
+            <text x="185" y="126" text-anchor="middle" fill="#fff" font-size="14" font-weight="900">D</text>
+            <text x="137" y="45" text-anchor="middle" fill="#6ef7ff" font-size="11" font-weight="900">移動</text>
 
             <!-- R key -->
-            <rect x="218" y="48" width="42" height="38" rx="7" fill="#13332a" stroke="#34d399" stroke-width="1.8"/>
-            <text x="239" y="72" text-anchor="middle" fill="#a7f3d0" font-size="14" font-weight="900">R</text>
-            <text x="239" y="36" text-anchor="middle" fill="#6ee7b7" font-size="11" font-weight="900">リペア</text>
+            <rect x="218" y="58" width="42" height="38" rx="7" fill="#13332a" stroke="#34d399" stroke-width="1.8"/>
+            <text x="239" y="82" text-anchor="middle" fill="#a7f3d0" font-size="14" font-weight="900">R</text>
+            <text x="239" y="45" text-anchor="middle" fill="#6ee7b7" font-size="10.5" font-weight="900">リペア</text>
 
-            <!-- T key -->
-            <rect x="268" y="48" width="42" height="38" rx="7" fill="#2c1d45" stroke="#c084fc" stroke-width="1.8"/>
-            <text x="289" y="72" text-anchor="middle" fill="#f3e8ff" font-size="14" font-weight="900">T</text>
-            <text x="289" y="36" text-anchor="middle" fill="#e9d5ff" font-size="11" font-weight="900">ロックオン</text>
+            <!-- T key (staggered higher to prevent overlap with R in DE/FR) -->
+            <rect x="268" y="58" width="42" height="38" rx="7" fill="#2c1d45" stroke="#c084fc" stroke-width="1.8"/>
+            <text x="289" y="82" text-anchor="middle" fill="#f3e8ff" font-size="14" font-weight="900">T</text>
+            <line x1="289" y1="26" x2="289" y2="55" stroke="#c084fc" stroke-width="1.2" stroke-dasharray="2 2"/>
+            <text x="289" y="21" text-anchor="middle" fill="#e9d5ff" font-size="10.5" font-weight="900">ロックオン</text>
 
             <!-- Spacebar -->
-            <rect x="92" y="148" width="194" height="36" rx="8" fill="#2e2310" stroke="#fbbf24" stroke-width="1.8"/>
-            <text x="189" y="171" text-anchor="middle" fill="#fef08a" font-size="13" font-weight="900">SPACE</text>
-            <text x="189" y="202" text-anchor="middle" fill="#ffe066" font-size="11" font-weight="900">回避ダッシュ（無敵時間あり）</text>
+            <rect x="92" y="162" width="194" height="36" rx="8" fill="#2e2310" stroke="#fbbf24" stroke-width="1.8"/>
+            <text x="189" y="185" text-anchor="middle" fill="#fef08a" font-size="13" font-weight="900">SPACE</text>
+            <text x="189" y="218" text-anchor="middle" fill="#ffe066" font-size="11" font-weight="900">回避ダッシュ（無敵時間あり）</text>
 
             <!-- Divider -->
-            <line x1="336" y1="18" x2="336" y2="204" stroke="#1e3354" stroke-dasharray="4 4"/>
+            <line x1="334" y1="16" x2="334" y2="236" stroke="#1e3354" stroke-dasharray="4 4"/>
 
             <!-- Mouse Diagram -->
-            <g transform="translate(396, 46)">
+            <g transform="translate(398, 58)">
               <!-- Mouse body -->
-              <rect x="0" y="0" width="96" height="136" rx="44" fill="#0e182b" stroke="#456a9e" stroke-width="2"/>
+              <rect x="0" y="0" width="96" height="132" rx="44" fill="#0e182b" stroke="#456a9e" stroke-width="2"/>
               <!-- LMB highlight -->
-              <path d="M 46 2 L 46 56 L 2 56 L 2 44 Q 2 2 46 2 Z" fill="rgba(255,107,74,0.34)" stroke="#ff6b4a" stroke-width="1.8"/>
+              <path d="M 46 2 L 46 54 L 2 54 L 2 44 Q 2 2 46 2 Z" fill="rgba(255,107,74,0.34)" stroke="#ff6b4a" stroke-width="1.8"/>
               <!-- RMB highlight -->
-              <path d="M 50 2 Q 94 2 94 44 L 94 56 L 50 56 Z" fill="rgba(56,217,255,0.3)" stroke="#38d9ff" stroke-width="1.8"/>
+              <path d="M 50 2 Q 94 2 94 44 L 94 54 L 50 54 Z" fill="rgba(56,217,255,0.3)" stroke="#38d9ff" stroke-width="1.8"/>
               <!-- Scroll wheel -->
               <rect x="43" y="18" width="10" height="24" rx="5" fill="#1d3252" stroke="#6d92c4" stroke-width="1.2"/>
               <text x="24" y="38" text-anchor="middle" fill="#ffd2c7" font-size="10.5" font-weight="900">左</text>
               <text x="72" y="38" text-anchor="middle" fill="#c7f5ff" font-size="10.5" font-weight="900">右</text>
               <!-- Aim arrows -->
-              <text x="48" y="96" text-anchor="middle" fill="#9cc2e8" font-size="10.5" font-weight="800">マウス移動</text>
-              <text x="48" y="112" text-anchor="middle" fill="#6ef7ff" font-size="11" font-weight="900">照準・向き</text>
+              <text x="48" y="94" text-anchor="middle" fill="#9cc2e8" font-size="10.5" font-weight="800">マウス移動</text>
+              <text x="48" y="110" text-anchor="middle" fill="#6ef7ff" font-size="11" font-weight="900">照準・向き</text>
             </g>
 
-            <!-- Mouse callout labels -->
-            <line x1="396" y1="68" x2="352" y2="34" stroke="#ff6b4a" stroke-width="1.4"/>
-            <text x="350" y="24" text-anchor="start" fill="#ff9e85" font-size="11" font-weight="900">左：メイン攻撃</text>
-            <text x="350" y="38" text-anchor="start" fill="#9fb9d9" font-size="9.5">(セイバー / ビーム長押し)</text>
+            <!-- Mouse callout labels (LMB above, RMB below to prevent overlap in all languages) -->
+            <polyline points="416,68 386,44 368,44" fill="none" stroke="#ff6b4a" stroke-width="1.4"/>
+            <text x="448" y="20" text-anchor="middle" fill="#ff9e85" font-size="11" font-weight="900">左：メイン攻撃</text>
+            <text x="448" y="34" text-anchor="middle" fill="#9fb9d9" font-size="9.5">(セイバー / ビーム長押し)</text>
 
-            <line x1="492" y1="68" x2="546" y2="34" stroke="#38d9ff" stroke-width="1.4"/>
-            <text x="552" y="24" text-anchor="end" fill="#6ef7ff" font-size="11" font-weight="900">右：パリィ / 防御</text>
-            <text x="552" y="38" text-anchor="end" fill="#9fb9d9" font-size="9.5">(単押し=弾き / 長押し=防御)</text>
+            <polyline points="494,90 524,90 524,206 502,206" fill="none" stroke="#38d9ff" stroke-width="1.4"/>
+            <text x="448" y="218" text-anchor="middle" fill="#6ef7ff" font-size="11" font-weight="900">右：パリィ / 防御</text>
+            <text x="448" y="233" text-anchor="middle" fill="#9fb9d9" font-size="9.5">(単押し=弾き / 長押し=防御)</text>
           </svg>
         </div>
 
         <!-- 右：ゲームパッド図解SVG -->
         <div class="controls-panel-box">
           <div class="controls-panel-title">GAMEPAD // コントローラー（自動検出）</div>
-          <svg class="controls-svg" viewBox="0 0 420 220" xmlns="http://www.w3.org/2000/svg">
+          <svg class="controls-svg" viewBox="0 0 420 226" xmlns="http://www.w3.org/2000/svg">
             <!-- Shoulders -->
             <rect x="64" y="42" width="76" height="22" rx="8" fill="rgba(56,217,255,0.28)" stroke="#38d9ff" stroke-width="1.8"/>
             <text x="102" y="57" text-anchor="middle" fill="#c7f5ff" font-size="10.5" font-weight="900">LB / LT</text>
@@ -7110,11 +7126,11 @@
             <text x="318" y="24" text-anchor="middle" fill="#ff9e85" font-size="11" font-weight="900">メイン攻撃 (RB / X)</text>
             <line x1="318" y1="28" x2="318" y2="41" stroke="#ff6b4a" stroke-width="1.4"/>
 
-            <text x="18" y="182" fill="#6ef7ff" font-size="10.5" font-weight="900">L / 十字：移動</text>
-            <text x="150" y="182" fill="#e9d5ff" font-size="10.5" font-weight="900">R：照準 / R3押込：ロック</text>
-            <text x="150" y="202" fill="#fef08a" font-size="10.5" font-weight="900">A：回避</text>
-            <text x="232" y="202" fill="#6ee7b7" font-size="10.5" font-weight="900">Y：リペア</text>
-            <text x="316" y="202" fill="#b7d2f0" font-size="10.5" font-weight="900">Start：メニュー</text>
+            <text x="14" y="186" fill="#6ef7ff" font-size="10" font-weight="900">L / 十字：移動</text>
+            <text x="182" y="186" fill="#e9d5ff" font-size="10" font-weight="900">R：照準 / R3押込：ロック</text>
+            <text x="14" y="208" fill="#fef08a" font-size="10" font-weight="900">A：回避</text>
+            <text x="148" y="208" fill="#6ee7b7" font-size="10" font-weight="900">Y：リペア</text>
+            <text x="292" y="208" fill="#b7d2f0" font-size="10" font-weight="900">Start：メニュー</text>
           </svg>
         </div>
       </div>
@@ -7161,7 +7177,7 @@
           <div class="mod-hint">
             ・右のMODを選択 → 左の枠をクリックで装着（装着済クリックで解除）<br />
             ・<b>Rキー</b> または ボード上で<b>右クリック</b> で90°回転<br />
-            ・同系統MODは重複装備不可 ／ 3行目の未開放マスは<b>増設パッチ</b>で開放
+            ・同系統MODは重複装備不可 ／ 3行目の未解放マスは<b>増設パッチ</b>で解放
           </div>
           <div id="mod-weapon-preview" class="mod-weapon-preview-box"></div>
           <div id="mod-active-summary" class="mod-summary-box"></div>
@@ -7300,6 +7316,24 @@
     <div class="credits-footer-bar">
       <button type="button" class="st-btn" id="btn-credits-speed">速度: 1x</button>
       <button type="button" class="st-btn primary" id="btn-credits-close">閉じる [Esc]</button>
+    </div>
+  </div>
+
+  <!-- 汎用ゲーム内確認・入力ダイアログ（ゲームパッド完全対応） -->
+  <div id="app-dialog-modal" class="base-modal-backdrop hidden" style="z-index:10050;">
+    <div class="base-modal-card" style="max-width:520px;width:92vw;gap:12px;">
+      <div class="tm-header" style="padding-bottom:6px;">
+        <div>
+          <div class="tm-kicker" style="color:#6ef7ff">SYSTEM // CONFIRMATION</div>
+          <h2 class="tm-title" id="app-dialog-title">確認</h2>
+        </div>
+      </div>
+      <div id="app-dialog-message" style="font-size:13px;line-height:1.6;color:#e6f2ff;white-space:pre-wrap;word-break:break-word;"></div>
+      <textarea id="app-dialog-input" class="hidden" rows="5" style="width:100%;padding:8px 10px;border-radius:7px;border:1px solid #38d9ff;background:#070f1e;color:#eaf4ff;font-family:Consolas,monospace;font-size:11.5px;resize:vertical;user-select:text;-webkit-user-select:text;"></textarea>
+      <div style="display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap;margin-top:4px;">
+        <button type="button" class="st-btn" id="btn-app-dialog-cancel" style="min-width:110px;">キャンセル</button>
+        <button type="button" class="st-btn primary" id="btn-app-dialog-ok" style="min-width:110px;">実行</button>
+      </div>
     </div>
   </div>
 

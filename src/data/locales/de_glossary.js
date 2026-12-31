@@ -372,7 +372,7 @@ NS.i18n.registerLocale('de', 'glossary', {
       summary:
         'Defensivwert, der eingehenden Schaden prozentual mindert. Alle „+X% Schadensreduktion“-Quellen stapeln sich additiv bis zu einem Standardlimit von 75%.',
       details: [
-        'Allgemeine Schadensreduktion, Treffer-/DoT-spezifische Reduktion, Reduktion bei >= 50% Energie, Eisen-Ladungen (je +2%) und Chance-bei-Treffer-Minderung (+50%) stapeln sich alle additiv.',
+        'Allgemeine Schadensreduktion, Treffer-/DoT-spezifische Reduktion, Reduktion bei >= 50% Energie, Eisen-Ladungen (je +2%) und Chance-bei-Treffer-Minderung (30% Chance auf +30%) stapeln sich alle additiv.',
         'Standardlimit ist 75%, erhöhbar auf 80% durch Knoten wie „+5% zu maximaler Schadensreduktion“ (CL-52-04).',
         '„Mehr / Weniger erlittener Schaden“ liegt in einer separaten multiplikativen Kategorie außerhalb der Schadensreduktion.',
       ],

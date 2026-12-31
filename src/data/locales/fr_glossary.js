@@ -372,7 +372,7 @@ NS.i18n.registerLocale('fr', 'glossary', {
       summary:
         'Statistique défensive qui atténue les dégâts entrants d\'un pourcentage. Toutes les sources de « +X% de Réduction des Dégâts » s\'additionnent jusqu\'à un plafond de 75% par défaut.',
       details: [
-        'La Réduction des Dégâts générique, la réduction contre Frappes/DoT, la réduction à ≥ 50% d\'Énergie, les Charges de Fer (+2% chacune) et l\'atténuation déclenchée à la frappe s\'additionnent toutes.',
+        'La Réduction des Dégâts générique, la réduction contre Frappes/DoT, la réduction à ≥ 50% d\'Énergie, les Charges de Fer (+2% chacune) et l\'atténuation déclenchée à la frappe (30% de chance de +30%) s\'additionnent toutes.',
         'Le plafond par défaut est de 75%, relevable à 80% via des nœuds tels que « +5% à la Réduction des Dégâts Maximale » (CL-52-04).',
         '« Davantage / En moins de Dégâts subis » appartient à un palier multiplicatif distinct en dehors de la Réduction des Dégâts.',
       ],

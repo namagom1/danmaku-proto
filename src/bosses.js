@@ -3364,7 +3364,12 @@ class ShootingStarBoss extends BaseBoss {
             const a = baseA + (k / spokes) * Math.PI * 2;
             const bx = this.x + Math.cos(a) * (this.radius + 4);
             const by = this.y + Math.sin(a) * (this.radius + 4);
-            bullets.push(new Bullet(bx, by, a, 355, Math.round(11 * this.damageMult), 'enemy', this));
+            bullets.push(new Bullet(bx, by, a, {
+              speed: 355,
+              damage: Math.round(11 * this.damageMult),
+              owner: 'enemy',
+              sourceEnemy: this,
+            }));
           }
           effects.audio.playEnemyFire();
         }

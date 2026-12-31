@@ -287,7 +287,7 @@ NS.i18n.registerLocale('en', 'phrases', {
   '総合ステータス詳細': 'Full Stat Sheet',
   'EQUIPPED LOADOUT // スロットをクリックして所持装備を切替': 'EQUIPPED LOADOUT // Click a slot to swap equipment',
   '📦 全装備一覧 // EQUIPMENT LIST': '📦 ALL EQUIPMENT LIST',
-  '二丁拳銃中や機銃不可中でも、近接武器・機銃・フレームを含むすべての所持装備を一覧表示・フィルター・管理できます。': 'View, filter, and manage all owned equipment across every slot even while dual-wielding or with Auto Gun disabled.',
+  '機銃二丁中や機銃不可中でも、近接武器・機銃・フレームを含むすべての所持装備を一覧表示・フィルター・管理できます。': 'View, filter, and manage all owned equipment across every slot even while dual-wielding or with Auto Gun disabled.',
   '所持装備一覧': 'Owned Equipment',
   '現在装備していない武器・装備に付いたままのMODを一括で外してインベントリへ回収します。': 'Unequip and recover all MODs still installed on currently unequipped weapons.',
   '未装備MOD回収 (0)': 'Strip Unused MODs (0)',
@@ -527,12 +527,15 @@ NS.i18n.registerLocale('en', 'phrases', {
   '補正3個以下かつT3以下のみの装備を自動売却': 'Auto-sell ≤3 affixes with only T3 or worse',
   '最高ランクより2以上低いキーを自動売却': 'Auto-sell keys ≥2 ranks below highest',
   '敵ダメ軽減 / 自機ダメ低下付きキーを自動売却': 'Auto-sell keys with Enemy DR / Player Less Dmg',
-  'T1が2個以上、またはT2以上が3個以上の装備を保護': 'Keep equipment with 3+ T2+ affixes',
+  'T1が2個以上、またはT2以上が3個以上の装備を保護': 'Keep equipment with 2+ T1 or 3+ T2+ affixes',
   '超高報酬キー（+220%以上）を保護': 'Keep ultra-reward keys (+220% or more)',
   '補正4個以下の装備を自動売却': 'Auto-sell equipment with ≤4 affixes',
   'T2以上が1個以下の装備を自動売却': 'Auto-sell equipment with ≤1 T2+ affix',
   '最高ランクより1以上低いキーを自動売却': 'Auto-sell keys ≥1 rank below highest',
   '難関デバフ付きキーを自動売却': 'Auto-sell keys with harsh downsides',
+
+  // ---- Added Missing Translations (#5 / #13) ----
+  "ロードアウト読込": "Load",
 });
 
 NS.i18n.registerLocale('en', 'patterns', [

@@ -541,9 +541,13 @@ function computeBuildEffectiveDps(opts = {}) {
     (s.emCritPostureMorePct > 0 || s.emCritEnRegenPct > 0) && estEmCritsPerSec > 0
       ? Math.max(0.55, 1 - Math.exp(-estEmCritsPerSec * (s.emCritDuration || 4.0)))
       : 0;
-  if (physCritUptime > 0) assumptions.push(tr('超質量徹甲破断 ({0}%)', 'Hyper-Mass Breacher ({0}%)', [Math.round(physCritUptime * 100)]));
-  if (emCritUptime > 0) assumptions.push(tr('磁気パルス回生 ({0}%)', 'Magnetic Pulse Regen ({0}%)', [Math.round(emCritUptime * 100)]));
-  if (expCritUptime > 0) assumptions.push(tr('星震ブラスト拡散 ({0}%)', 'Starquake Blast ({0}%)', [Math.round(expCritUptime * 100)]));
+  const getSkillLabel = (jaName, enFb) =>
+    NS.i18n && !NS.i18n.isJa()
+      ? (NS.i18n.getSkillNodeName({ name: jaName }) || tr(jaName, enFb))
+      : jaName;
+  if (physCritUptime > 0) assumptions.push(`${getSkillLabel('超質量徹甲破断', 'Hyper-Mass Armor Rupture')} (${Math.round(physCritUptime * 100)}%)`);
+  if (emCritUptime > 0) assumptions.push(`${getSkillLabel('磁気パルス回生', 'Magnetic Pulse Recovery')} (${Math.round(emCritUptime * 100)}%)`);
+  if (expCritUptime > 0) assumptions.push(`${getSkillLabel('星震ブラスト拡散', 'Starquake Blast Dispersion')} (${Math.round(expCritUptime * 100)}%)`);
 
   // SM-82 / SM-91 / SM-92: 2秒間クリ未発生 / 2秒以内クリ発生の無名バフ
   const noRecentCritProb = estCritsPerSec > 0 ? Math.exp(-estCritsPerSec * (s.noRecentCritWindow || 2.0)) : 1.0;
@@ -551,7 +555,7 @@ function computeBuildEffectiveDps(opts = {}) {
   const noRecentCritMultMore =
     s.noRecentCritMultMorePct > 0 ? 1 + (s.noRecentCritMultMorePct / 100) * noRecentCritProb : 1;
   if (s.noRecentCritMultMorePct > 0 && noRecentCritProb >= 0.08) {
-    assumptions.push(tr('重力収束臨界 ({0}%)', 'Gravity Focus Crit ({0}%)', [Math.round(noRecentCritProb * 100)]));
+    assumptions.push(`${getSkillLabel('重力収束臨界', 'Gravitic Convergence Criticality')} (${Math.round(noRecentCritProb * 100)}%)`);
   }
 
   // 対ボス防御（基礎ダメージ軽減40% → 腐食除算 → 貫通減算）
@@ -1032,7 +1036,7 @@ function computeBuildEffectiveDps(opts = {}) {
   if (s.breakHeatDetonateSec > 0 && totalHeatDpsRaw > 1) {
     const breaksPerSec = 1 / Math.max(3.5, breakCycleTime);
     extraDps += totalHeatDpsRaw * s.breakHeatDetonateSec * enemyDmgMult * breaksPerSec;
-    assumptions.push(tr('臨界熱暴走デトネイト', 'Thermal Detonation'));
+    assumptions.push(getSkillLabel('臨界熱暴走デトネイト', 'Critical Thermal Detonation'));
   }
 
   const totalDps = Math.max(0, weapon1Dps + weapon2Dps + extraDps);
@@ -1549,7 +1553,7 @@ class ProgressionManager {
     this.money -= item.price;
     this.ownedEquipment.add(id);
     this._save();
-    this._emit(levelsGained > 0 ? 'levelup' : 'xp');
+    this._emit();
     return { ok: true, item };
   }
 
@@ -1558,7 +1562,7 @@ class ProgressionManager {
     if (!this.ownedEquipment.has(equipId)) return { ok: false, reason: 'not_owned' };
     this.equippedMainWeapon = equipId;
     this._save();
-    this._emit(levelsGained > 0 ? 'levelup' : 'xp');
+    this._emit();
     return { ok: true, item: MAIN_WEAPON_CATALOG[equipId] };
   }
 
@@ -1573,7 +1577,7 @@ class ProgressionManager {
     if (!this.ownedEquipment.has(id)) return { ok: false, reason: 'not_owned' };
     this.equippedSubWeapon = id;
     this._save();
-    this._emit(levelsGained > 0 ? 'levelup' : 'xp');
+    this._emit();
     return { ok: true, item: EQUIPMENT_CATALOG[id] };
   }
 
@@ -1588,7 +1592,7 @@ class ProgressionManager {
     if (!this.ownedEquipment.has(id)) return { ok: false, reason: 'not_owned' };
     this.equippedSubWeapon2 = id;
     this._save();
-    this._emit(levelsGained > 0 ? 'levelup' : 'xp');
+    this._emit();
     return { ok: true, item: EQUIPMENT_CATALOG[id] };
   }
 
@@ -1641,7 +1645,7 @@ class ProgressionManager {
     const unlockedMission = newHighest > prevHighest ? newHighest : null;
 
     this._save();
-    this._emit(levelsGained > 0 ? 'levelup' : 'xp');
+    this._emit();
     return { newlyCleared, unlockedFacilities, unlockedMission };
   }
 

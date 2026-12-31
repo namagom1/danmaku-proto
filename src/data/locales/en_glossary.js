@@ -372,7 +372,7 @@ NS.i18n.registerLocale('en', 'glossary', {
       summary:
         'Defensive stat that mitigates incoming damage by a percentage. All "+X% Damage Reduction" sources stack additively up to a default 75% cap.',
       details: [
-        'Generic Damage Reduction, Hit/DoT-specific reduction, >= 50% Energy reduction, Iron Charges (+2% each), and chance-on-hit +50% mitigation all stack additively.',
+        'Generic Damage Reduction, Hit/DoT-specific reduction, >= 50% Energy reduction, Iron Charges (+2% each), and chance-on-hit +30% mitigation (30% chance) all stack additively.',
         'Default cap is 75%, raisable to 80% with nodes such as "+5% to Maximum Damage Reduction" (CL-52-04).',
         '"More / Less Damage Taken" sits in a separate multiplicative bucket outside Damage Reduction.',
       ],

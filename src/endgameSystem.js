@@ -4615,7 +4615,7 @@ class EndgameManager {
           },
           {
             id: 'P-L2',
-            name: tr('T1が2個以上、またはT2以上が3個以上の装備を保護', 'Keep equipment with 3+ T2+ affixes'),
+            name: tr('T1が2個以上、またはT2以上が3個以上の装備を保護', 'Keep equipment with 2+ T1 or 3+ T2+ affixes'),
             enabled: true,
             category: 'equip',
             action: 'keep',

@@ -404,14 +404,13 @@
   <div class="page-wrap">
     <header class="top-bar">
       <div>
-        <div class="kicker">PARRY ACTION // ENDGAME AFFIX REFERENCE</div>
+        <div class="kicker">UNDELIVERED 2232 // ENDGAME AFFIX REFERENCE</div>
         <h1 class="title">装備・ミッションキー補正一覧</h1>
       </div>
       <nav class="nav-links">
         <select data-lang-select class="nav-btn" style="border-color:#38d9ff;color:#93e4ff;cursor:pointer;background:#13223a;"></select>
         <a class="nav-btn primary" href="./index.html">ゲームに戻る</a>
         <a class="nav-btn" href="./glossary.html">用語集</a>
-        <a class="nav-btn" href="./editor.html">スキルツリーエディタ</a>
       </nav>
     </header>
 
@@ -956,6 +955,58 @@
       }
 
       renderAll();
+
+      // ---- ゲームパッド操作対応（スクロール・タブ切替・Bで戻る） ----
+      const gpHint = document.createElement('div');
+      gpHint.style.cssText = 'position:fixed;right:14px;bottom:12px;z-index:999;pointer-events:none;padding:6px 12px;border-radius:999px;background:rgba(6,12,24,0.92);border:1px solid rgba(92,242,255,0.55);color:#d8f3ff;font-size:11px;font-weight:800;display:none;';
+      document.body.appendChild(gpHint);
+      let prevBtns = [];
+      let lastGpTs = performance.now();
+      function pollAffixesGamepad(now) {
+        const dt = Math.min(0.05, Math.max(0.004, (now - lastGpTs) / 1000));
+        lastGpTs = now;
+        const pads = navigator.getGamepads ? navigator.getGamepads() : [];
+        let gp = null;
+        for (let i = 0; i < pads.length; i++) {
+          if (pads[i] && pads[i].connected) { gp = pads[i]; break; }
+        }
+        if (gp) {
+          gpHint.textContent = '🎮 ' + tr('[L/R] スクロール  [LB/RB] タブ  [B] ゲームに戻る', '[L/R] Scroll  [LB/RB] Tabs  [B] Back to Game');
+          gpHint.style.display = 'block';
+          const btns = gp.buttons || [];
+          const down = (idx) => Boolean(btns[idx] && (btns[idx].pressed || btns[idx].value >= 0.45));
+          const just = (idx) => down(idx) && !prevBtns[idx];
+          const ly = Math.abs(gp.axes[1] || 0) > 0.25 ? gp.axes[1] : 0;
+          const ry = Math.abs(gp.axes[3] || 0) > 0.25 ? gp.axes[3] : 0;
+          const dpadY = (down(13) ? 1 : 0) - (down(12) ? 1 : 0);
+          const scrollY = dpadY !== 0 ? dpadY : (Math.abs(ry) > Math.abs(ly) ? ry : ly);
+          if (Math.abs(scrollY) > 0.05) {
+            window.scrollBy(0, scrollY * 680 * dt);
+          }
+          if (just(4) || just(5)) {
+            const tabBtns = Array.from(tabsEl?.querySelectorAll('[data-tab]') || []);
+            if (tabBtns.length >= 2) {
+              const dir = just(5) ? 1 : -1;
+              const idx = Math.max(0, tabBtns.findIndex((b) => b.classList.contains('active')));
+              tabBtns[(idx + dir + tabBtns.length) % tabBtns.length]?.click();
+            }
+          }
+          if (just(1)) {
+            if (window.opener && !window.opener.closed) {
+              window.close();
+              setTimeout(() => { window.location.href = './index.html'; }, 120);
+            } else {
+              window.location.href = './index.html';
+            }
+          }
+          prevBtns = btns.map((b) => Boolean(b && (b.pressed || b.value >= 0.45)));
+        } else {
+          gpHint.style.display = 'none';
+          prevBtns = [];
+        }
+        requestAnimationFrame(pollAffixesGamepad);
+      }
+      requestAnimationFrame(pollAffixesGamepad);
     })();
   </script>
 </body>

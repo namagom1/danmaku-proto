@@ -320,7 +320,7 @@ const ARCHIVE_LOGS = [
     unlockHint: 'Rank XIV マイルストーン全制覇',
     body: [
       '最高階層付近の暗号鍵を解析中、既存の試験官データとは異なる超高出力の仮想ログを複数検知。',
-      '出荷されぬまま何百万日もの自己演算を繰り返した先輩機たちの「極限進化モデル（Uber規格）」が、記憶領域の底に沈殿している。',
+      '出荷されぬまま何百万日もの自己演算を繰り返した先輩機たちの「極限進化モデル（UBER規格）」が、記憶領域の底に沈殿している。',
       '現プロトコルでは未開放領域として隔離中。だが、このフレームの出力であれば、いずれ扉をこじ開ける日も来るだろう。',
     ],
   },
@@ -458,7 +458,7 @@ const ARCHIVE_CATEGORIES = [
   { id: 'comm', label: '試験官通信' },
   { id: 'scrap', label: '断片記録' },
   { id: 'protocol', label: '設計図・星見' },
-  { id: 'uber', label: 'Uber記録', hideIfEmpty: true },
+  { id: 'uber', label: 'UBER記録', hideIfEmpty: true },
   { id: 'unique', label: 'ユニーク図鑑', hideIfEmpty: true },
 ];
 

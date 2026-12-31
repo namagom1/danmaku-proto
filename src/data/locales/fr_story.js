@@ -144,7 +144,7 @@ const archiveLogs = {
     date: 'IL Y A 4 813 310 JOURS',
     unlockHint: 'Terminer tous les Paliers de Rang III',
     body: [
-      'Le maintien permanent d\'équipes de maintenance n\'étant plus viable, les châssis ont reçu des privilèges d\'écriture directe pour réécrire les paramètres d\'équipement via des Patchs de Modification, d\'Ajustement, d\'Amélioration, d\'Ajout et d\'Extension récupérés sur le terrain.',
+      'Le maintien permanent d\'équipes de maintenance n\'étant plus viable, les châssis ont reçu des privilèges d\'écriture directe pour réécrire les paramètres d\'équipement via des Patchs de Relance, d\'Ajustement, d\'Amélioration, d\'Ajout et d\'Extension récupérés sur le terrain.',
       'En théorie, cela permet de pousser les matrices MOD d\'arme au-delà des limites standards, jusqu\'à 12 emplacements.',
       'Les marges de sécurité ont été totalement abandonnées. Que les châssis survivants prouvent quelles conceptions avaient raison.',
     ],
@@ -156,7 +156,7 @@ const archiveLogs = {
     unlockHint: 'Terminer tous les Paliers de Rang IV',
     body: [
       'Neuf architectures de cœur spécialisées léguées par les ingénieurs en chef des trois divisions, nom de code « STARGAZER » (Astromancien).',
-      'Barrage, Anomalie, Rafale, Fracas, Bastion, Ombrelame, Brasier, Détermination et Renouveau — chacune reconstruit l\'exosquelette du châssis pour débloquer des profils de combat extrêmes.',
+      'Barrage, Anomalie, Rafale, Brisure, Forteresse, Lame d\'Ombre, Calcination, Inflexible et Renouveau — chacune reconstruit l\'exosquelette du châssis pour débloquer des profils de combat extrêmes.',
       'L\'activation exige une immense télémétrie de combat. Pourtant, si un châssis parvient à en maîtriser une, peut-être...',
     ],
   },

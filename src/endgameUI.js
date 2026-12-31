@@ -280,6 +280,7 @@ class EndgameUIController {
     this.isKeyModalOpen = false;
     this.isKeyTutorialOpen = false;
     this.isPatchTutorialOpen = false;
+    this.tutorialReturnModal = null;
     this.isMilestoneModalOpen = false;
     this.isPatchModalOpen = false;
     this.isFilterModalOpen = false;
@@ -528,6 +529,7 @@ class EndgameUIController {
     this.isKeyModalOpen = false;
     this.isKeyTutorialOpen = false;
     this.isPatchTutorialOpen = false;
+    this.tutorialReturnModal = null;
     this.isMilestoneModalOpen = false;
     this.isPatchModalOpen = false;
     this.isFilterModalOpen = false;
@@ -638,7 +640,9 @@ class EndgameUIController {
   }
 
   openKeyTutorial() {
+    const returnTo = this.isKeyModalOpen ? 'key' : null;
     if (this.closeAllModals) this.closeAllModals();
+    this.tutorialReturnModal = returnTo;
     this.isKeyTutorialOpen = true;
     this.endgame.keyTutorialSeen = true;
     this.endgame._save();
@@ -646,11 +650,24 @@ class EndgameUIController {
   }
 
   openPatchTutorial() {
+    const returnTo = this.isPatchModalOpen ? 'patch' : null;
     if (this.closeAllModals) this.closeAllModals();
+    this.tutorialReturnModal = returnTo;
     this.isPatchTutorialOpen = true;
     this.endgame.patchTutorialSeen = true;
     this.endgame._save();
     this.el.patchTutorialModal?.classList.remove('hidden');
+  }
+
+  closeTutorialModal() {
+    const returnTo = this.tutorialReturnModal;
+    this.tutorialReturnModal = null;
+    this.closeModals();
+    if (returnTo === 'key') {
+      this.openKeyModal(this.keyFilterMission || 0);
+    } else if (returnTo === 'patch') {
+      this.openPatchModal();
+    }
   }
 
   openMilestoneModal() {
@@ -807,7 +824,10 @@ class EndgameUIController {
       this.effects.unlockAudio();
       this.openKeyTutorial();
     });
-    e.btnKeyTutClose?.addEventListener('click', () => this.closeModals());
+    e.btnKeyTutClose?.addEventListener('click', () => this.closeTutorialModal());
+    e.keyTutorialModal?.addEventListener('click', (ev) => {
+      if (ev.target === e.keyTutorialModal) this.closeTutorialModal();
+    });
 
     e.btnKeyModalClose?.addEventListener('click', () => this.closeModals());
     e.keyModal?.addEventListener('click', (ev) => {
@@ -895,9 +915,12 @@ class EndgameUIController {
       this.renderItemFilterModal();
     });
     document.querySelectorAll('[data-if-preset]').forEach((btn) => {
-      btn.addEventListener('click', () => {
+      btn.addEventListener('click', async () => {
         const key = btn.dataset.ifPreset;
-        if (!window.confirm(tr('現在のルール一覧をプリセットで上書きしますか？', 'Overwrite your current rule list with this preset?'))) return;
+        const ok = await (NS.showConfirmModal
+          ? NS.showConfirmModal(tr('現在のルール一覧をプリセットで上書きしますか？', 'Overwrite your current rule list with this preset?'))
+          : Promise.resolve(window.confirm(tr('現在のルール一覧をプリセットで上書きしますか？', 'Overwrite your current rule list with this preset?'))));
+        if (!ok) return;
         if (this.endgame.applyItemFilterPreset(key)) {
           const first = this.endgame.itemFilter.rules[0];
           if (first) {
@@ -914,17 +937,26 @@ class EndgameUIController {
     });
     e.btnIfExport?.addEventListener('click', () => {
       const txt = this.endgame.exportItemFilterJson();
+      const showExportFallback = () => {
+        if (NS.showPromptModal) {
+          NS.showPromptModal(tr('フィルターJSONをコピーしてください：', 'Copy your Filter JSON:'), txt, { readOnly: true });
+        } else {
+          window.prompt(tr('フィルターJSONをコピーしてください：', 'Copy your Filter JSON:'), txt);
+        }
+      };
       if (navigator.clipboard && navigator.clipboard.writeText) {
         navigator.clipboard.writeText(txt).then(
           () => this.showToast(tr('フィルターJSONをクリップボードへコピーしました', 'Filter JSON copied to clipboard'), 'success'),
-          () => window.prompt(tr('フィルターJSONをコピーしてください：', 'Copy your Filter JSON:'), txt)
+          showExportFallback
         );
       } else {
-        window.prompt(tr('フィルターJSONをコピーしてください：', 'Copy your Filter JSON:'), txt);
+        showExportFallback();
       }
     });
-    e.btnIfImport?.addEventListener('click', () => {
-      const input = window.prompt(tr('インポートするフィルターJSONを貼り付けてください：', 'Paste Filter JSON to import:'));
+    e.btnIfImport?.addEventListener('click', async () => {
+      const input = await (NS.showPromptModal
+        ? NS.showPromptModal(tr('インポートするフィルターJSONを貼り付けてください：', 'Paste Filter JSON to import:'), '')
+        : Promise.resolve(window.prompt(tr('インポートするフィルターJSONを貼り付けてください：', 'Paste Filter JSON to import:'))));
       if (!input) return;
       const res = this.endgame.importItemFilterJson(input);
       if (res.ok) {
@@ -950,7 +982,10 @@ class EndgameUIController {
       this.effects.unlockAudio();
       this.openPatchTutorial();
     });
-    e.btnPatchTutClose?.addEventListener('click', () => this.closeModals());
+    e.btnPatchTutClose?.addEventListener('click', () => this.closeTutorialModal());
+    e.patchTutorialModal?.addEventListener('click', (ev) => {
+      if (ev.target === e.patchTutorialModal) this.closeTutorialModal();
+    });
     e.patchModal?.addEventListener('click', (ev) => {
       if (ev.target === e.patchModal) this.closeModals();
     });
@@ -1041,9 +1076,26 @@ class EndgameUIController {
       this.garageSelectedSellUids.clear();
       this.renderGarageModal();
     });
-    e.btnGarageSellExec?.addEventListener('click', () => {
+    e.btnGarageSellExec?.addEventListener('click', async () => {
       if (this.garageSelectedSellUids.size === 0) return;
       const targetUids = Array.from(this.garageSelectedSellUids);
+      let estGold = 0;
+      let estCount = 0;
+      for (const uid of targetUids) {
+        const it = this.endgame.getEquipmentByUid(uid);
+        if (it && !this.endgame.isEquipmentEquipped(uid) && !it.locked) {
+          estCount += 1;
+          estGold += this.endgame.getEquipmentSellPrice(it);
+        }
+      }
+      if (estCount === 0) return;
+      const msg = tr(
+        '選択中の装備 {0}個を売却しますか？（売却額: +${1}）',
+        'Sell {0} selected equipment item(s)? (Value: +${1})',
+        [estCount, estGold.toLocaleString()]
+      );
+      const ok = await (NS.showConfirmModal ? NS.showConfirmModal(msg, { danger: true }) : Promise.resolve(true));
+      if (!ok) return;
       const res = this.endgame.sellEquipment(targetUids);
       if (res.soldCount > 0) {
         for (const uid of targetUids) {
@@ -1123,9 +1175,26 @@ class EndgameUIController {
       this.allEquipSelectedSellUids.clear();
       this.renderAllEquipModal();
     });
-    e.btnAlleqSellExec?.addEventListener('click', () => {
+    e.btnAlleqSellExec?.addEventListener('click', async () => {
       if (this.allEquipSelectedSellUids.size === 0) return;
       const targetUids = Array.from(this.allEquipSelectedSellUids);
+      let estGold = 0;
+      let estCount = 0;
+      for (const uid of targetUids) {
+        const it = this.endgame.getEquipmentByUid(uid);
+        if (it && !this.endgame.isEquipmentEquipped(uid) && !it.locked) {
+          estCount += 1;
+          estGold += this.endgame.getEquipmentSellPrice(it);
+        }
+      }
+      if (estCount === 0) return;
+      const msg = tr(
+        '選択中の装備 {0}個を売却しますか？（売却額: +${1}）',
+        'Sell {0} selected equipment item(s)? (Value: +${1})',
+        [estCount, estGold.toLocaleString()]
+      );
+      const ok = await (NS.showConfirmModal ? NS.showConfirmModal(msg, { danger: true }) : Promise.resolve(true));
+      if (!ok) return;
       const res = this.endgame.sellEquipment(targetUids);
       if (res.soldCount > 0) {
         for (const uid of targetUids) {
@@ -2971,7 +3040,7 @@ class EndgameUIController {
                     </div>
                     <div style="display:flex;gap:5px;">
                       <button type="button" class="st-btn" data-save-loadout="${i}" style="padding:2px 8px;font-size:10.5px;">${esc(tr('保存', 'Save'))}</button>
-                      <button type="button" class="st-btn ${lo ? 'primary' : ''}" data-load-loadout="${i}" style="padding:2px 8px;font-size:10.5px;">${esc(tr('読込', 'Load'))}</button>
+                      <button type="button" class="st-btn ${lo ? 'primary' : ''}" data-load-loadout="${i}" style="padding:2px 8px;font-size:10.5px;">${esc(NS.i18n && !NS.i18n.isJa() ? tr('ロードアウト読込', 'Load') : '読込')}</button>
                     </div>`
               }
             </div>
@@ -3022,8 +3091,19 @@ class EndgameUIController {
         });
 
         e.garageLoadoutBox.querySelectorAll('[data-save-loadout]').forEach((btn) => {
-          btn.addEventListener('click', () => {
+          btn.addEventListener('click', async () => {
             const idx = Number(btn.dataset.saveLoadout);
+            const existingLo = eg.loadouts[idx];
+            if (existingLo) {
+              const existName = existingLo.name || tr('ロードアウト #{0}', 'Loadout #{0}', [idx + 1]);
+              const msg = tr(
+                '「{0}」に現在の装備・スキルを上書き保存しますか？',
+                'Overwrite "{0}" with your current equipment and skills?',
+                [existName]
+              );
+              const ok = await (NS.showConfirmModal ? NS.showConfirmModal(msg) : Promise.resolve(true));
+              if (!ok) return;
+            }
             const saveRes = eg.saveLoadout(idx, null, this.skillManager);
             this.editingLoadoutIndex = null;
             const loName = saveRes?.loadout?.name || tr('ロードアウト #{0}', 'Loadout #{0}', [idx + 1]);
@@ -3037,13 +3117,12 @@ class EndgameUIController {
           });
         });
         e.garageLoadoutBox.querySelectorAll('[data-load-loadout]').forEach((btn) => {
-          btn.addEventListener('click', () => {
+          btn.addEventListener('click', async () => {
             const idx = Number(btn.dataset.loadLoadout);
             const lo = eg.loadouts[idx];
             if (!lo) {
-              const confirmed = window.confirm(
-                tr('未使用のロードアウト（Slot {0}）を読み込みます。\n現在の装備5部位とスキルツリー（スターゲイザー含む）をまっさらな状態にリセットします。\n（※ 所持装備やスキルポイントは失われません）\n\nよろしいですか？', 'Load empty loadout (Slot {0})?\nThis will reset your 5 equipped slots and skill tree (including Stargazer) to a clean slate.\n(* Your owned equipment and skill points will NOT be lost.)\n\nProceed?', [idx + 1])
-              );
+              const msg = tr('未使用のロードアウト（Slot {0}）を読み込みます。\n現在の装備5部位とスキルツリー（スターゲイザー含む）をまっさらな状態にリセットします。\n（※ 所持装備やスキルポイントは失われません）\n\nよろしいですか？', 'Load empty loadout (Slot {0})?\nThis will reset your 5 equipped slots and skill tree (including Stargazer) to a clean slate.\n(* Your owned equipment and skill points will NOT be lost.)\n\nProceed?', [idx + 1]);
+              const confirmed = await (NS.showConfirmModal ? NS.showConfirmModal(msg) : Promise.resolve(window.confirm(msg)));
               if (!confirmed) return;
               eg.resetToBlankLoadout(this.skillManager);
               this.editingLoadoutIndex = null;
@@ -3301,8 +3380,18 @@ class EndgameUIController {
     });
 
     e.garageList.querySelectorAll('[data-quick-sell-uid]').forEach((btn) => {
-      btn.addEventListener('click', () => {
+      btn.addEventListener('click', async () => {
         const uid = btn.dataset.quickSellUid;
+        const item = eg.getEquipmentByUid(uid);
+        if (!item) return;
+        const sellPrice = eg.getEquipmentSellPrice(item);
+        const msg = tr(
+          '「{0}」を売却しますか？（売却額: +${1}）',
+          'Sell "{0}"? (Value: +${1})',
+          [eg.getEquipmentDisplayName(item), sellPrice.toLocaleString()]
+        );
+        const ok = await (NS.showConfirmModal ? NS.showConfirmModal(msg, { danger: true }) : Promise.resolve(true));
+        if (!ok) return;
         const res = eg.sellEquipment([uid]);
         if (res.soldCount > 0) {
           if (!eg.getEquipmentByUid(uid)) {
@@ -3509,7 +3598,7 @@ class EndgameUIController {
                   ${eqW2 ? esc(tr('武器2装備中', 'On Weapon 2')) : esc(tr('武器2に装備', 'Equip Weapon 2'))}
                 </button>`;
               } else {
-                actionBtnsHtml = `<button type="button" class="st-btn" disabled style="flex:1;opacity:0.65;">${esc(tr('二丁拳銃中は装備不可', 'Disabled (Dual Gun)'))}</button>`;
+                actionBtnsHtml = `<button type="button" class="st-btn" disabled style="flex:1;opacity:0.65;">${esc(tr('機銃二丁中は装備不可', 'Disabled (Dual Gun)'))}</button>`;
               }
             } else {
               const eqW1 = eqSlot === 'weapon1';
@@ -3668,8 +3757,18 @@ class EndgameUIController {
     });
 
     e.alleqList.querySelectorAll('[data-alleq-quick-sell]').forEach((btn) => {
-      btn.addEventListener('click', () => {
+      btn.addEventListener('click', async () => {
         const uid = btn.dataset.alleqQuickSell;
+        const item = eg.getEquipmentByUid(uid);
+        if (!item) return;
+        const sellPrice = eg.getEquipmentSellPrice(item);
+        const msg = tr(
+          '「{0}」を売却しますか？（売却額: +${1}）',
+          'Sell "{0}"? (Value: +${1})',
+          [eg.getEquipmentDisplayName(item), sellPrice.toLocaleString()]
+        );
+        const ok = await (NS.showConfirmModal ? NS.showConfirmModal(msg, { danger: true }) : Promise.resolve(true));
+        if (!ok) return;
         const res = eg.sellEquipment([uid]);
         if (res.soldCount > 0) {
           if (!eg.getEquipmentByUid(uid)) {
@@ -4012,14 +4111,14 @@ class EndgameUIController {
           const isOpen = r < 2 || extraSet.has(key);
           const isSel = !isOpen && this.patchTargetCellKey === key;
           if (isOpen) {
-            gridHtml += `<div class="patch-expand-cell open">${esc(r < 2 ? tr('基本', 'Base') : tr('開放済', 'Open'))}</div>`;
+            gridHtml += `<div class="patch-expand-cell open">${esc(r < 2 ? tr('基本', 'Base') : tr('解放済', 'Open'))}</div>`;
           } else {
-            gridHtml += `<button type="button" class="patch-expand-cell lock ${isSel ? 'selected' : ''}" data-expand-cell="${key}">${esc(isSel ? tr('★ 増設先', '★ Target') : tr('🔒 未開放', '🔒 Locked'))}</button>`;
+            gridHtml += `<button type="button" class="patch-expand-cell lock ${isSel ? 'selected' : ''}" data-expand-cell="${key}">${esc(isSel ? tr('★ 増設先', '★ Target') : tr('🔒 未解放', '🔒 Locked'))}</button>`;
           }
         }
       }
       bodyHtml = `
-        <div style="font-size:11.5px;color:#f9a8d4;margin-bottom:6px;">${esc(tr('3行目の未開放マスから増設したい箇所を選択してください（現在 {0}/12 枠）：', 'Select a locked cell on row 3 to expand (Current: {0}/12 cells):', [8 + extraCount]))}</div>
+        <div style="font-size:11.5px;color:#f9a8d4;margin-bottom:6px;">${esc(tr('3行目の未解放マスから増設したい箇所を選択してください（現在 {0}/12 枠）：', 'Select a locked cell on row 3 to expand (Current: {0}/12 cells):', [8 + extraCount]))}</div>
         <div class="patch-expand-grid">${gridHtml}</div>
       `;
     }
@@ -4432,11 +4531,13 @@ class EndgameUIController {
       `;
     }
 
+    const rawDraftName = draft.name || '';
+    const displayDraftName = rawDraftName && NS.i18n ? NS.i18n.trPhrase(rawDraftName) : rawDraftName;
     e.ifRuleEditor.innerHTML = `
       <div class="if-field-group">
         <div class="if-row">
           <span style="font-weight:800;">${esc(tr('ルール名:', 'Rule Name:'))}</span>
-          <input type="text" id="if-ed-name" value="${escAttr(draft.name || '')}" placeholder="${escAttr(tr('例: 低ティア装備を自動売却', 'e.g. Auto-sell low-tier equipment'))}" style="flex:1;min-width:160px;padding:4px 8px;border-radius:6px;border:1px solid #2d476d;background:#091324;color:#f3f8ff;font-size:12px;" />
+          <input type="text" id="if-ed-name" value="${escAttr(displayDraftName)}" data-orig-name="${escAttr(rawDraftName)}" data-orig-disp="${escAttr(displayDraftName)}" placeholder="${escAttr(tr('例: 低ティア装備を自動売却', 'e.g. Auto-sell low-tier equipment'))}" style="flex:1;min-width:160px;padding:4px 8px;border-radius:6px;border:1px solid #2d476d;background:#091324;color:#f3f8ff;font-size:12px;" />
         </div>
         <div class="if-row">
           <span>${esc(tr('カテゴリ:', 'Category:'))}</span>
@@ -4464,7 +4565,12 @@ class EndgameUIController {
     const collectDraftFromDom = () => {
       const cat = document.getElementById('if-ed-cat')?.value || 'equip';
       const action = document.getElementById('if-ed-action')?.value || 'sell';
-      const name = document.getElementById('if-ed-name')?.value || '';
+      const nameEl = document.getElementById('if-ed-name');
+      const curNameVal = nameEl?.value || '';
+      const name =
+        nameEl && curNameVal === nameEl.dataset.origDisp
+          ? (nameEl.dataset.origName || curNameVal)
+          : curNameVal;
       const numOrNull = (id) => {
         const v = document.getElementById(id)?.value;
         return v !== undefined && v !== '' ? Number(v) : null;

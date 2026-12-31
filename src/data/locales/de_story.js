@@ -144,7 +144,7 @@ const archiveLogs = {
     date: 'VOR 4.813.310 TAGEN',
     unlockHint: 'Alle Rang-III-Meilensteine abschließen',
     body: [
-      'Da dauerhafte Wartungsteams nicht mehr haltbar sind, wurden den Frames direkte Schreibrechte erteilt, um Ausrüstungsparameter mittels im Feld geborgener Änderungs-, Anpassungs-, Verbesserungs-, Zusatz- und Erweiterungs-Patches zu überschreiben.',
+      'Da dauerhafte Wartungsteams nicht mehr haltbar sind, wurden den Frames direkte Schreibrechte erteilt, um Ausrüstungsparameter mittels im Feld geborgener Neuroll-, Justier-, Upgrade-, Zusatz- und Erweiterungs-Patches zu überschreiben.',
       'Theoretisch lassen sich Waffen-MOD-Matrizen dadurch über die Standardgrenzen hinaus auf bis zu 12 Slots erzwingen.',
       'Sicherheitsmargen wurden vollständig aufgegeben. Mögen die überlebenden Frames beweisen, welche Entwürfe richtig waren.',
     ],
@@ -156,7 +156,7 @@ const archiveLogs = {
     unlockHint: 'Alle Rang-IV-Meilensteine abschließen',
     body: [
       'Neun spezialisierte Kernarchitekturen, hinterlassen von den Chefingenieuren der drei Abteilungen, Codename „STARGAZER“ (Sternengucker).',
-      'Sperrfeuer, Anomalie, Sturm, Zertrümmerung, Bastion, Schattenklinge, Versengung, Entschlossenheit und Erneuerung — jede rekonstruiert das Exoskelett-Layout des Frames, um extreme Kampfprofile freizuschalten.',
+      'Sperrfeuer, Anomalie, Sturmwind, Zertrümmerung, Festung, Schattenklinge, Versengung, Unbeugsamkeit und Erneuerung — jede rekonstruiert das Exoskelett-Layout des Frames, um extreme Kampfprofile freizuschalten.',
       'Die Aktivierung erfordert gewaltige Kampftelemetrie. Doch wenn ein Frame eine davon meistern kann, dann vielleicht...',
     ],
   },

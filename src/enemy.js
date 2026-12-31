@@ -2771,7 +2771,7 @@ class MissileMan {
           this.uberBombs.splice(i, 1);
           effects.spawnRing(bm.x, bm.y, 12, bm.radius * 1.15, '#ff9f43', 5, 0.28);
           effects.spawnSparks(bm.x, bm.y, 16, { color: '#ffe066', secondaryColor: '#ff4d5a', speedMin: 90, speedMax: 280, lifeMin: 0.14, lifeMax: 0.3 });
-          if (effects.audio?.playMissileExplosion) effects.audio.playMissileExplosion();
+          if (effects.audio?.playMissileChainExplosion) effects.audio.playMissileChainExplosion(0);
           if (Math.hypot(player.x - bm.x, player.y - bm.y) <= bm.radius + player.radius * 0.7) {
             const dmg = Math.round(22 * (this.damageMult || 1));
             const res = player.resolveIncomingAttack(bm.x, bm.y, dmg, 'bullet', effects, 'explosive', true);

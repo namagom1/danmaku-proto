@@ -1014,7 +1014,7 @@ class SkillTreeUI {
           })
           .join('')}</div>`;
       } else {
-        modsHtml = `<div class="st-detail-mods" style="color:#6ee7b7;">✓ Effect Active</div>`;
+        modsHtml = `<div class="st-detail-mods" style="color:#6ee7b7;">${esc(tr('✓ 効果実装済み', '✓ Effect Active'))}</div>`;
       }
     } else {
       modsHtml = `<div class="st-detail-mods">${mods.map((m) => `<div>・${esc(m.label)}</div>`).join('')}</div>`;
@@ -1525,7 +1525,7 @@ class SkillTreeUI {
     }
   }
 
-  _trySwitchStartRoot(targetRootId) {
+  async _trySwitchStartRoot(targetRootId) {
     if (!this.mgr.canRespecStartTo(targetRootId)) {
       if (this.hooks.onPlayChime) this.hooks.onPlayChime('error');
       this.showToast(
@@ -1562,18 +1562,17 @@ class SkillTreeUI {
               n: sgRefundCount,
             })
           : '';
-      const ok = window.confirm(
-        tr(
-          'スタート地点を「{target}」へ変更しますか？\n選択中のスターゲイザー「{sg}」の選択は解除されます{note}。\n費用: ${cost}',
-          'Switch start point to "{target}"?\nYour active Stargazer "{sg}" will be cleared{note}.\nCost: ${cost}',
-          {
-            target: targetLabel,
-            sg: getSgName(curSg),
-            note: sgRefundNote,
-            cost: cost.toLocaleString(),
-          }
-        )
+      const msg = tr(
+        'スタート地点を「{target}」へ変更しますか？\n選択中のスターゲイザー「{sg}」の選択は解除されます{note}。\n費用: ${cost}',
+        'Switch start point to "{target}"?\nYour active Stargazer "{sg}" will be cleared{note}.\nCost: ${cost}',
+        {
+          target: targetLabel,
+          sg: getSgName(curSg),
+          note: sgRefundNote,
+          cost: cost.toLocaleString(),
+        }
       );
+      const ok = await (NS.showConfirmModal ? NS.showConfirmModal(msg) : Promise.resolve(window.confirm(msg)));
       if (!ok) return;
     }
     if (this.hooks.spendMoney && cost > 0 && !this.hooks.spendMoney(cost)) {
@@ -1987,13 +1986,12 @@ class SkillTreeUI {
       this.showToast(tr('全スキルをリセットしました (+{n} SP)', 'All skills reset (+{n} SP)', { n: refunded }), 'info');
     });
 
-    document.getElementById('btn-tm-reset-all-data')?.addEventListener('click', () => {
-      const ok = window.confirm(
-        tr(
-          'レベル・経験値・所持金・装備・スキル・MODのすべてのセーブデータを初期状態に戻します。よろしいですか？',
-          'Reset ALL save data (level, XP, Gold, equipment, skills, MODs) to initial state? Are you sure?'
-        )
+    document.getElementById('btn-tm-reset-all-data')?.addEventListener('click', async () => {
+      const msg = tr(
+        'レベル・経験値・所持金・装備・スキル・MODのすべてのセーブデータを初期状態に戻します。よろしいですか？',
+        'Reset ALL save data (level, XP, Gold, equipment, skills, MODs) to initial state? Are you sure?'
       );
+      const ok = await (NS.showConfirmModal ? NS.showConfirmModal(msg, { danger: true }) : Promise.resolve(window.confirm(msg)));
       if (!ok) return;
       if (this.hooks.onResetAllData) {
         this.hooks.onResetAllData();
