@@ -3,12 +3,66 @@
 
 const { SKILL_THEMES, NODE_RADII, getNodeParsedModifiers } = NS;
 
+const tr = (ja, en, vars = null) => (typeof NS.tr === 'function' ? NS.tr(ja, en, vars) : ja);
+const isEn = () => Boolean(NS.i18n && !NS.i18n.isJa());
+const isCjk = () => (NS.i18n && typeof NS.i18n.isCjk === 'function' ? NS.i18n.isCjk() : true);
+const getNodeName = (node) =>
+  NS.i18n && typeof NS.i18n.getSkillNodeName === 'function'
+    ? NS.i18n.getSkillNodeName(node)
+    : String(node?.name || '');
+const getNodeMerit = (node) =>
+  NS.i18n && typeof NS.i18n.getSkillNodeMerit === 'function'
+    ? NS.i18n.getSkillNodeMerit(node)
+    : String(node?.merit || '');
+const getNodeDemerit = (node) =>
+  NS.i18n && typeof NS.i18n.getSkillNodeDemerit === 'function'
+    ? NS.i18n.getSkillNodeDemerit(node)
+    : String(node?.demerit || '');
+const getThemeLabel = (themeKey) => {
+  const fallback = (SKILL_THEMES[themeKey] && SKILL_THEMES[themeKey].label) || themeKey || '';
+  return NS.i18n && typeof NS.i18n.getSkillThemeLabel === 'function'
+    ? NS.i18n.getSkillThemeLabel(themeKey, fallback)
+    : fallback;
+};
+const getSgName = (sg) =>
+  sg
+    ? NS.i18n && typeof NS.i18n.getStargazerField === 'function'
+      ? NS.i18n.getStargazerField(sg.id, 'name', sg.name)
+      : sg.name
+    : '';
+const getSgMemo = (sg) =>
+  sg
+    ? NS.i18n && typeof NS.i18n.getStargazerField === 'function'
+      ? NS.i18n.getStargazerField(sg.id, 'memo', sg.memo || '')
+      : sg.memo || ''
+    : '';
+const getSgCodeInfo = (id) =>
+  typeof NS.getStargazerDisplayCode === 'function'
+    ? NS.getStargazerDisplayCode(id)
+    : NS.STARGAZER_DISPLAY_CODES && NS.STARGAZER_DISPLAY_CODES[id];
+const getSgFlavor = (id) =>
+  typeof NS.getStargazerFlavor === 'function'
+    ? NS.getStargazerFlavor(id)
+    : (NS.STARGAZER_FLAVORS && NS.STARGAZER_FLAVORS[id]) || '';
+const getKsFlavor = (id) =>
+  typeof NS.getKeystoneFlavor === 'function'
+    ? NS.getKeystoneFlavor(id)
+    : (NS.KEYSTONE_FLAVORS && NS.KEYSTONE_FLAVORS[id]) || '';
+
 function esc(str) {
   return String(str ?? '')
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;');
+}
+
+function hl(str, preserveNewlines = false) {
+  if (typeof NS.highlightTerms === 'function') {
+    return NS.highlightTerms(str, preserveNewlines);
+  }
+  const s = esc(str);
+  return preserveNewlines ? s.replace(/\n/g, '<br>') : s;
 }
 
 function hexToRgba(hex, alpha) {
@@ -93,6 +147,8 @@ class SkillTreeUI {
     this.hoveredNodeId = null;
     this.selectedNodeId = null;
     this.dragState = null;
+    this.gpActive = false;
+    this.gpToolbarMode = false;
     this.pulseTime = 0;
     this._rafId = null;
     this._toastTimer = null;
@@ -120,6 +176,27 @@ class SkillTreeUI {
       }
       this.refreshUI();
     });
+
+    if (NS.i18n && typeof NS.i18n.onChange === 'function') {
+      NS.i18n.onChange(() => {
+        if (typeof this._runSearch === 'function') this._runSearch();
+        this.refreshUI();
+        if (this.isOpen) {
+          this._render();
+          if (
+            this.hoveredNodeId &&
+            this._lastMouseScreen &&
+            this.tooltipEl &&
+            !this.tooltipEl.classList.contains('hidden')
+          ) {
+            const hoveredNode = this.mgr.nodeMap.get(this.hoveredNodeId);
+            if (hoveredNode) {
+              this._showTooltip(hoveredNode, this._lastMouseScreen.x, this._lastMouseScreen.y);
+            }
+          }
+        }
+      });
+    }
   }
 
   // ==========================================================
@@ -153,8 +230,9 @@ class SkillTreeUI {
       }
     });
 
-    // スターゲイザー未選択かつ未使用のスターゲイザーポイントがある場合は選択画面を自動表示
-    if (this.mgr.shouldShowStargazerSelection()) {
+    // スターゲイザー未選択かつ未使用のスターゲイザーポイントがあり、開始地点が取得済みの場合のみ選択画面を自動表示
+    // （開始地点未取得時は、いずれかのスタート地点を取得した直後に _tryAllocate から自動で開く）
+    if (this.mgr.shouldShowStargazerSelection() && this.mgr.getSelectedStartId() !== null) {
       this.openStargazerModal();
     }
   }
@@ -163,6 +241,8 @@ class SkillTreeUI {
     if (!this.screenEl) return;
     this.closeStargazerModal();
     this.isOpen = false;
+    this.gpActive = false;
+    this.gpToolbarMode = false;
     this.screenEl.classList.add('hidden');
     this._hideTooltip();
     this._stopLoop();
@@ -173,25 +253,27 @@ class SkillTreeUI {
   // スターゲイザー選択画面モーダル
   // ==========================================================
   _getStartNodeLabel(startId) {
-    if (!startId) return '未選択';
+    if (!startId) return tr('未選択', 'None');
     const node = this.mgr.nodeMap.get(startId);
-    if (node && node.name) return node.name;
-    const theme = node && SKILL_THEMES[node.theme] ? SKILL_THEMES[node.theme].label : '';
-    return theme || '起点';
+    const locName = getNodeName(node).trim();
+    if (locName) return locName;
+    const theme = node ? getThemeLabel(node.theme) : '';
+    return theme || tr('起点', 'Origin');
   }
 
   _getNodeToastLabel(node) {
-    if (!node) return 'スキルノード';
-    const cleanName = (node.name || '').trim();
+    if (!node) return tr('スキルノード', 'Skill Node');
+    const cleanName = getNodeName(node).trim();
     if (cleanName) return cleanName;
-    const firstLine = String(node.merit || '')
+    const firstLine = String(getNodeMerit(node) || '')
       .split(/\r?\n/)
       .map((s) => s.trim())
       .find(Boolean);
     if (firstLine) {
-      return firstLine.length > 22 ? `${firstLine.slice(0, 21)}…` : firstLine;
+      const maxLen = isCjk() ? 22 : 32;
+      return firstLine.length > maxLen ? `${firstLine.slice(0, maxLen - 1)}…` : firstLine;
     }
-    return 'スキルノード';
+    return tr('スキルノード', 'Skill Node');
   }
 
   _getRespecNodeCost() {
@@ -217,7 +299,8 @@ class SkillTreeUI {
     const allSgs = this.mgr.getStargazers();
     const startId = this.mgr.getSelectedStartId();
     const selectable = this.mgr.getSelectableStargazers(startId);
-    if (!this.previewStargazerId || !this.mgr.getStargazerById(this.previewStargazerId)) {
+    const previewIsSelectable = selectable.some((sg) => sg.id === this.previewStargazerId);
+    if (!this.previewStargazerId || !this.mgr.getStargazerById(this.previewStargazerId) || (selectable.length > 0 && !previewIsSelectable)) {
       this.previewStargazerId = (selectable[0] || allSgs[0])?.id || null;
     }
     this.previewHoveredNodeId = null;
@@ -232,6 +315,75 @@ class SkillTreeUI {
     if (!this.sgModalEl) return;
     this.isStargazerModalOpen = false;
     this.sgModalEl.classList.add('hidden');
+    this._clearStargazerExternalArrows();
+  }
+
+  _clearStargazerExternalArrows() {
+    const layer = document.getElementById('sg-guide-arrows-layer');
+    if (layer) {
+      layer.innerHTML = '';
+      layer.classList.add('hidden');
+    }
+  }
+
+  _syncStargazerExternalArrows() {
+    const layer = document.getElementById('sg-guide-arrows-layer');
+    if (!layer) return;
+    const showSgArrows = Boolean(
+      this.isStargazerModalOpen &&
+      this.hooks.hasStargazerGuide &&
+      this.hooks.hasStargazerGuide()
+    );
+    if (!showSgArrows || !this.sgChoiceListEl || !this.sgModalEl) {
+      this._clearStargazerExternalArrows();
+      return;
+    }
+    const modalCard = this.sgModalEl.querySelector('.sg-modal-card');
+    const listCol = this.sgChoiceListEl.closest('.sg-list-col') || this.sgChoiceListEl;
+    if (!modalCard) {
+      this._clearStargazerExternalArrows();
+      return;
+    }
+    const cardBoxRect = modalCard.getBoundingClientRect();
+    const listRect = listCol.getBoundingClientRect();
+    const targets = Array.from(this.sgChoiceListEl.querySelectorAll('.sg-choice-card.sg-guide-target'));
+    if (targets.length === 0) {
+      this._clearStargazerExternalArrows();
+      return;
+    }
+
+    const arrowW = 48;
+    const arrowH = 36;
+    const arrowLeft = Math.max(4, Math.round(cardBoxRect.left - arrowW - 8));
+    let html = '';
+    targets.forEach((el, idx) => {
+      const r = el.getBoundingClientRect();
+      if (r.width <= 0 || r.height <= 0) return;
+      const cy = r.top + r.height / 2;
+      if (cy < listRect.top + 6 || cy > listRect.bottom - 6) return;
+      const top = Math.round(cy - arrowH / 2);
+      const gradId = `sgArrGrad-${idx}`;
+      html += `
+        <div class="sg-ext-arrow" style="left:${arrowLeft}px;top:${top}px;">
+          <svg width="48" height="36" viewBox="0 0 48 36" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <path d="M4 11H24V3L45 18L24 33V25H4V11Z" fill="url(#${gradId})" stroke="#fff7cc" stroke-width="2.2" stroke-linejoin="miter"/>
+            <defs>
+              <linearGradient id="${gradId}" x1="4" y1="18" x2="45" y2="18" gradientUnits="userSpaceOnUse">
+                <stop offset="0%" stop-color="#c084fc"/>
+                <stop offset="55%" stop-color="#f0abfc"/>
+                <stop offset="100%" stop-color="#fde047"/>
+              </linearGradient>
+            </defs>
+          </svg>
+        </div>
+      `;
+    });
+    if (!html) {
+      this._clearStargazerExternalArrows();
+      return;
+    }
+    layer.innerHTML = html;
+    layer.classList.remove('hidden');
   }
 
   _renderStargazerModal() {
@@ -243,10 +395,15 @@ class SkillTreeUI {
     const selectableIds = new Set(this.mgr.getSelectableStargazers(startId).map((s) => s.id));
 
     if (this.sgStartPillEl) {
-      this.sgStartPillEl.textContent = `開始地点: ${this._getStartNodeLabel(startId)}`;
+      this.sgStartPillEl.textContent = tr('開始地点: {start}', 'Start Point: {start}', {
+        start: this._getStartNodeLabel(startId),
+      });
     }
     if (this.sgPtPillEl) {
-      this.sgPtPillEl.textContent = `未使用 ★ SG Pt: ${availSg}${totalSg !== availSg ? ` / ${totalSg}` : ''}`;
+      this.sgPtPillEl.textContent = tr('未使用 ★ SG Pt: {avail}{total}', 'Unused ★ SG Pt: {avail}{total}', {
+        avail: availSg,
+        total: totalSg !== availSg ? ` / ${totalSg}` : '',
+      });
     }
 
     // 候補を「選択可能 → その他」順に整列
@@ -261,30 +418,44 @@ class SkillTreeUI {
       this.previewStargazerId = ordered[0]?.id || null;
     }
 
+    const showSgArrows = Boolean(this.hooks.hasStargazerGuide && this.hooks.hasStargazerGuide());
     if (this.sgChoiceListEl) {
       if (ordered.length === 0) {
-        this.sgChoiceListEl.innerHTML =
-          '<div class="st-empty-note">登録されているスターゲイザーがありません。</div>';
+        this.sgChoiceListEl.innerHTML = `<div class="st-empty-note">${tr(
+          '登録されているスターゲイザーがありません。',
+          'No Stargazers registered.'
+        )}</div>`;
       } else {
         this.sgChoiceListEl.innerHTML = ordered
           .map((sg) => {
             const ok = selectableIds.has(sg.id);
             const active = sg.id === this.previewStargazerId;
-            const reqRoots = sg.connectedRoots.map((id) => this._getStartNodeLabel(id)).join(' / ') || '未接続';
-            const sgFlavor = NS.STARGAZER_FLAVORS && NS.STARGAZER_FLAVORS[sg.id] ? NS.STARGAZER_FLAVORS[sg.id] : '';
-            const sgCodeInfo = NS.STARGAZER_DISPLAY_CODES && NS.STARGAZER_DISPLAY_CODES[sg.id];
+            const reqRoots =
+              sg.connectedRoots.map((id) => this._getStartNodeLabel(id)).join(' / ') || tr('未接続', 'Unconnected');
+            const sgName = getSgName(sg);
+            const sgFlavor = getSgFlavor(sg.id);
+            const sgCodeInfo = getSgCodeInfo(sg.id);
             const sgCodeBadge = sgCodeInfo
               ? `<span style="font-size:10px;font-family:Consolas,monospace;font-weight:800;color:${esc(sg.color)};opacity:0.9;letter-spacing:0.06em;">[${esc(sgCodeInfo.code)}]</span> `
               : '';
+            const showArrow = showSgArrows && ok;
+            const badgeLabel = ok ? tr('選択可能', 'Selectable') : tr('経路なし', 'No Path');
+            const nodeCountLine = tr('ノード数: {count}（入口 {entries}）', 'Nodes: {count} (Entry: {entries})', {
+              count: sg.nodes.length,
+              entries: sg.entryNodeIds.length,
+            });
+            const reqRootsLine = tr('接続開始地点: {roots}', 'Connected Start: {roots}', {
+              roots: esc(reqRoots),
+            });
             return `
-              <button type="button" class="sg-choice-card ${active ? 'active' : ''} ${ok ? '' : 'locked'}" data-sg-id="${esc(sg.id)}">
+              <button type="button" class="sg-choice-card ${active ? 'active' : ''} ${ok ? '' : 'locked'} ${showArrow ? 'sg-guide-target' : ''}" data-sg-id="${esc(sg.id)}">
                 <div class="sg-choice-top">
-                  <span class="sg-choice-name" style="color:${esc(sg.color)};">${sgCodeBadge}★ ${esc(sg.name)}</span>
-                  <span class="sg-choice-badge ${ok ? 'ok' : 'locked'}">${ok ? '選択可能' : '経路なし'}</span>
+                  <span class="sg-choice-name" style="color:${esc(sg.color)};">${sgCodeBadge}★ ${esc(sgName)}</span>
+                  <span class="sg-choice-badge ${ok ? 'ok' : 'locked'}">${badgeLabel}</span>
                 </div>
                 <div class="sg-choice-sub">
-                  ノード数: ${sg.nodes.length}（入口 ${sg.entryNodeIds.length}）<br>
-                  接続開始地点: ${esc(reqRoots)}
+                  ${nodeCountLine}<br>
+                  ${reqRootsLine}
                   ${sgFlavor ? `<div style="margin-top:4px;font-size:10px;color:#93b4d8;font-style:italic;line-height:1.35;">${esc(sgFlavor)}</div>` : ''}
                 </div>
               </button>
@@ -302,26 +473,38 @@ class SkillTreeUI {
       }
     }
 
+    requestAnimationFrame(() => this._syncStargazerExternalArrows());
+
     const sg = this.mgr.getStargazerById(this.previewStargazerId);
     const canSelectThis = Boolean(sg && selectableIds.has(sg.id) && availSg > 0);
 
     if (this.sgDetailHeadEl) {
       if (!sg) {
-        this.sgDetailHeadEl.innerHTML = '<div class="st-empty-note">スターゲイザーを選択してください</div>';
+        this.sgDetailHeadEl.innerHTML = `<div class="st-empty-note">${tr(
+          'スターゲイザーを選択してください',
+          'Select a Stargazer'
+        )}</div>`;
       } else {
-        const themeLbl = SKILL_THEMES[sg.theme]?.label || sg.theme;
-        const reqRoots = sg.connectedRoots.map((id) => this._getStartNodeLabel(id)).join(' / ') || 'なし';
-        const sgCodeInfo = NS.STARGAZER_DISPLAY_CODES && NS.STARGAZER_DISPLAY_CODES[sg.id];
+        const themeLbl = getThemeLabel(sg.theme);
+        const reqRoots = sg.connectedRoots.map((id) => this._getStartNodeLabel(id)).join(' / ') || tr('なし', 'None');
+        const sgName = getSgName(sg);
+        const sgMemo = getSgMemo(sg);
+        const sgCodeInfo = getSgCodeInfo(sg.id);
+        const metaLine = tr(
+          '接続開始地点: {roots} ／ 全 {count} ノード（1ノード = 1 ★ SG Pt）',
+          'Connected Start: {roots} / {count} Nodes (1 Node = 1 ★ SG Pt)',
+          { roots: esc(reqRoots), count: sg.nodes.length }
+        );
         this.sgDetailHeadEl.innerHTML = `
           ${sgCodeInfo ? `<div style="font-size:10.5px;font-family:Consolas,monospace;font-weight:800;letter-spacing:0.14em;color:${esc(sg.color)};margin-bottom:2px;">${esc(sgCodeInfo.full)}</div>` : ''}
           <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
-            <div style="font-size:16px;font-weight:900;color:${esc(sg.color)};">★ ${esc(sg.name)}</div>
+            <div style="font-size:16px;font-weight:900;color:${esc(sg.color)};">★ ${esc(sgName)}</div>
             <span class="sg-node-tier">${esc(themeLbl)}</span>
           </div>
           <div style="font-size:11px;color:#94a3b8;margin-top:4px;">
-            接続開始地点: ${esc(reqRoots)} ／ 全 ${sg.nodes.length} ノード（1ノード = 1 ★ SG Pt）
+            ${metaLine}
           </div>
-          ${sg.memo ? `<div style="font-size:11.5px;color:#cbd5e1;margin-top:4px;">${esc(sg.memo)}</div>` : ''}
+          ${sgMemo ? `<div style="font-size:11.5px;color:#cbd5e1;margin-top:4px;">${esc(sgMemo)}</div>` : ''}
         `;
       }
     }
@@ -333,19 +516,26 @@ class SkillTreeUI {
         this.sgDetailNodesEl.innerHTML = sg.nodes
           .map((n) => {
             const tier = sg.tierMap.get(n.id) || 1;
-            const hl = this.previewHoveredNodeId === n.id;
+            const isHl = this.previewHoveredNodeId === n.id;
             const mods = getNodeParsedModifiers(n);
-            const tierLabel = tier === 1 ? '入口 (1段目)' : `派生 (${tier}段目)`;
+            const tierLabel =
+              tier === 1
+                ? tr('入口 (1段目)', 'Entry (Tier 1)')
+                : tr('派生 ({tier}段目)', 'Branch (Tier {tier})', { tier });
             const dpsHtml = this._formatNodeDpsDeltaBadge(n.id, true);
+            const nName = getNodeName(n) || tr('ノード', 'Node');
+            const nMerit = getNodeMerit(n) || tr('（効果未設定）', '(No effect configured)');
+            const nDemerit = getNodeDemerit(n);
+            const implLabel = tr('✓ 効果実装済み', '✓ Effect Active');
             return `
-              <div class="sg-node-item ${hl ? 'highlighted' : ''}" data-sg-node-id="${esc(n.id)}">
+              <div class="sg-node-item ${isHl ? 'highlighted' : ''}" data-sg-node-id="${esc(n.id)}">
                 <div class="sg-node-item-head">
-                  <span class="sg-node-name">${esc(n.name || 'ノード')}</span>
+                  <span class="sg-node-name">${esc(nName)}</span>
                   <span style="display:flex;align-items:center;gap:5px;">${dpsHtml}<span class="sg-node-tier ${tier > 1 ? 'tier2' : ''}">${tierLabel}</span></span>
                 </div>
-                <div class="sg-node-merit">${esc(n.merit || '（効果未設定）').replace(/\n/g, '<br>')}</div>
-                ${n.demerit ? `<div style="font-size:11px;color:#fda4af;margin-top:3px;">${esc(n.demerit).replace(/\n/g, '<br>')}</div>` : ''}
-                ${mods.length > 0 ? '<div style="font-size:10px;color:#6ee7b7;margin-top:4px;">✓ 効果実装済み</div>' : ''}
+                <div class="sg-node-merit">${hl(nMerit, true)}</div>
+                ${nDemerit ? `<div style="font-size:11px;color:#fda4af;margin-top:3px;">${hl(nDemerit, true)}</div>` : ''}
+                ${mods.length > 0 ? `<div style="font-size:10px;color:#6ee7b7;margin-top:4px;">${implLabel}</div>` : ''}
               </div>
             `;
           })
@@ -370,25 +560,35 @@ class SkillTreeUI {
       if (!sg) {
         this.sgConfirmNoteEl.textContent = '';
       } else if (!startId) {
-        this.sgConfirmNoteEl.innerHTML =
-          '<span style="color:#fde047;">先にスキルツリー中央の3つの開始地点から1つを取得してください。取得した開始地点に経路を持つスターゲイザーが選択可能になります。</span>';
+        this.sgConfirmNoteEl.innerHTML = `<span style="color:#fde047;">${tr(
+          '先にスキルツリー中央の3つの開始地点から1つを取得してください。取得した開始地点に経路を持つスターゲイザーが選択可能になります。',
+          'First allocate one of the 3 start points at the center of the Skill Tree. Stargazers connected to your start point will become selectable.'
+        )}</span>`;
       } else if (!selectableIds.has(sg.id)) {
         const reqTxt = sg.connectedRoots.map((id) => this._getStartNodeLabel(id)).join(' / ');
-        this.sgConfirmNoteEl.innerHTML = `<span style="color:#fca5a5;">現在の開始地点（${esc(this._getStartNodeLabel(startId))}）からはこのスターゲイザーへの経路がありません（必要: ${esc(reqTxt)}）。</span>`;
+        this.sgConfirmNoteEl.innerHTML = `<span style="color:#fca5a5;">${tr(
+          '現在の開始地点（{cur}）からはこのスターゲイザーへの経路がありません（必要: {req}）。',
+          'No path to this Stargazer from your current start point ({cur}) (Requires: {req}).',
+          { cur: esc(this._getStartNodeLabel(startId)), req: esc(reqTxt) }
+        )}</span>`;
       } else if (availSg <= 0) {
-        this.sgConfirmNoteEl.innerHTML =
-          '<span style="color:#fca5a5;">未使用のスターゲイザーポイントがありません。</span>';
+        this.sgConfirmNoteEl.innerHTML = `<span style="color:#fca5a5;">${tr(
+          '未使用のスターゲイザーポイントがありません。',
+          'No unused Stargazer Points available.'
+        )}</span>`;
       } else {
-        this.sgConfirmNoteEl.textContent =
-          '選択したスターゲイザーは1つのみ有効となり、以降スキルツリー中央に表示されます。';
+        this.sgConfirmNoteEl.textContent = tr(
+          '選択したスターゲイザーは1つのみ有効となり、以降スキルツリー中央に表示されます。',
+          'Only one Stargazer can be active at a time and will appear at the center of the Skill Tree.'
+        );
       }
     }
 
     if (this.btnSgConfirmEl) {
       this.btnSgConfirmEl.disabled = !canSelectThis;
       this.btnSgConfirmEl.textContent = sg
-        ? `★ 「${sg.name}」を選択する`
-        : '★ このスターゲイザーを選択する';
+        ? tr('★ 「{name}」を選択する', '★ Select "{name}"', { name: getSgName(sg) })
+        : tr('★ このスターゲイザーを選択する', '★ Select This Stargazer');
     }
 
     this._drawStargazerPreviewCanvas();
@@ -490,27 +690,49 @@ class SkillTreeUI {
         ctx.setLineDash([]);
       }
 
+      ctx.font = '800 9px "Segoe UI", sans-serif';
+      const rootShort =
+        rootRef.theme === 'gun_dodge'
+          ? NS.i18n
+            ? NS.i18n.getAttributeLabel('calc', '演算')
+            : '演算'
+          : rootRef.theme === 'melee_parry'
+            ? NS.i18n
+              ? NS.i18n.getAttributeLabel('drive', '駆動')
+              : '駆動'
+            : rootRef.theme === 'dot_sustain'
+              ? NS.i18n
+                ? NS.i18n.getAttributeLabel('circ', '循環')
+                : '循環'
+              : tr('起点', 'Origin');
+      const rootTw = ctx.measureText(rootShort).width;
+      const pillW = Math.max(26, Math.ceil(rootTw + 12));
+      const pillH = 26;
+      const drawRx = Math.max(pillW / 2 + 4, Math.min(w - pillW / 2 - 4, rx));
+
       ctx.fillStyle = '#1e293b';
       ctx.strokeStyle = '#ffe066';
       ctx.lineWidth = 2;
       ctx.beginPath();
-      ctx.arc(rx, ry, 13, 0, Math.PI * 2);
+      if (pillW <= 26) {
+        ctx.arc(drawRx, ry, 13, 0, Math.PI * 2);
+      } else {
+        const hw = pillW / 2;
+        const hr = pillH / 2;
+        ctx.moveTo(drawRx - hw + hr, ry - hr);
+        ctx.lineTo(drawRx + hw - hr, ry - hr);
+        ctx.arc(drawRx + hw - hr, ry, hr, -Math.PI / 2, Math.PI / 2);
+        ctx.lineTo(drawRx - hw + hr, ry + hr);
+        ctx.arc(drawRx - hw + hr, ry, hr, Math.PI / 2, -Math.PI / 2);
+        ctx.closePath();
+      }
       ctx.fill();
       ctx.stroke();
 
-      ctx.font = '800 9px "Segoe UI", sans-serif';
       ctx.fillStyle = '#ffe066';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      const rootShort =
-        rootRef.theme === 'gun_dodge'
-          ? '演算'
-          : rootRef.theme === 'melee_parry'
-            ? '駆動'
-            : rootRef.theme === 'dot_sustain'
-              ? '循環'
-              : '起点';
-      ctx.fillText(rootShort, rx, ry);
+      ctx.fillText(rootShort, drawRx, ry);
     }
 
     // スターゲイザー内部エッジ
@@ -576,8 +798,9 @@ class SkillTreeUI {
       ctx.fillText(tier === 1 ? '★' : '✦', 0, 0);
 
       // 短縮ラベル（ノード名優先で重複・長文を防止）
-      const labelSrc = String(n.name || n.merit || '').split(/\r?\n/)[0].trim();
-      const shortTxt = labelSrc.length > 10 ? labelSrc.slice(0, 9) + '…' : labelSrc;
+      const labelSrc = String(getNodeName(n) || getNodeMerit(n) || '').split(/\r?\n/)[0].trim();
+      const previewMaxLen = isCjk() ? 10 : 15;
+      const shortTxt = labelSrc.length > previewMaxLen ? labelSrc.slice(0, previewMaxLen - 1) + '…' : labelSrc;
       ctx.font = '700 10.5px "Segoe UI", "Yu Gothic UI", sans-serif';
       ctx.textBaseline = 'top';
       const tw = ctx.measureText(shortTxt).width;
@@ -621,8 +844,11 @@ class SkillTreeUI {
     const treeUnlocked = this.hooks.isSkillTreeUnlocked ? this.hooks.isSkillTreeUnlocked() : true;
     if (this.baseSpBadgeEl) {
       this.baseSpBadgeEl.textContent = treeUnlocked
-        ? `SP: ${this.mgr.skillPoints}  /  取得: ${this.mgr.allocatedIds.size}`
-        : '🔒 M1クリアで解放';
+        ? tr('SP: {sp}  /  取得: {alloc}', 'SP: {sp}  /  Allocated: {alloc}', {
+            sp: this.mgr.skillPoints,
+            alloc: this.mgr.allocatedIds.size,
+          })
+        : tr('🔒 M1クリアで解放', '🔒 Clear M1 to Unlock');
     }
     const hasSp = treeUnlocked && this.mgr.skillPoints > 0;
     const availSg = this.mgr.getAvailableStargazerPoints();
@@ -649,7 +875,9 @@ class SkillTreeUI {
       const canOpenSelect = !this.mgr.selectedStargazerId && availSg > 0;
       const canReselect = Boolean(this.mgr.selectedStargazerId) && this.mgr.getAllocatedStargazerCount() === 0 && availSg > 0;
       this.btnStargazerEl.classList.toggle('hidden', !(canOpenSelect || canReselect));
-      this.btnStargazerEl.textContent = canReselect ? '★ スターゲイザー変更' : '★ スターゲイザー選択';
+      this.btnStargazerEl.textContent = canReselect
+        ? tr('★ スターゲイザー変更', '★ Change Stargazer')
+        : tr('★ スターゲイザー選択', '★ Select Stargazer');
     }
     if (this.isStargazerModalOpen) {
       this._renderStargazerModal();
@@ -664,7 +892,10 @@ class SkillTreeUI {
     if (this.btnResetEl) {
       const resetCost = this._getResetAllCost();
       const hasAny = this.mgr.allocatedIds.size > 0 || Boolean(this.mgr.selectedStargazerId);
-      this.btnResetEl.textContent = resetCost > 0 ? `全リセット (-$${resetCost.toLocaleString()})` : '全リセット';
+      this.btnResetEl.textContent =
+        resetCost > 0
+          ? tr('全リセット (-${cost})', 'Reset All (-${cost})', { cost: resetCost.toLocaleString() })
+          : tr('全リセット', 'Reset All');
       this.btnResetEl.disabled = !hasAny;
     }
     if (this.testBadgeEl) {
@@ -677,8 +908,10 @@ class SkillTreeUI {
     const lines = this.mgr.getActiveSummaryLines(effStats, levelHpBonus);
     if (this.statsListEl) {
       if (lines.length === 0) {
-        this.statsListEl.innerHTML =
-          '<div class="st-empty-note">スキルを取得するとここに合計効果が表示されます。<br>中央の光っているノードをクリックして取得できます。</div>';
+        this.statsListEl.innerHTML = `<div class="st-empty-note">${tr(
+          'スキルを取得するとここに合計効果が表示されます。<br>中央の光っているノードをクリックして取得できます。',
+          'Total active effects appear here once skills are allocated.<br>Click a glowing node in the center to begin.'
+        )}</div>`;
       } else {
         this.statsListEl.innerHTML = lines
           .map(
@@ -698,12 +931,19 @@ class SkillTreeUI {
 
     // テストモードモーダル内の情報更新
     if (this.testSpDisplayEl) {
-      this.testSpDisplayEl.textContent = `所持 SP: ${this.mgr.skillPoints}   /   取得済ノード: ${this.mgr.allocatedIds.size}`;
+      this.testSpDisplayEl.textContent = tr(
+        '所持 SP: {sp}   /   取得済ノード: {alloc}',
+        'Available SP: {sp}   /   Allocated Nodes: {alloc}',
+        { sp: this.mgr.skillPoints, alloc: this.mgr.allocatedIds.size }
+      );
     }
     if (this.testStatsEl) {
       this.testStatsEl.innerHTML =
         lines.length === 0
-          ? '<div class="st-empty-note">現在発動中のスキル効果はありません。</div>'
+          ? `<div class="st-empty-note">${tr(
+              '現在発動中のスキル効果はありません。',
+              'No skill effects are currently active.'
+            )}</div>`
           : lines
               .map(
                 (l) => `<div class="tm-stat-chip"><span>${esc(l.label)}</span><b>${esc(l.value)}</b></div>`
@@ -720,12 +960,14 @@ class SkillTreeUI {
     if (!this.selectedDetailEl) return;
     const node = this.selectedNodeId ? this.mgr.nodeMap.get(this.selectedNodeId) : null;
     if (!node) {
-      this.selectedDetailEl.innerHTML =
-        '<div class="st-empty-note">ノードにカーソルを合わせると詳細を表示します。<br>左クリックで取得 / 右クリックで解除できます。</div>';
+      this.selectedDetailEl.innerHTML = `<div class="st-empty-note">${tr(
+        'ノードにカーソルを合わせると詳細を表示します。<br>左クリックで取得 / 右クリックで解除できます。',
+        'Hover over a node to view details.<br>Left-click to allocate / Right-click to refund.'
+      )}</div>`;
       return;
     }
 
-    const theme = SKILL_THEMES[node.theme] || SKILL_THEMES.gun_dodge;
+    const themeLabel = getThemeLabel(node.theme || 'gun_dodge');
     const allocated = this.mgr.isAllocated(node.id);
     const canAlloc = this.mgr.canAllocate(node.id);
     const reachable = this.mgr.isReachable(node.id);
@@ -739,40 +981,77 @@ class SkillTreeUI {
     const mods = getNodeParsedModifiers(node);
 
     let statusText = canSwitchTo
-      ? 'スタート地点変更可能（リスペック）'
+      ? tr('スタート地点変更可能（リスペック）', 'Start Point Changeable (Respec)')
       : excludedStart
-        ? '排他ロック（この地点へ未連結）'
-        : '未解放（隣接ノードが必要）';
+        ? tr('排他ロック（この地点へ未連結）', 'Locked (Not connected to this start)')
+        : tr('未解放（隣接ノードが必要）', 'Locked (Requires adjacent node)');
     let statusClass = canSwitchTo ? 'available' : 'locked';
     if (allocated) {
-      statusText = isSg ? '★ 取得済み' : '取得済み';
+      statusText = isSg ? tr('★ 取得済み', '★ Allocated') : tr('取得済み', 'Allocated');
       statusClass = 'allocated';
     } else if (canAlloc) {
-      statusText = `取得可能 (1 ${costLabel})`;
+      statusText = tr('取得可能 (1 {cost})', 'Available (1 {cost})', { cost: costLabel });
       statusClass = 'available';
     } else if (reachable) {
-      statusText = isSg ? '★ SG Pt不足' : 'SP不足';
+      statusText = isSg ? tr('★ SG Pt不足', 'Not enough ★ SG Pt') : tr('SP不足', 'Not enough SP');
       statusClass = 'nosp';
     }
 
-    const modsHtml =
-      mods.length > 0
-        ? `<div class="st-detail-mods">${mods.map((m) => `<div>・${esc(m.label)}</div>`).join('')}</div>`
-        : '<div class="st-empty-note">※ このノードの効果は未設定（接続経路として取得可能）</div>';
+    let modsHtml = '';
+    if (mods.length === 0) {
+      modsHtml = `<div class="st-empty-note">${tr(
+        '※ このノードの効果は未設定（接続経路として取得可能）',
+        '※ No active effect on this node (can be allocated as a travel node)'
+      )}</div>`;
+    } else if (isEn()) {
+      const attrMods = mods.filter((m) => m.attribute);
+      if (attrMods.length > 0) {
+        modsHtml = `<div class="st-detail-mods">${attrMods
+          .map((m) => {
+            const aLbl = NS.i18n ? NS.i18n.getAttributeLabel(m.attribute, m.attribute) : m.attribute;
+            const aDesc = NS.i18n ? NS.i18n.getAttributeDesc(m.attribute, '') : '';
+            return `<div>• ${esc(aLbl)} +${m.value}${aDesc ? ` (${esc(aDesc)})` : ''}</div>`;
+          })
+          .join('')}</div>`;
+      } else {
+        modsHtml = `<div class="st-detail-mods" style="color:#6ee7b7;">✓ Effect Active</div>`;
+      }
+    } else {
+      modsHtml = `<div class="st-detail-mods">${mods.map((m) => `<div>・${esc(m.label)}</div>`).join('')}</div>`;
+    }
 
+    const noGoldTitle = esc(tr('ゴールドが不足しています', 'Not enough Gold'));
     let btnHtml = '';
     if (!allocated && canAlloc) {
-      btnHtml = `<button type="button" class="st-action-btn primary" id="st-btn-node-alloc">このノードを取得 (-1 ${costLabel})</button>`;
+      btnHtml = `<button type="button" class="st-action-btn primary" id="st-btn-node-alloc">${tr(
+        'このノードを取得 (-1 {cost})',
+        'Allocate Node (-1 {cost})',
+        { cost: costLabel }
+      )}</button>`;
     } else if (!allocated && canSwitchTo) {
-      btnHtml = `<button type="button" class="st-action-btn primary" id="st-btn-node-switch-start" ${canAffordRespec ? '' : 'title="ゴールドが不足しています"'}>スタート地点をここへ変更 (-$${respecCost.toLocaleString()})</button>`;
+      btnHtml = `<button type="button" class="st-action-btn primary" id="st-btn-node-switch-start" ${canAffordRespec ? '' : `title="${noGoldTitle}"`}>${tr(
+        'スタート地点をここへ変更 (-${cost})',
+        'Change Start Point Here (-${cost})',
+        { cost: respecCost.toLocaleString() }
+      )}</button>`;
     } else if (!allocated && excludedStart) {
-      btnHtml = `<button type="button" class="st-action-btn" disabled>この開始地点と連結させると変更可能</button>`;
+      btnHtml = `<button type="button" class="st-action-btn" disabled>${tr(
+        'この開始地点と連結させると変更可能',
+        'Connect to this start point to switch'
+      )}</button>`;
     } else if (allocated && canDealloc) {
-      btnHtml = `<button type="button" class="st-action-btn danger" id="st-btn-node-dealloc" ${canAffordRespec ? '' : 'title="ゴールドが不足しています"'}>取得を解除 (+1 ${costLabel}返却 / -$${respecCost.toLocaleString()})</button>`;
+      btnHtml = `<button type="button" class="st-action-btn danger" id="st-btn-node-dealloc" ${canAffordRespec ? '' : `title="${noGoldTitle}"`}>${tr(
+        '取得を解除 (+1 {cost}返却 / -${gold})',
+        'Refund Node (+1 {cost} / -${gold})',
+        { cost: costLabel, gold: respecCost.toLocaleString() }
+      )}</button>`;
     } else if (allocated) {
       const msg = this.mgr.isRoot(node.id)
-        ? '先のノードを解除するか、別ルートで他開始地点へ繋ぐと変更可能'
-        : '先のノードを先に解除してください';
+        ? tr(
+            '先のノードを解除するか、別ルートで他開始地点へ繋ぐと変更可能',
+            'Refund outer nodes or connect to another start point to switch'
+          )
+        : tr('先のノードを先に解除してください', 'Refund outer nodes first');
       btnHtml = `<button type="button" class="st-action-btn" disabled>${msg}</button>`;
     }
 
@@ -785,25 +1064,31 @@ class SkillTreeUI {
         btnHtml += switchableRoots
           .map(
             (rId) =>
-              `<button type="button" class="st-action-btn primary" data-st-switch-root="${esc(rId)}" style="margin-top:6px;" ${canAffordRespec ? '' : 'title="ゴールドが不足しています"'}>「${esc(this._getStartNodeLabel(rId))}」へスタート変更 (-$${respecCost.toLocaleString()})</button>`
+              `<button type="button" class="st-action-btn primary" data-st-switch-root="${esc(rId)}" style="margin-top:6px;" ${canAffordRespec ? '' : `title="${noGoldTitle}"`}>${tr(
+                '「{name}」へスタート変更 (-${cost})',
+                'Switch Start to "{name}" (-${cost})',
+                { name: esc(this._getStartNodeLabel(rId)), cost: respecCost.toLocaleString() }
+              )}</button>`
           )
           .join('');
       }
     }
 
-    const displayName = (node.name || '').trim();
-    const flavorText = NS.KEYSTONE_FLAVORS && NS.KEYSTONE_FLAVORS[node.id] ? NS.KEYSTONE_FLAVORS[node.id] : '';
+    const displayName = getNodeName(node).trim();
+    const flavorText = getKsFlavor(node.id);
+    const meritText = getNodeMerit(node);
+    const demeritText = getNodeDemerit(node);
     const dpsDeltaHtml = this._formatNodeDpsDeltaBadge(node.id, false);
     this.selectedDetailEl.innerHTML = `
       <div class="st-detail-head">
         <span class="st-status-pill ${statusClass}">${statusText}</span>
-        <span class="st-detail-id">${esc(theme.label)}</span>
+        <span class="st-detail-id">${esc(themeLabel)}</span>
       </div>
       ${displayName ? `<div class="st-detail-name">${esc(displayName)}</div>` : ''}
       ${dpsDeltaHtml}
       ${flavorText ? `<div style="font-size:11px;color:#93b4d8;font-style:italic;line-height:1.45;margin-bottom:6px;padding:4px 7px;border-left:2px solid #4ce8ff;background:rgba(12,24,44,0.65);">${esc(flavorText)}</div>` : ''}
-      ${node.merit ? `<div class="st-detail-merit">${esc(node.merit).replace(/\n/g, '<br>')}</div>` : ''}
-      ${node.demerit ? `<div class="st-detail-demerit">${esc(node.demerit).replace(/\n/g, '<br>')}</div>` : ''}
+      ${meritText ? `<div class="st-detail-merit">${hl(meritText, true)}</div>` : ''}
+      ${demeritText ? `<div class="st-detail-demerit">${hl(demeritText, true)}</div>` : ''}
       ${modsHtml}
       ${btnHtml}
     `;
@@ -911,33 +1196,37 @@ class SkillTreeUI {
   }
 
   /**
-   * 初期表示：中央開始ノード＆説明記述済みノードが見やすい位置にフォーカス
+   * 初期表示：ツリー中央部（3つのスタート地点周辺）に寄った状態へフォーカス
    */
   focusCenterArea() {
-    const described = this.mgr.getVisibleNodes().filter((n) => getNodeParsedModifiers(n).length > 0);
-    if (described.length === 0) {
-      this.fitView();
+    const roots = this.mgr.getVisibleNodes().filter((n) => this.mgr.isRoot(n.id));
+    if (roots.length === 0) {
+      this.camera.x = 0;
+      this.camera.y = 40;
+      this.camera.zoom = 0.82;
       return;
     }
     let minX = Infinity,
       maxX = -Infinity,
       minY = Infinity,
       maxY = -Infinity;
-    for (const n of described) {
+    for (const n of roots) {
       const pos = this.mgr.getNodeDisplayPos(n);
-      minX = Math.min(minX, pos.x - 40);
-      maxX = Math.max(maxX, pos.x + 40);
-      minY = Math.min(minY, pos.y - 40);
-      maxY = Math.max(maxY, pos.y + 40);
+      minX = Math.min(minX, pos.x);
+      maxX = Math.max(maxX, pos.x);
+      minY = Math.min(minY, pos.y);
+      maxY = Math.max(maxY, pos.y);
     }
-    const pad = 80;
-    const w = Math.max(400, maxX - minX + pad * 2);
-    const h = Math.max(400, maxY - minY + pad * 2);
+    // 3スタート地点と周囲の吹き出し・近接ノードが見やすく収まる中央ズーム
+    const padX = 310;
+    const padY = 230;
+    const w = Math.max(680, maxX - minX + padX * 2);
+    const h = Math.max(560, maxY - minY + padY * 2);
     this.camera.x = (minX + maxX) / 2;
-    this.camera.y = (minY + maxY) / 2;
+    this.camera.y = (minY + maxY) / 2 - 12;
     this.camera.zoom = Math.max(
-      0.28,
-      Math.min(0.95, Math.min(this.viewWidth / w, this.viewHeight / h))
+      0.62,
+      Math.min(0.92, Math.min(this.viewWidth / w, this.viewHeight / h))
     );
   }
 
@@ -962,6 +1251,222 @@ class SkillTreeUI {
     return this.mgr.shouldShowStargazerSelection() && Math.hypot(wx, wy) <= 110;
   }
 
+  _findNearestNodeTo(wx, wy, maxDist = Infinity) {
+    const nodes = this.mgr.getVisibleNodes();
+    let best = null;
+    let bestD = maxDist;
+    for (const n of nodes) {
+      const pos = this.mgr.getNodeDisplayPos(n);
+      const d = Math.hypot(pos.x - wx, pos.y - wy);
+      if (d < bestD) {
+        bestD = d;
+        best = n;
+      }
+    }
+    return best;
+  }
+
+  _gpFocusNode(node, recenter = false) {
+    if (!node) return;
+    this.selectedNodeId = node.id;
+    this.hoveredNodeId = node.id;
+    const pos = this.mgr.getNodeDisplayPos(node);
+    if (recenter) {
+      this.camera.x = pos.x;
+      this.camera.y = pos.y;
+      this._clampCamera();
+    }
+    this._renderSelectedDetail();
+    if (this.canvas) {
+      const rect = this.canvas.getBoundingClientRect();
+      const sx = (pos.x - this.camera.x) * this.camera.zoom + this.viewWidth / 2;
+      const sy = (pos.y - this.camera.y) * this.camera.zoom + this.viewHeight / 2;
+      this._showTooltip(node, rect.left + sx + 22, rect.top + sy);
+    }
+  }
+
+  _gpStepDirection(dx, dy) {
+    const nodes = this.mgr.getVisibleNodes();
+    if (nodes.length === 0) return;
+    let cur = this.selectedNodeId ? this.mgr.nodeMap.get(this.selectedNodeId) : null;
+    if (!cur || !nodes.includes(cur)) {
+      cur = this._findNearestNodeTo(this.camera.x, this.camera.y);
+      if (cur) {
+        this._gpFocusNode(cur, true);
+        if (this.hooks.onPlayChime) this.hooks.onPlayChime('click');
+      }
+      return;
+    }
+    const curPos = this.mgr.getNodeDisplayPos(cur);
+    const len = Math.hypot(dx, dy) || 1;
+    const dirX = dx / len;
+    const dirY = dy / len;
+
+    // 1. まず隣接エッジ上のノードを優先探索
+    const neighborIds = new Set();
+    const edges = (this.mgr.tree && this.mgr.tree.edges) || [];
+    for (const edge of edges) {
+      const a = Array.isArray(edge) ? edge[0] : edge.from ?? edge.a;
+      const b = Array.isArray(edge) ? edge[1] : edge.to ?? edge.b;
+      if (a === cur.id) neighborIds.add(b);
+      else if (b === cur.id) neighborIds.add(a);
+    }
+
+    const pickBestFrom = (candidates, minDot, perpPenalty) => {
+      let best = null;
+      let bestScore = Infinity;
+      for (const n of candidates) {
+        if (!n || n.id === cur.id) continue;
+        const p = this.mgr.getNodeDisplayPos(n);
+        const vx = p.x - curPos.x;
+        const vy = p.y - curPos.y;
+        const dist = Math.hypot(vx, vy);
+        if (dist < 1) continue;
+        const dot = (vx * dirX + vy * dirY) / dist;
+        if (dot < minDot) continue;
+        const proj = vx * dirX + vy * dirY;
+        const perp = Math.abs(vx * -dirY + vy * dirX);
+        const score = proj + perp * perpPenalty;
+        if (score < bestScore) {
+          bestScore = score;
+          best = n;
+        }
+      }
+      return best;
+    };
+
+    const neighborNodes = [];
+    for (const nid of neighborIds) {
+      const nn = this.mgr.nodeMap.get(nid);
+      if (nn && nodes.includes(nn)) neighborNodes.push(nn);
+    }
+
+    let next =
+      pickBestFrom(neighborNodes, 0.35, 1.3) ||
+      pickBestFrom(nodes, 0.5, 1.9) ||
+      pickBestFrom(nodes, 0.2, 2.5);
+
+    if (next) {
+      this._gpFocusNode(next, true);
+      if (this.hooks.onPlayChime) this.hooks.onPlayChime('click');
+    }
+  }
+
+  /**
+   * ゲームパッドからのスキルツリー操作
+   * 戻り値: true = スキルツリー側で処理済み / false = DOM汎用パッドナビゲーションへ委譲（スターゲイザー画面・ツールバーモード）
+   */
+  handleGamepadInput(uiPad, dt = 0.016) {
+    if (!this.isOpen) return false;
+    if (this.isStargazerModalOpen) return false;
+
+    this.gpActive = true;
+
+    if (uiPad.lbPressed) {
+      this.gpToolbarMode = !this.gpToolbarMode;
+      if (this.gpToolbarMode) {
+        this._hideTooltip();
+      }
+      if (this.hooks.onPlayChime) this.hooks.onPlayChime('click');
+      return true;
+    }
+
+    if (this.gpToolbarMode) {
+      if (uiPad.bPressed) {
+        this.gpToolbarMode = false;
+        if (this.hooks.onPlayChime) this.hooks.onPlayChime('cancel');
+        return true;
+      }
+      return false;
+    }
+
+    // ズーム（LT / RT または 右スティック上下）
+    const zoomInput =
+      (uiPad.rtHeld ? 1 : 0) -
+      (uiPad.ltHeld ? 1 : 0) +
+      (Math.abs(uiPad.rightY) > 0.25 ? -uiPad.rightY : 0);
+    if (Math.abs(zoomInput) > 0.05) {
+      const factor = Math.pow(2.1, zoomInput * dt);
+      this.camera.zoom = Math.max(0.18, Math.min(1.85, this.camera.zoom * factor));
+      this._clampCamera();
+    }
+
+    // 十字キー：ノード単位スナップ移動
+    if (uiPad.dpadNavX !== 0 || uiPad.dpadNavY !== 0) {
+      this._gpStepDirection(uiPad.dpadNavX, uiPad.dpadNavY);
+    } else if (Math.hypot(uiPad.stickX, uiPad.stickY) >= 0.22) {
+      // 左スティック：滑らかな自由パン移動＆中央レティクル最寄りノード自動フォーカス
+      const panSpeed = 680 / Math.max(0.25, this.camera.zoom);
+      this.camera.x += uiPad.stickX * panSpeed * dt;
+      this.camera.y += uiPad.stickY * panSpeed * dt;
+      this._clampCamera();
+
+      const snapRadius = 95 / Math.max(0.35, this.camera.zoom);
+      const near = this._findNearestNodeTo(this.camera.x, this.camera.y, snapRadius);
+      if (near) {
+        if (near.id !== this.selectedNodeId) {
+          this._gpFocusNode(near, false);
+        } else if (this.canvas) {
+          const pos = this.mgr.getNodeDisplayPos(near);
+          const rect = this.canvas.getBoundingClientRect();
+          const sx = (pos.x - this.camera.x) * this.camera.zoom + this.viewWidth / 2;
+          const sy = (pos.y - this.camera.y) * this.camera.zoom + this.viewHeight / 2;
+          this._showTooltip(near, rect.left + sx + 22, rect.top + sy);
+        }
+      } else {
+        this.hoveredNodeId = null;
+        this._hideTooltip();
+      }
+    }
+
+    // 初回フォーカスが無い場合は最寄りのスタート／取得済みノードへ
+    if (!this.selectedNodeId) {
+      const startNode = this._findNearestNodeTo(this.camera.x, this.camera.y);
+      if (startNode) this._gpFocusNode(startNode, false);
+    }
+
+    // A: 選択ノード取得（または中央スターゲイザーポータル起動）
+    if (uiPad.aPressed) {
+      const hitCenter = this._findNearestNodeTo(this.camera.x, this.camera.y, 44 / Math.max(0.4, this.camera.zoom));
+      if (!hitCenter && this._isInStargazerPortal(this.camera.x, this.camera.y)) {
+        this.openStargazerModal();
+      } else if (this.selectedNodeId) {
+        this._tryAllocate(this.selectedNodeId);
+        const n = this.mgr.nodeMap.get(this.selectedNodeId);
+        if (n) this._gpFocusNode(n, false);
+      }
+      return true;
+    }
+
+    // X: 選択ノード解除（リスペック）
+    if (uiPad.xPressed) {
+      if (this.selectedNodeId) {
+        this._tryDeallocate(this.selectedNodeId);
+        const n = this.mgr.nodeMap.get(this.selectedNodeId);
+        if (n) this._gpFocusNode(n, false);
+      }
+      return true;
+    }
+
+    // Y: スタート地点・中央へフォーカス復帰
+    if (uiPad.yPressed) {
+      this.focusCenterArea();
+      const nearest = this._findNearestNodeTo(this.camera.x, this.camera.y);
+      if (nearest) this._gpFocusNode(nearest, false);
+      if (this.hooks.onPlayChime) this.hooks.onPlayChime('click');
+      return true;
+    }
+
+    // B / Start: スキルツリーを閉じる
+    if (uiPad.bPressed || uiPad.startPressed) {
+      if (this.hooks.onPlayChime) this.hooks.onPlayChime('cancel');
+      this.closeSkillTree();
+      return true;
+    }
+
+    return true;
+  }
+
   // ==========================================================
   // イベントバインド
   // ==========================================================
@@ -970,9 +1475,16 @@ class SkillTreeUI {
     const res = this.mgr.allocate(nodeId);
     if (res.ok) {
       const node = this.mgr.nodeMap.get(nodeId);
+      if (this.hooks.onSkillAllocated) this.hooks.onSkillAllocated(nodeId);
       if (this.hooks.onPlayChime) this.hooks.onPlayChime('skill');
       const costTag = res.isStargazer ? ' (-1 ★ SG Pt)' : '';
-      this.showToast(`取得: ${this._getNodeToastLabel(node)}${costTag}`, 'success');
+      this.showToast(
+        tr('取得: {name}{cost}', 'Allocated: {name}{cost}', {
+          name: this._getNodeToastLabel(node),
+          cost: costTag,
+        }),
+        'success'
+      );
       if (wasStartUnset && this.mgr.isRoot(nodeId) && this.mgr.shouldShowStargazerSelection()) {
         this.openStargazerModal();
       }
@@ -982,19 +1494,34 @@ class SkillTreeUI {
       } else {
         if (this.hooks.onPlayChime) this.hooks.onPlayChime('error');
         this.showToast(
-          'スタート地点を変更するには、取得済みノードをこの開始地点まで繋ぐか、他の通常ノードをすべて解除してください',
+          tr(
+            'スタート地点を変更するには、取得済みノードをこの開始地点まで繋ぐか、他の通常ノードをすべて解除してください',
+            'To switch start points, connect your allocated nodes to this start point or refund all other normal nodes.'
+          ),
           'info'
         );
       }
     } else if (res.reason === 'no_sg_pt') {
       if (this.hooks.onPlayChime) this.hooks.onPlayChime('error');
-      this.showToast('スターゲイザーポイントが不足しています（マイルストーン報酬またはShift+Dで付与可能）', 'error');
+      this.showToast(
+        tr(
+          'スターゲイザーポイントが不足しています（マイルストーン報酬で獲得）',
+          'Not enough Stargazer Points (earned from Milestone rewards)'
+        ),
+        'error'
+      );
     } else if (res.reason === 'no_sp') {
       if (this.hooks.onPlayChime) this.hooks.onPlayChime('error');
-      this.showToast('スキルポイントが不足しています（Shift+D のテストモードで付与可能）', 'error');
+      this.showToast(tr('スキルポイントが不足しています', 'Not enough Skill Points'), 'error');
     } else {
       if (this.hooks.onPlayChime) this.hooks.onPlayChime('error');
-      this.showToast('開始ノードまたは取得済みノードに隣接する場所から取得してください', 'info');
+      this.showToast(
+        tr(
+          '開始ノードまたは取得済みノードに隣接する場所から取得してください',
+          'Allocate from a start node or adjacent to an allocated node'
+        ),
+        'info'
+      );
     }
   }
 
@@ -1002,7 +1529,10 @@ class SkillTreeUI {
     if (!this.mgr.canRespecStartTo(targetRootId)) {
       if (this.hooks.onPlayChime) this.hooks.onPlayChime('error');
       this.showToast(
-        '残りのノードがこの開始地点と連結していないため変更できません（先に別ルートで繋いでください）',
+        tr(
+          '残りのノードがこの開始地点と連結していないため変更できません（先に別ルートで繋いでください）',
+          'Cannot switch: remaining nodes are not connected to this start point (connect via another path first)'
+        ),
         'error'
       );
       return;
@@ -1012,7 +1542,11 @@ class SkillTreeUI {
     if (this.hooks.spendMoney && cost > 0 && money < cost) {
       if (this.hooks.onPlayChime) this.hooks.onPlayChime('error');
       this.showToast(
-        `ゴールドが不足しています（スタート変更費用: $${cost.toLocaleString()} / 所持: $${money.toLocaleString()}）`,
+        tr(
+          'ゴールドが不足しています（スタート変更費用: ${cost} / 所持: ${money}）',
+          'Not enough Gold (Respec Cost: ${cost} / Owned: ${money})',
+          { cost: cost.toLocaleString(), money: money.toLocaleString() }
+        ),
         'error'
       );
       return;
@@ -1022,15 +1556,36 @@ class SkillTreeUI {
     if (willClearSg) {
       const targetLabel = this._getStartNodeLabel(targetRootId);
       const sgRefundCount = this.mgr.getAllocatedStargazerCount();
-      const sgRefundNote = sgRefundCount > 0 ? `（取得済み ${sgRefundCount} ★ SG Pt は全額返却されます）` : '';
+      const sgRefundNote =
+        sgRefundCount > 0
+          ? tr('（取得済み {n} ★ SG Pt は全額返却されます）', ' (All {n} allocated ★ SG Pt will be refunded)', {
+              n: sgRefundCount,
+            })
+          : '';
       const ok = window.confirm(
-        `スタート地点を「${targetLabel}」へ変更しますか？\n選択中のスターゲイザー「${curSg.name}」の選択は解除されます${sgRefundNote}。\n費用: $${cost.toLocaleString()}`
+        tr(
+          'スタート地点を「{target}」へ変更しますか？\n選択中のスターゲイザー「{sg}」の選択は解除されます{note}。\n費用: ${cost}',
+          'Switch start point to "{target}"?\nYour active Stargazer "{sg}" will be cleared{note}.\nCost: ${cost}',
+          {
+            target: targetLabel,
+            sg: getSgName(curSg),
+            note: sgRefundNote,
+            cost: cost.toLocaleString(),
+          }
+        )
       );
       if (!ok) return;
     }
     if (this.hooks.spendMoney && cost > 0 && !this.hooks.spendMoney(cost)) {
       if (this.hooks.onPlayChime) this.hooks.onPlayChime('error');
-      this.showToast(`ゴールドが不足しています（スタート変更費用: $${cost.toLocaleString()}）`, 'error');
+      this.showToast(
+        tr(
+          'ゴールドが不足しています（スタート変更費用: ${cost}）',
+          'Not enough Gold (Respec Cost: ${cost})',
+          { cost: cost.toLocaleString() }
+        ),
+        'error'
+      );
       return;
     }
     const res = this.mgr.respecStartTo(targetRootId);
@@ -1041,14 +1596,21 @@ class SkillTreeUI {
       const toLabel = this._getStartNodeLabel(res.toRoot);
       const extra = [];
       if (cost > 0) extra.push(`-$${cost.toLocaleString()}`);
-      if (res.refundedSg > 0) extra.push(`+${res.refundedSg} ★SG返却`);
-      else if (res.clearedStargazer) extra.push('スターゲイザー解除');
+      if (res.refundedSg > 0) extra.push(tr('+{n} ★SG返却', '+{n} ★SG Refunded', { n: res.refundedSg }));
+      else if (res.clearedStargazer) extra.push(tr('スターゲイザー解除', 'Stargazer Cleared'));
       const suffix = extra.length > 0 ? ` (${extra.join(' / ')})` : '';
-      this.showToast(`スタート地点変更: ${fromLabel} → ${toLabel}${suffix}`, 'success');
+      this.showToast(
+        tr('スタート地点変更: {from} → {to}{suffix}', 'Start Point Changed: {from} → {to}{suffix}', {
+          from: fromLabel,
+          to: toLabel,
+          suffix,
+        }),
+        'success'
+      );
       this.refreshUI();
     } else {
       if (this.hooks.onPlayChime) this.hooks.onPlayChime('error');
-      this.showToast('スタート地点を変更できませんでした', 'error');
+      this.showToast(tr('スタート地点を変更できませんでした', 'Failed to switch start point'), 'error');
     }
   }
 
@@ -1056,19 +1618,34 @@ class SkillTreeUI {
     if (!this.mgr.isAllocated(nodeId)) return;
     if (!this.mgr.canDeallocate(nodeId)) {
       if (this.hooks.onPlayChime) this.hooks.onPlayChime('error');
-      this.showToast('このノードを解除すると先のノードが孤立します', 'error');
+      this.showToast(
+        tr('このノードを解除すると先のノードが孤立します', 'Refunding this node would disconnect outer nodes'),
+        'error'
+      );
       return;
     }
     const cost = this._getRespecNodeCost();
     const money = this._getCurrentMoney();
     if (this.hooks.spendMoney && money < cost) {
       if (this.hooks.onPlayChime) this.hooks.onPlayChime('error');
-      this.showToast(`ゴールドが不足しています（解除費用: $${cost.toLocaleString()} / 所持: $${money.toLocaleString()}）`, 'error');
+      this.showToast(
+        tr(
+          'ゴールドが不足しています（解除費用: ${cost} / 所持: ${money}）',
+          'Not enough Gold (Refund Cost: ${cost} / Owned: ${money})',
+          { cost: cost.toLocaleString(), money: money.toLocaleString() }
+        ),
+        'error'
+      );
       return;
     }
     if (this.hooks.spendMoney && cost > 0 && !this.hooks.spendMoney(cost)) {
       if (this.hooks.onPlayChime) this.hooks.onPlayChime('error');
-      this.showToast(`ゴールドが不足しています（解除費用: $${cost.toLocaleString()}）`, 'error');
+      this.showToast(
+        tr('ゴールドが不足しています（解除費用: ${cost}）', 'Not enough Gold (Refund Cost: ${cost})', {
+          cost: cost.toLocaleString(),
+        }),
+        'error'
+      );
       return;
     }
     const res = this.mgr.deallocate(nodeId);
@@ -1076,13 +1653,27 @@ class SkillTreeUI {
       const node = this.mgr.nodeMap.get(nodeId);
       if (this.hooks.onPlayChime) this.hooks.onPlayChime('cancel');
       const costTag = res.isStargazer ? '+1 ★ SG Pt' : '+1 SP';
-      const sgTag = res.refundedSg > 0 ? ` / +${res.refundedSg} ★ SG Pt返却` : '';
+      const sgTag =
+        res.refundedSg > 0
+          ? tr(' / +{n} ★ SG Pt返却', ' / +{n} ★ SG Pt Refunded', { n: res.refundedSg })
+          : '';
       const goldTag = cost > 0 ? ` / -$${cost.toLocaleString()}` : '';
-      this.showToast(`解除 (${costTag}${sgTag}${goldTag}): ${this._getNodeToastLabel(node)}`, 'info');
+      this.showToast(
+        tr('解除 ({cost}{sg}{gold}): {name}', 'Refunded ({cost}{sg}{gold}): {name}', {
+          cost: costTag,
+          sg: sgTag,
+          gold: goldTag,
+          name: this._getNodeToastLabel(node),
+        }),
+        'info'
+      );
       this.refreshUI();
     } else if (res.reason === 'breaks_connectivity') {
       if (this.hooks.onPlayChime) this.hooks.onPlayChime('error');
-      this.showToast('このノードを解除すると先のノードが孤立します', 'error');
+      this.showToast(
+        tr('このノードを解除すると先のノードが孤立します', 'Refunding this node would disconnect outer nodes'),
+        'error'
+      );
     }
   }
 
@@ -1100,7 +1691,7 @@ class SkillTreeUI {
       const allocCount = this.mgr.allocatedIds.size;
       if (allocCount === 0 && !this.mgr.selectedStargazerId) {
         if (this.hooks.onPlayChime) this.hooks.onPlayChime('error');
-        this.showToast('リセットするスキルがありません', 'info');
+        this.showToast(tr('リセットするスキルがありません', 'No skills to reset'), 'info');
         return;
       }
       const totalCost = this._getResetAllCost();
@@ -1108,14 +1699,23 @@ class SkillTreeUI {
       if (this.hooks.spendMoney && totalCost > 0 && money < totalCost) {
         if (this.hooks.onPlayChime) this.hooks.onPlayChime('error');
         this.showToast(
-          `ゴールドが不足しています（全リセット費用: $${totalCost.toLocaleString()} / 所持: $${money.toLocaleString()}）`,
+          tr(
+            'ゴールドが不足しています（全リセット費用: ${cost} / 所持: ${money}）',
+            'Not enough Gold (Full Reset Cost: ${cost} / Owned: ${money})',
+            { cost: totalCost.toLocaleString(), money: money.toLocaleString() }
+          ),
           'error'
         );
         return;
       }
       if (this.hooks.spendMoney && totalCost > 0 && !this.hooks.spendMoney(totalCost)) {
         if (this.hooks.onPlayChime) this.hooks.onPlayChime('error');
-        this.showToast(`ゴールドが不足しています（全リセット費用: $${totalCost.toLocaleString()}）`, 'error');
+        this.showToast(
+          tr('ゴールドが不足しています（全リセット費用: ${cost}）', 'Not enough Gold (Full Reset Cost: ${cost})', {
+            cost: totalCost.toLocaleString(),
+          }),
+          'error'
+        );
         return;
       }
       const refundedSp = this.mgr.getAllocatedNormalCount();
@@ -1124,11 +1724,13 @@ class SkillTreeUI {
       if (refunded > 0 || totalCost === 0) {
         if (this.hooks.onPlayChime) this.hooks.onPlayChime('cancel');
         const parts = [];
-        if (refundedSp > 0) parts.push(`+${refundedSp} SP返却`);
-        if (refundedSg > 0) parts.push(`+${refundedSg} ★SG返却`);
+        if (refundedSp > 0) parts.push(tr('+{n} SP返却', '+{n} SP Refunded', { n: refundedSp }));
+        if (refundedSg > 0) parts.push(tr('+{n} ★SG返却', '+{n} ★SG Refunded', { n: refundedSg }));
         if (totalCost > 0) parts.push(`-$${totalCost.toLocaleString()}`);
         this.showToast(
-          parts.length > 0 ? `全スキルをリセットしました (${parts.join(' / ')})` : 'スターゲイザー選択をリセットしました',
+          parts.length > 0
+            ? tr('全スキルをリセットしました ({parts})', 'All skills reset ({parts})', { parts: parts.join(' / ') })
+            : tr('スターゲイザー選択をリセットしました', 'Stargazer selection reset'),
           'info'
         );
         this.refreshUI();
@@ -1149,20 +1751,47 @@ class SkillTreeUI {
     this.sgModalEl?.addEventListener('click', (e) => {
       if (e.target === this.sgModalEl) this.closeStargazerModal();
     });
+    this.sgChoiceListEl?.closest('.sg-list-col')?.addEventListener(
+      'scroll',
+      () => {
+        if (this.isStargazerModalOpen) this._syncStargazerExternalArrows();
+      },
+      { passive: true }
+    );
+    window.addEventListener('resize', () => {
+      if (this.isStargazerModalOpen) this._syncStargazerExternalArrows();
+    });
     this.btnSgConfirmEl?.addEventListener('click', () => {
       if (!this.previewStargazerId) return;
       const res = this.mgr.selectStargazer(this.previewStargazerId);
       if (res.ok) {
+        if (this.hooks.onStargazerSelected) this.hooks.onStargazerSelected(res.stargazer);
         if (this.hooks.onPlayChime) this.hooks.onPlayChime('unlock');
         this.closeStargazerModal();
         this.focusStargazerCenter();
-        this.showToast(`★ スターゲイザー「${res.stargazer.name}」を選択しました！中央ツリーから取得できます`, 'success');
+        this.showToast(
+          tr(
+            '★ スターゲイザー「{name}」を選択しました。中央ツリーから取得できます',
+            '★ Selected Stargazer "{name}". Allocate its nodes from the center tree.',
+            { name: getSgName(res.stargazer) }
+          ),
+          'success'
+        );
       } else if (res.reason === 'start_mismatch') {
         if (this.hooks.onPlayChime) this.hooks.onPlayChime('error');
-        this.showToast('現在の開始地点から経路を持つスターゲイザーのみ選択できます', 'error');
+        this.showToast(
+          tr(
+            '現在の開始地点から経路を持つスターゲイザーのみ選択できます',
+            'Only Stargazers connected to your current start point can be selected'
+          ),
+          'error'
+        );
       } else if (res.reason === 'no_sg_pt') {
         if (this.hooks.onPlayChime) this.hooks.onPlayChime('error');
-        this.showToast('未使用のスターゲイザーポイントが不足しています', 'error');
+        this.showToast(
+          tr('未使用のスターゲイザーポイントが不足しています', 'Not enough unused Stargazer Points'),
+          'error'
+        );
       }
     });
     if (this.sgPreviewCanvas) {
@@ -1210,8 +1839,12 @@ class SkillTreeUI {
           .split(/[\s　]+/)
           .filter(Boolean);
         for (const n of this.mgr.getVisibleNodes()) {
-          const themeLbl = SKILL_THEMES[n.theme]?.label || '';
-          const haystack = `${n.id} ${n.name || ''} ${n.merit || ''} ${n.demerit || ''} ${themeLbl} ${(n.flags || []).join(' ')}`.toLowerCase();
+          const themeLblJa = SKILL_THEMES[n.theme]?.label || '';
+          const themeLblLoc = getThemeLabel(n.theme);
+          const locName = getNodeName(n);
+          const locMerit = getNodeMerit(n);
+          const locDemerit = getNodeDemerit(n);
+          const haystack = `${n.id} ${n.name || ''} ${locName} ${n.merit || ''} ${locMerit} ${n.demerit || ''} ${locDemerit} ${themeLblJa} ${themeLblLoc} ${(n.flags || []).join(' ')}`.toLowerCase();
           if (terms.every((t) => haystack.includes(t))) {
             this.searchMatchIds.add(n.id);
             this.searchMatchList.push(n);
@@ -1220,10 +1853,11 @@ class SkillTreeUI {
       }
       if (this.searchCountEl) {
         this.searchCountEl.textContent = this.searchQuery
-          ? `${this.searchMatchList.length}件`
+          ? tr('{n}件', '{n} hits', { n: this.searchMatchList.length })
           : '';
       }
     };
+    this._runSearch = runSearch;
 
     const focusNextMatch = () => {
       if (this.searchMatchList.length === 0) return;
@@ -1262,12 +1896,15 @@ class SkillTreeUI {
         const data = JSON.parse(text);
         if (this.mgr.loadFromObject(data)) {
           this.focusCenterArea();
-          this.showToast(`JSONを読み込みました（${data.nodes.length}ノード）`, 'success');
+          this.showToast(
+            tr('JSONを読み込みました（{n}ノード）', 'Loaded JSON ({n} nodes)', { n: data.nodes.length }),
+            'success'
+          );
         } else {
-          this.showToast('有効なスキルツリーJSONではありません', 'error');
+          this.showToast(tr('有効なスキルツリーJSONではありません', 'Not a valid Skill Tree JSON'), 'error');
         }
       } catch (err) {
-        this.showToast(`JSON読込エラー: ${err.message}`, 'error');
+        this.showToast(tr('JSON読込エラー: {msg}', 'JSON Load Error: {msg}', { msg: err.message }), 'error');
       } finally {
         jsonInput.value = '';
       }
@@ -1283,35 +1920,41 @@ class SkillTreeUI {
       btn.addEventListener('click', () => {
         const amt = Number(btn.dataset.tmGrantSp) || 0;
         this.mgr.addSkillPoints(amt);
-        this.showToast(`テストモード: +${amt} SP 付与！`, 'success');
+        this.showToast(tr('テストモード: +{amt} SP 付与！', 'Test Mode: Granted +{amt} SP!', { amt }), 'success');
       });
     });
 
     document.getElementById('btn-tm-grant-money')?.addEventListener('click', () => {
       if (this.hooks.onGrantMoney) {
         this.hooks.onGrantMoney(1000);
-        this.showToast('テストモード: +$1000 付与！', 'success');
+        this.showToast(tr('テストモード: +$1000 付与！', 'Test Mode: Granted +$1000!'), 'success');
       }
     });
 
     document.getElementById('btn-tm-grant-level')?.addEventListener('click', () => {
       if (this.hooks.onGrantLevel) {
         this.hooks.onGrantLevel(5);
-        this.showToast('テストモード: レベル +5！', 'success');
+        this.showToast(tr('テストモード: レベル +5！', 'Test Mode: Level +5!'), 'success');
       }
     });
 
     document.getElementById('btn-tm-grant-mods')?.addEventListener('click', () => {
       if (this.hooks.onGrantMods) {
         this.hooks.onGrantMods(5);
-        this.showToast('テストモード: ランダムMOD +5個 付与！', 'success');
+        this.showToast(tr('テストモード: ランダムMOD +5個 付与！', 'Test Mode: Granted +5 Random MODs!'), 'success');
       }
     });
 
     document.getElementById('btn-tm-unlock-all')?.addEventListener('click', () => {
       if (this.hooks.onUnlockAll) {
         this.hooks.onUnlockAll();
-        this.showToast('全ミッション(M1〜M11)・全施設を一括解放しました！', 'success');
+        this.showToast(
+          tr(
+            '全ミッション(M1〜M11)・全施設を一括解放しました！',
+            'Unlocked all missions (M1–M11) & all facilities!'
+          ),
+          'success'
+        );
       }
     });
 
@@ -1323,27 +1966,40 @@ class SkillTreeUI {
     document.getElementById('btn-tm-alloc-all-described')?.addEventListener('click', () => {
       const count = this.mgr.allocateAllDescribedNodes();
       if (count > 0) {
-        this.showToast(`説明記述済みスキルと経路（計${count}ノード）を一括取得しました`, 'success');
+        this.showToast(
+          tr(
+            '説明記述済みスキルと経路（計{count}ノード）を一括取得しました',
+            'Allocated all implemented skills & paths ({count} nodes total)',
+            { count }
+          ),
+          'success'
+        );
       } else {
-        this.showToast('説明記述済みスキルはすでに全て取得済みです', 'info');
+        this.showToast(
+          tr('説明記述済みスキルはすでに全て取得済みです', 'All implemented skills are already allocated'),
+          'info'
+        );
       }
     });
 
     document.getElementById('btn-tm-reset-skills')?.addEventListener('click', () => {
       const refunded = this.mgr.resetAllAllocations();
-      this.showToast(`全スキルをリセットしました (+${refunded} SP)`, 'info');
+      this.showToast(tr('全スキルをリセットしました (+{n} SP)', 'All skills reset (+{n} SP)', { n: refunded }), 'info');
     });
 
     document.getElementById('btn-tm-reset-all-data')?.addEventListener('click', () => {
       const ok = window.confirm(
-        'レベル・経験値・所持金・装備・スキル・MODのすべてのセーブデータを初期状態に戻します。よろしいですか？'
+        tr(
+          'レベル・経験値・所持金・装備・スキル・MODのすべてのセーブデータを初期状態に戻します。よろしいですか？',
+          'Reset ALL save data (level, XP, Gold, equipment, skills, MODs) to initial state? Are you sure?'
+        )
       );
       if (!ok) return;
       if (this.hooks.onResetAllData) {
         this.hooks.onResetAllData();
       }
       this.toggleTestModal(false);
-      this.showToast('すべてのセーブデータを初期化しました', 'info');
+      this.showToast(tr('すべてのセーブデータを初期化しました', 'All save data has been reset'), 'info');
     });
 
     document.getElementById('btn-tm-skip-boss')?.addEventListener('click', () => {
@@ -1412,8 +2068,37 @@ class SkillTreeUI {
       }
     });
 
+    if (typeof NS.onAltTooltipRelease === 'function') {
+      NS.onAltTooltipRelease(() => {
+        if (!this.isOpen) return;
+        if (!this._lastMouseScreen) {
+          this._hideTooltip();
+          return;
+        }
+        const under = document.elementFromPoint(this._lastMouseScreen.x, this._lastMouseScreen.y);
+        if (under !== this.canvas) {
+          this.hoveredNodeId = null;
+          this._hideTooltip();
+          return;
+        }
+        const rect = this.canvas.getBoundingClientRect();
+        const world = this.screenToWorld(
+          this._lastMouseScreen.x - rect.left,
+          this._lastMouseScreen.y - rect.top
+        );
+        const hit = this._hitTestNode(world.x, world.y);
+        this.hoveredNodeId = hit ? hit.id : null;
+        if (hit) this._showTooltip(hit, this._lastMouseScreen.x, this._lastMouseScreen.y);
+        else this._hideTooltip();
+      });
+    }
+
     window.addEventListener('mousemove', (e) => {
       if (!this.isOpen) return;
+      this._lastMouseScreen = { x: e.clientX, y: e.clientY };
+      if (NS.isAltTooltipPinned && NS.isAltTooltipPinned() && this.tooltipEl && this.tooltipEl.classList.contains('alt-pinned')) {
+        return;
+      }
       const rect = this.canvas.getBoundingClientRect();
       const sx = e.clientX - rect.left;
       const sy = e.clientY - rect.top;
@@ -1440,6 +2125,7 @@ class SkillTreeUI {
         return;
       }
 
+      this.gpActive = false;
       const world = this.screenToWorld(sx, sy);
       const hit = this._hitTestNode(world.x, world.y);
       const overPortal = !hit && this._isInStargazerPortal(world.x, world.y);
@@ -1486,7 +2172,7 @@ class SkillTreeUI {
     const sign = d.pct > 0 ? '+' : '';
     const pctTxt = `${sign}${d.pct.toFixed(1)}%`;
     const diffRounded = Math.round(d.diff);
-    const diffTxt = `${diffRounded >= 0 ? '+' : ''}${diffRounded.toLocaleString()}/秒`;
+    const diffTxt = `${diffRounded >= 0 ? '+' : ''}${diffRounded.toLocaleString()}${tr('/秒', '/s')}`;
     const positive = d.pct > 0;
     const color = positive ? '#4ade80' : '#fda4af';
     const bg = positive ? 'rgba(20, 83, 45, 0.45)' : 'rgba(136, 19, 55, 0.42)';
@@ -1494,7 +2180,7 @@ class SkillTreeUI {
     if (compact) {
       return `<span style="font-size:10px;font-weight:900;color:${color};background:${bg};border:1px solid ${border};border-radius:4px;padding:1px 6px;white-space:nowrap;">DPS ${pctTxt}</span>`;
     }
-    const prefix = d.isAllocated ? '解除時 実効DPS' : '取得時 実効DPS';
+    const prefix = d.isAllocated ? tr('解除時 実効DPS', 'Refund Eff. DPS') : tr('取得時 実効DPS', 'Allocate Eff. DPS');
     return `<div style="display:inline-flex;align-items:center;gap:6px;margin:4px 0 6px;padding:3px 8px;border-radius:6px;font-size:11.5px;font-weight:900;color:${color};background:${bg};border:1px solid ${border};">${prefix} ${pctTxt} <span style="font-size:10.5px;opacity:0.88;">(${diffTxt})</span></div>`;
   }
 
@@ -1502,12 +2188,16 @@ class SkillTreeUI {
   // ホバーツールチップ
   // ==========================================================
   _hideTooltip() {
-    if (this.tooltipEl) this.tooltipEl.classList.add('hidden');
+    if (this.tooltipEl) {
+      this.tooltipEl.classList.remove('alt-pinned');
+      this.tooltipEl.classList.add('hidden');
+    }
   }
 
   _showTooltip(node, clientX, clientY) {
     if (!this.tooltipEl) return;
     const theme = SKILL_THEMES[node.theme] || SKILL_THEMES.gun_dodge;
+    const themeLabel = getThemeLabel(node.theme || 'gun_dodge');
     const allocated = this.mgr.isAllocated(node.id);
     const canAlloc = this.mgr.canAllocate(node.id);
     const reachable = this.mgr.isReachable(node.id);
@@ -1519,53 +2209,85 @@ class SkillTreeUI {
     const respecCost = this._getRespecNodeCost();
     const canSwitchTo = excludedStart && this.mgr.canRespecStartTo(node.id);
     let actionHint = canSwitchTo
-      ? `左クリックでスタート地点をここへ変更 (-$${respecCost.toLocaleString()})`
+      ? tr(
+          '左クリックでスタート地点をここへ変更 (-${cost})',
+          'Left-click to switch start point here (-${cost})',
+          { cost: respecCost.toLocaleString() }
+        )
       : excludedStart
-        ? `この開始地点まで経路を繋ぐか他ノード解除でスタート変更可`
-        : '隣接ノードを取得すると解放';
-    let badgeText = canSwitchTo ? 'スタート変更可' : excludedStart ? '排他ロック' : isSg ? '★ SG LOCKED' : 'LOCKED';
+        ? tr(
+            'この開始地点まで経路を繋ぐか他ノード解除でスタート変更可',
+            'Connect a path here or refund other nodes to switch start'
+          )
+        : tr('隣接ノードを取得すると解放', 'Allocate an adjacent node to unlock');
+    let badgeText = canSwitchTo
+      ? tr('スタート変更可', 'CAN RESPEC START')
+      : excludedStart
+        ? tr('排他ロック', 'LOCKED')
+        : isSg
+          ? '★ SG LOCKED'
+          : 'LOCKED';
     if (allocated) {
-      badgeText = isSg ? '★ SG 取得済' : '取得済';
+      badgeText = isSg ? tr('★ SG 取得済', '★ SG ALLOCATED') : tr('取得済', 'ALLOCATED');
       if (this.mgr.isRoot(node.id) && !this.mgr.canDeallocate(node.id)) {
-        actionHint = '別の開始地点まで経路を繋ぐと左クリックでスタート変更可能';
+        actionHint = tr(
+          '別の開始地点まで経路を繋ぐと左クリックでスタート変更可能',
+          'Connect a path to another start point, then left-click it to switch'
+        );
       } else {
-        actionHint = `右クリックで解除 (+1 ${costLabel} / -$${respecCost.toLocaleString()})`;
+        actionHint = tr(
+          '右クリックで解除 (+1 {cost} / -${gold})',
+          'Right-click to refund (+1 {cost} / -${gold})',
+          { cost: costLabel, gold: respecCost.toLocaleString() }
+        );
       }
     } else if (canAlloc) {
-      badgeText = isSg ? '★ SG 取得可能' : '取得可能';
-      actionHint = `左クリックで取得 (-1 ${costLabel})`;
+      badgeText = isSg ? tr('★ SG 取得可能', '★ SG AVAILABLE') : tr('取得可能', 'AVAILABLE');
+      actionHint = tr('左クリックで取得 (-1 {cost})', 'Left-click to allocate (-1 {cost})', { cost: costLabel });
     } else if (reachable) {
-      badgeText = isSg ? '★ SG Pt不足' : 'SP不足';
-      actionHint = isSg ? 'マイルストーン報酬 / Shift+D で SG Pt 付与可' : 'Shift+D のテストモードでSP付与可';
+      badgeText = isSg ? tr('★ SG Pt不足', 'NO ★ SG PT') : tr('SP不足', 'NO SP');
+      actionHint = isSg
+        ? tr('マイルストーン報酬で SG Pt を獲得', 'Earn SG Pt from Milestone rewards')
+        : tr('レベルアップ等で SP を獲得', 'Earn SP by leveling up');
     }
 
-    const meritHtml = node.merit
-      ? `<div class="stt-merit">${esc(node.merit).replace(/\n/g, '<br>')}</div>`
-      : '<div class="stt-empty">（効果未設定・接続ノード）</div>';
+    const meritText = getNodeMerit(node);
+    const demeritText = getNodeDemerit(node);
+    const meritHtml = meritText
+      ? `<div class="stt-merit">${hl(meritText, true)}</div>`
+      : `<div class="stt-empty">${tr('（効果未設定・接続ノード）', '(No effect / Travel node)')}</div>`;
+    const demeritHtml = demeritText ? `<div class="stt-demerit">${hl(demeritText, true)}</div>` : '';
+    const hasUnderlinedTerms = meritHtml.includes('term-hl') || demeritHtml.includes('term-hl');
 
     const modsBadge =
-      mods.length > 0
-        ? `<div class="stt-active-tag">効果実装済み</div>`
-        : '';
+      mods.length > 0 ? `<div class="stt-active-tag">${tr('効果実装済み', 'Effect Active')}</div>` : '';
 
-    const tipName = (node.name || '').trim();
-    const tipFlavor = NS.KEYSTONE_FLAVORS && NS.KEYSTONE_FLAVORS[node.id] ? NS.KEYSTONE_FLAVORS[node.id] : '';
+    const tipName = getNodeName(node).trim();
+    const tipFlavor = getKsFlavor(node.id);
     const tipDpsHtml = this._formatNodeDpsDeltaBadge(node.id, false);
+    const altHint = tr(
+      '[Alt] 長押しで固定 → 下線用語にカーソルで解説',
+      'Hold [Alt] to pin → hover underlined terms for info'
+    );
     this.tooltipEl.style.setProperty('--tt-accent', allocated ? '#ffe066' : isSg ? '#c084fc' : theme.primary);
     this.tooltipEl.innerHTML = `
       <div class="stt-head">
         <span class="stt-badge">${badgeText}</span>
-        <span class="stt-id">${esc(theme.label)}</span>
+        <span class="stt-id">${esc(themeLabel)}</span>
         ${modsBadge}
       </div>
       ${tipName ? `<div class="stt-name">${esc(tipName)}</div>` : ''}
       ${tipDpsHtml}
       ${tipFlavor ? `<div style="font-size:10.5px;color:#93b4d8;font-style:italic;margin:2px 0 5px;">${esc(tipFlavor)}</div>` : ''}
       ${meritHtml}
-      ${node.demerit ? `<div class="stt-demerit">${esc(node.demerit).replace(/\n/g, '<br>')}</div>` : ''}
+      ${demeritHtml}
       <div class="stt-hint">${actionHint}</div>
+      ${hasUnderlinedTerms ? `<div class="tip-alt-hint">${altHint}</div>` : ''}
     `;
     this.tooltipEl.classList.remove('hidden');
+    if (NS.isAltTooltipPinned && NS.isAltTooltipPinned() && typeof NS.syncPinnedTooltipClasses === 'function') {
+      NS.syncPinnedTooltipClasses(true);
+    }
 
     const pad = 14;
     const rect = this.tooltipEl.getBoundingClientRect();
@@ -1656,6 +2378,117 @@ class SkillTreeUI {
     this._drawNodes(ctx);
 
     ctx.restore();
+
+    // 4. 初回スキル未取得時のみ：3つのスタート地点に方向性ガイド吹き出しをスクリーンスペースで描画
+    this._drawStartNodeGuideCallouts(ctx);
+  }
+
+  _drawStartNodeGuideCallouts(ctx) {
+    if (this.mgr.allocatedIds.size > 0) return;
+    if (this.hooks.shouldShowStartGuide && !this.hooks.shouldShowStartGuide()) return;
+
+    const START_CALLOUTS = [
+      { id: 'SM-03', theme: 'dot_sustain', text: tr('ライフ　回復　熱ダメージ', 'Life  Recovery  Thermal'), side: 'left', accent: '#34d399' },
+      { id: 'SM-02', theme: 'melee_parry', text: tr('近接　ガード　パリィ', 'Melee  Guard  Parry'), side: 'bottom', accent: '#ff8a3d' },
+      { id: 'SM-01', theme: 'gun_dodge', text: tr('機銃　回避', 'Auto Gun  Dodge'), side: 'right', accent: '#38d9ff' },
+    ];
+
+    const bob = Math.sin(this.pulseTime * 3.4) * 3.5;
+
+    ctx.save();
+    ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+    ctx.font = '800 13px "Segoe UI", "Yu Gothic UI", sans-serif';
+    ctx.textBaseline = 'middle';
+
+    for (const def of START_CALLOUTS) {
+      const node =
+        this.mgr.nodeMap.get(def.id) ||
+        this.mgr.getVisibleNodes().find((n) => this.mgr.isRoot(n.id) && n.theme === def.theme);
+      if (!node || !this.mgr.isNodeVisible(node.id)) continue;
+
+      const pos = this.mgr.getNodeDisplayPos(node);
+      const sx = this.viewWidth / 2 + (pos.x - this.camera.x) * this.camera.zoom;
+      const sy = this.viewHeight / 2 + (pos.y - this.camera.y) * this.camera.zoom;
+      const nodeR = (NODE_RADII[node.type] || 16) * this.camera.zoom;
+
+      const textW = ctx.measureText(def.text).width;
+      const padX = 34;
+      const boxW = Math.ceil(textW + padX * 2);
+      const boxH = 52;
+      const arrowLen = 13;
+      const arrowHalf = 8;
+      const gap = nodeR + 14;
+
+      let bx = 0;
+      let by = 0;
+      if (def.side === 'left') {
+        bx = sx - gap - arrowLen - boxW - bob;
+        by = sy - boxH / 2;
+      } else if (def.side === 'right') {
+        bx = sx + gap + arrowLen + bob;
+        by = sy - boxH / 2;
+      } else {
+        bx = sx - boxW / 2;
+        by = sy + gap + arrowLen + 10 + bob;
+      }
+
+      // 画面外にはみ出さないよう軽くクランプ
+      const margin = 12;
+      bx = Math.max(margin, Math.min(this.viewWidth - boxW - margin, bx));
+      by = Math.max(margin, Math.min(this.viewHeight - boxH - margin, by));
+
+      ctx.save();
+      ctx.shadowColor = hexToRgba(def.accent, 0.55);
+      ctx.shadowBlur = 16;
+
+      // 吹き出し本体＋矢印の一体パス
+      ctx.fillStyle = 'rgba(9, 17, 32, 0.96)';
+      ctx.strokeStyle = def.accent;
+      ctx.lineWidth = 1.8;
+
+      ctx.beginPath();
+      ctx.rect(bx, by, boxW, boxH);
+      ctx.fill();
+      ctx.stroke();
+      ctx.shadowBlur = 0;
+
+      // 左端のアクセントバー
+      ctx.fillStyle = def.accent;
+      ctx.fillRect(bx, by, 5, boxH);
+
+      // スタートノードを指す三角尻尾
+      ctx.fillStyle = 'rgba(9, 17, 32, 0.96)';
+      ctx.strokeStyle = def.accent;
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      if (def.side === 'left') {
+        const ay = Math.max(by + 10, Math.min(by + boxH - 10, sy));
+        ctx.moveTo(bx + boxW, ay - arrowHalf);
+        ctx.lineTo(bx + boxW + arrowLen, ay);
+        ctx.lineTo(bx + boxW, ay + arrowHalf);
+      } else if (def.side === 'right') {
+        const ay = Math.max(by + 10, Math.min(by + boxH - 10, sy));
+        ctx.moveTo(bx, ay - arrowHalf);
+        ctx.lineTo(bx - arrowLen, ay);
+        ctx.lineTo(bx, ay + arrowHalf);
+      } else {
+        const ax = Math.max(bx + 14, Math.min(bx + boxW - 14, sx));
+        ctx.moveTo(ax - arrowHalf, by);
+        ctx.lineTo(ax, by - arrowLen);
+        ctx.lineTo(ax + arrowHalf, by);
+      }
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      // テキスト
+      ctx.fillStyle = '#f8fbff';
+      ctx.textAlign = 'center';
+      ctx.fillText(def.text, bx + boxW / 2 + 1, by + boxH / 2 + 0.5);
+      ctx.restore();
+    }
+
+    ctx.restore();
   }
 
   _drawStargazerMedallion(ctx) {
@@ -1691,12 +2524,13 @@ class SkillTreeUI {
       ctx.setLineDash([]);
 
       // タイトル表示（三部門別4桁プロトコルコード併記）
-      const sgCode = NS.STARGAZER_DISPLAY_CODES && NS.STARGAZER_DISPLAY_CODES[selectedSg.id]?.code;
+      const sgCode = getSgCodeInfo(selectedSg.id)?.code;
+      const sgTitle = getSgName(selectedSg);
       ctx.font = '800 11px "Segoe UI", "Yu Gothic UI", sans-serif';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.fillStyle = '#f5d0fe';
-      ctx.fillText(sgCode ? `★ ${sgCode} // ${selectedSg.name}` : `★ STARGAZER: ${selectedSg.name}`, 0, -diskR + 20);
+      ctx.fillText(sgCode ? `★ ${sgCode} // ${sgTitle}` : `★ STARGAZER: ${sgTitle}`, 0, -diskR + 20);
     } else if (this.mgr.shouldShowStargazerSelection()) {
       const portalR = 96 + pulse * 6;
       const grad = ctx.createRadialGradient(0, 0, 8, 0, 0, portalR);
@@ -1724,7 +2558,7 @@ class SkillTreeUI {
 
       ctx.font = '700 11px "Segoe UI", "Yu Gothic UI", sans-serif';
       ctx.fillStyle = '#ffe066';
-      ctx.fillText('クリックして選択', 0, 12);
+      ctx.fillText(tr('クリックして選択', 'Click to Select'), 0, 12);
     }
     ctx.restore();
   }
@@ -1970,11 +2804,11 @@ class SkillTreeUI {
         ctx.fillStyle = canSwitchStart ? '#fbbf24' : excludedStart ? '#f87171' : '#ffe066';
         ctx.fillText(canSwitchStart ? 'RESPEC' : excludedStart ? 'LOCKED' : 'START', 0, r + 5);
       } else if (showLabel) {
-        const cleanName = (node.name || '').trim();
+        const cleanName = getNodeName(node).trim();
         const rawTxt = cleanName
           ? cleanName
-          : String(node.merit || '').split(/\r?\n/)[0].trim();
-        const maxLen = isMajor ? 12 : 9;
+          : String(getNodeMerit(node) || '').split(/\r?\n/)[0].trim();
+        const maxLen = isMajor ? (isCjk() ? 12 : 18) : isCjk() ? 9 : 14;
         const shortTxt = rawTxt.length > maxLen ? rawTxt.slice(0, maxLen - 1) + '…' : rawTxt;
         ctx.font = `${isMajor ? '800' : '700'} 10px "Segoe UI", "Yu Gothic UI", sans-serif`;
         ctx.textAlign = 'center';
@@ -1986,6 +2820,30 @@ class SkillTreeUI {
         ctx.fillText(shortTxt, 0, r + 5);
       }
 
+      ctx.restore();
+    }
+
+    // ゲームパッド操作中の中央ターゲットレティクル（スクリーン座標）
+    if (this.gpActive && !this.gpToolbarMode && !this.isStargazerModalOpen) {
+      ctx.save();
+      ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+      const cx = this.viewWidth / 2;
+      const cy = this.viewHeight / 2;
+      ctx.strokeStyle = 'rgba(92, 242, 255, 0.72)';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.arc(cx, cy, 14, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(cx - 22, cy);
+      ctx.lineTo(cx - 8, cy);
+      ctx.moveTo(cx + 8, cy);
+      ctx.lineTo(cx + 22, cy);
+      ctx.moveTo(cx, cy - 22);
+      ctx.lineTo(cx, cy - 8);
+      ctx.moveTo(cx, cy + 8);
+      ctx.lineTo(cx, cy + 22);
+      ctx.stroke();
       ctx.restore();
     }
   }

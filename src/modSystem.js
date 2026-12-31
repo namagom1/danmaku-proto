@@ -321,7 +321,7 @@ const MOD_CATALOG = {
     rarity: 'epic',
     rarityRank: 4,
     weight: 7,
-    summary: '基礎クリティカル確率+2.5% / クリティカル倍率20%上昇。',
+    summary: 'ベースクリティカル確率+2.5% / クリティカル倍率20%上昇。',
     buildEffects: () => ({ baseCritChanceAddPct: 2.5, critMultMorePct: 20 }),
   },
 };
@@ -428,12 +428,15 @@ function generateRandomModShape(cellCount) {
 function getModDisplayName(modInstance) {
   if (!modInstance) return '';
   const def = MOD_CATALOG[modInstance.typeId];
-  let base = def ? def.name : modInstance.typeId || '';
+  const rawName = def ? def.name : modInstance.typeId || '';
+  const locName = def && NS.i18n ? NS.i18n.getModField(def.id, 'name', rawName) : rawName;
+  let base = locName;
   if (def && def.sizeLabels) {
     const sz = def.sizeLabels[modInstance.cellCount];
-    if (sz) base = `${def.name} ${sz}`;
+    if (sz) base = `${locName} ${sz}`;
   }
-  return modInstance.irregular ? `イレギュラー・${base}` : base;
+  if (!modInstance.irregular) return base;
+  return NS.tr ? NS.tr('イレギュラー・{0}', 'Irregular {0}', [base]) : `イレギュラー・${base}`;
 }
 
 // ============================================================
@@ -482,29 +485,41 @@ const MOD_EFFECT_LABELS = {
   ailmentBuildupMorePct: { label: '状態異常蓄積効率', kind: 'more' },
   critChanceMorePct: { label: 'クリティカル確率', kind: 'more' },
   critMultMorePct: { label: 'クリティカル倍率', kind: 'more' },
-  baseCritChanceAddPct: { label: '基礎クリティカル確率', kind: 'addPct' },
+  baseCritChanceAddPct: { label: 'ベースクリティカル確率', kind: 'addPct' },
 };
 
 function formatModEffectsObject(eff) {
   if (!eff || typeof eff !== 'object') return '';
+  const tr = NS.tr || ((ja) => ja);
   const parts = [];
-  if (eff.extraProjectiles) parts.push(`追加攻撃 +${eff.extraProjectiles}`);
+  if (eff.extraProjectiles) parts.push(tr('追加攻撃 +{0}', '+{0} Extra Attack', [eff.extraProjectiles]));
   if (eff.splitCount) {
     const pct = Math.round((eff.splitRatio || 0.25) * 100);
-    parts.push(`着弾時最大${eff.splitCount}体へ${pct}%威力小弾`);
+    parts.push(tr('着弾時最大{0}体へ{1}%威力小弾', 'Split to up to {0} targets ({1}% dmg)', [eff.splitCount, pct]));
   }
-  if (eff.pierce) parts.push('貫通付与');
+  if (eff.pierce) parts.push(tr('貫通付与', 'Grants Pierce'));
   for (const [k, meta] of Object.entries(MOD_EFFECT_LABELS)) {
     const v = eff[k];
     if (typeof v !== 'number' || Math.abs(v) < 0.001) continue;
+    const lbl = NS.i18n ? NS.i18n.getModEffectLabel(k, meta.label) : meta.label;
     if (meta.kind === 'more') {
-      parts.push(v > 0 ? `${meta.label}${v}%上昇` : `${meta.label}${Math.abs(v)}%低下`);
+      parts.push(
+        v > 0
+          ? tr('{0}{1}%上昇', '{1}% more {0}', [lbl, v])
+          : tr('{0}{1}%低下', '{1}% less {0}', [lbl, Math.abs(v)])
+      );
     } else if (meta.kind === 'less') {
-      parts.push(v > 0 ? `${meta.label}${v}%低下` : `${meta.label}${Math.abs(v)}%上昇`);
+      parts.push(
+        v > 0
+          ? tr('{0}{1}%低下', '{1}% less {0}', [lbl, v])
+          : tr('{0}{1}%上昇', '{1}% more {0}', [lbl, Math.abs(v)])
+      );
     } else if (meta.kind === 'sec') {
-      parts.push(`${meta.label}${v > 0 ? '+' : ''}${v.toFixed(1)}秒`);
+      const sign = v > 0 ? '+' : '';
+      parts.push(tr('{0}{1}{2}秒', '{0} {1}{2}s', [lbl, sign, v.toFixed(1)]));
     } else if (meta.kind === 'addPct') {
-      parts.push(`${meta.label}${v > 0 ? '+' : ''}${v.toFixed(1)}%`);
+      const sign = v > 0 ? '+' : '';
+      parts.push(`${lbl} ${sign}${v.toFixed(1)}%`);
     }
   }
   return parts.join(' / ');
@@ -524,20 +539,28 @@ function getModEffectSummary(modInstance) {
   if (!modInstance) return '';
   const def = MOD_CATALOG[modInstance.typeId];
   if (!def) return '';
+  const tr = NS.tr || ((ja) => ja);
+  const isNonJa = Boolean(NS.i18n && !NS.i18n.isJa());
   if (modInstance.irregular && modInstance.irregular.effects) {
     const mainTxt = formatModEffectsObject(modInstance.irregular.effects);
-    const invTxt = modInstance.irregular.invertedLabel ? ` / ${modInstance.irregular.invertedLabel}` : '';
+    let invTxt = '';
+    if (isNonJa && modInstance.irregular.invertedKey && typeof modInstance.irregular.invertedVal === 'number') {
+      const f = formatModEffectsObject({ [modInstance.irregular.invertedKey]: modInstance.irregular.invertedVal });
+      if (f) invTxt = ` / ${f}`;
+    } else if (modInstance.irregular.invertedLabel) {
+      invTxt = ` / ${modInstance.irregular.invertedLabel}`;
+    }
     return `${mainTxt}${invTxt}`;
   }
   if (modInstance.typeId === 'impact') {
     const eff = def.buildEffects(modInstance.cellCount);
-    return `ダメージ ${eff.damageMorePct}% 上昇`;
+    return tr('ダメージ {0}% 上昇', '{0}% more Damage', [eff.damageMorePct]);
   }
   if (modInstance.typeId === 'condenser') {
     const eff = def.buildEffects(modInstance.cellCount);
-    return `消費エネルギー ${eff.energyCostLessPct}% 低下`;
+    return tr('消費エネルギー {0}% 低下', '{0}% less Energy Cost', [eff.energyCostLessPct]);
   }
-  return def.summary;
+  return NS.i18n ? NS.i18n.getModField(def.id, 'summary', def.summary) : def.summary;
 }
 
 /**

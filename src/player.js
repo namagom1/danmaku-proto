@@ -469,7 +469,7 @@ class Player {
       const wasOff = this.overloadTimer <= 0;
       this.overloadTimer = s.overloadDuration || 4.0;
       if (wasOff && effects) {
-        effects.spawnFloatingText(this.x, this.y - 54, 'OVERLOAD!', '#ffe066', 0.92, 0.5);
+        effects.spawnFloatingText(this.x, this.y - 54, 'OVERLOAD', '#ffe066', 0.92, 0.5);
       }
     }
     if (Array.isArray(damageTypes)) {
@@ -577,8 +577,13 @@ class Player {
       this.uberCorrosionDrSubPct = Math.max(this.uberCorrosionDrSubPct, opts.drSubPct || 40);
       this.uberCorrosionGuardSubPct = Math.max(this.uberCorrosionGuardSubPct, opts.guardSubPct || 0);
       if (wasOff && effects) {
-        const gTxt = this.uberCorrosionGuardSubPct > 0 ? `/ガード-${this.uberCorrosionGuardSubPct}%` : '';
-        effects.spawnFloatingText(this.x, this.y - 46, `腐食 (軽減-${this.uberCorrosionDrSubPct}%${gTxt})`, '#f59e0b', 0.94, 0.7);
+        const gTxt = this.uberCorrosionGuardSubPct > 0
+          ? (NS.tr ? NS.tr('/ガード-{0}%', '/Guard -{0}%', [this.uberCorrosionGuardSubPct]) : `/ガード-${this.uberCorrosionGuardSubPct}%`)
+          : '';
+        const cTxt = NS.tr
+          ? NS.tr('腐食 (軽減-{0}%{1})', 'Corrosion (DR -{0}%{1})', [this.uberCorrosionDrSubPct, gTxt])
+          : `腐食 (軽減-${this.uberCorrosionDrSubPct}%${gTxt})`;
+        effects.spawnFloatingText(this.x, this.y - 46, cTxt, '#f59e0b', 0.94, 0.7);
       }
       return true;
     }
@@ -586,7 +591,7 @@ class Player {
       const wasOff = this.uberScorchTimer <= 0;
       this.uberScorchTimer = Math.max(this.uberScorchTimer, dur);
       if (wasOff && effects) {
-        effects.spawnFloatingText(this.x, this.y - 46, '焼灼 (回復-75%)', '#fb7185', 0.94, 0.7);
+        effects.spawnFloatingText(this.x, this.y - 46, NS.tr ? NS.tr('焼灼 (回復-75%)', 'Scorch (Recovery -75%)') : '焼灼 (回復-75%)', '#fb7185', 0.94, 0.7);
       }
       return true;
     }
@@ -595,7 +600,7 @@ class Player {
       this.uberSlowTimer = Math.max(this.uberSlowTimer, dur);
       this.uberSlowPct = Math.max(this.uberSlowPct, opts.slowPct || 50);
       if (wasOff && !opts.silent && effects) {
-        effects.spawnFloatingText(this.x, this.y - 46, `減速 (-${this.uberSlowPct}%)`, '#60a5fa', 0.9, 0.6);
+        effects.spawnFloatingText(this.x, this.y - 46, NS.tr ? NS.tr('減速 (-{0}%)', 'Slow (-{0}%)', [this.uberSlowPct]) : `減速 (-${this.uberSlowPct}%)`, '#60a5fa', 0.9, 0.6);
       }
       return true;
     }
@@ -606,7 +611,9 @@ class Player {
         effects.spawnFloatingText(
           this.x,
           this.y - 46,
-          this.bloodMagic ? '循環漏洩 (回復-70%)' : 'EN漏洩 (回復-80%)',
+          this.bloodMagic
+            ? (NS.tr ? NS.tr('循環漏洩 (回復-70%)', 'Circulation Leak (Recovery -70%)') : '循環漏洩 (回復-70%)')
+            : (NS.tr ? NS.tr('EN漏洩 (回復-80%)', 'EN Leak (Recovery -80%)') : 'EN漏洩 (回復-80%)'),
           '#c084fc',
           0.94,
           0.7
@@ -644,7 +651,7 @@ class Player {
         this.playerTraumaTimer = 4.5;
         if (effects) {
           effects.spawnRing(this.x, this.y, 10, 56, '#ff4d5a', 3, 0.25);
-          effects.spawnFloatingText(this.x, this.y - 52, '外傷! (被ダメ+20%)', '#ff4d5a', 0.98, 0.72);
+          effects.spawnFloatingText(this.x, this.y - 52, NS.tr ? NS.tr('外傷 (被ダメ+20%)', 'Trauma (Dmg Taken +20%)') : '外傷 (被ダメ+20%)', '#ff4d5a', 0.98, 0.72);
         }
         return true;
       }
@@ -655,7 +662,7 @@ class Player {
         this.playerMagnetTimer = 4.5;
         if (effects) {
           effects.spawnRing(this.x, this.y, 10, 56, '#38d9ff', 3, 0.25);
-          effects.spawnFloatingText(this.x, this.y - 52, '帯磁! (消費+25%)', '#38d9ff', 0.98, 0.72);
+          effects.spawnFloatingText(this.x, this.y - 52, NS.tr ? NS.tr('帯磁 (消費+25%)', 'Magnetized (Cost +25%)') : '帯磁 (消費+25%)', '#38d9ff', 0.98, 0.72);
         }
         return true;
       }
@@ -664,7 +671,7 @@ class Player {
       if (this.playerAftershockBuildup >= threshold) {
         this.playerAftershockBuildup = 0;
         if (this.immuneToAilmentEffects) {
-          if (effects) effects.spawnFloatingText(this.x, this.y - 48, '余波 (無効)', '#fbbf24', 0.88, 0.5);
+          if (effects) effects.spawnFloatingText(this.x, this.y - 48, NS.tr ? NS.tr('余波 (無効)', 'Aftershock (Immune)') : '余波 (無効)', '#fbbf24', 0.88, 0.5);
           return true;
         }
         const shockDmg = Math.max(1, this.maxHp * 0.12);
@@ -675,7 +682,7 @@ class Player {
         this.hitFlashTimer = Math.max(this.hitFlashTimer, 0.24);
         if (effects) {
           effects.spawnRing(this.x, this.y, 14, 96, '#ff9f43', 4.5, 0.3);
-          effects.spawnFloatingText(this.x, this.y - 54, `余波! -${Math.round(lost)}`, '#ff9f43', 1.02, 0.75);
+          effects.spawnFloatingText(this.x, this.y - 54, NS.tr ? NS.tr('余波 -{0}', 'Aftershock -{0}', [Math.round(lost)]) : `余波 -${Math.round(lost)}`, '#ff9f43', 1.02, 0.75);
         }
         return true;
       }
@@ -685,19 +692,20 @@ class Player {
 
   getActiveDebuffBadges() {
     const out = [];
+    const tr = NS.tr || ((ja) => ja);
     if (this.selfAlwaysTraumaMagnet) {
-      out.push({ label: '外傷(無効)', t: 99, color: '#fbbf24', permanent: true });
-      out.push({ label: '帯磁(無効)', t: 99, color: '#fbbf24', permanent: true });
+      out.push({ label: tr('外傷(無効)', 'Trauma (Imm)'), t: 99, color: '#fbbf24', permanent: true });
+      out.push({ label: tr('帯磁(無効)', 'Magnet (Imm)'), t: 99, color: '#fbbf24', permanent: true });
     } else {
-      if (this.playerTraumaTimer > 0) out.push({ label: '外傷', t: this.playerTraumaTimer, color: '#ff4d5a' });
-      if (this.playerMagnetTimer > 0) out.push({ label: '帯磁', t: this.playerMagnetTimer, color: '#38d9ff' });
+      if (this.playerTraumaTimer > 0) out.push({ label: tr('外傷', 'Trauma'), t: this.playerTraumaTimer, color: '#ff4d5a' });
+      if (this.playerMagnetTimer > 0) out.push({ label: tr('帯磁', 'Magnetized'), t: this.playerMagnetTimer, color: '#38d9ff' });
     }
     if (!this.immuneToAilmentEffects) {
-      if (this.uberCorrosionTimer > 0) out.push({ label: `腐食 -${this.uberCorrosionDrSubPct}%`, t: this.uberCorrosionTimer, color: '#f59e0b' });
-      if (this.uberScorchTimer > 0) out.push({ label: '焼灼', t: this.uberScorchTimer, color: '#fb7185' });
-      if (this.uberSlowTimer > 0) out.push({ label: '減速', t: this.uberSlowTimer, color: '#60a5fa' });
-      if (this.uberEnLeakTimer > 0) out.push({ label: this.bloodMagic ? '循環漏洩' : 'EN漏洩', t: this.uberEnLeakTimer, color: '#c084fc' });
-      if (this.enemyAilmentTimer > 0) out.push({ label: '異常', t: this.enemyAilmentTimer, color: '#f472b6' });
+      if (this.uberCorrosionTimer > 0) out.push({ label: tr('腐食 -{0}%', 'Corrosion -{0}%', [this.uberCorrosionDrSubPct]), t: this.uberCorrosionTimer, color: '#f59e0b' });
+      if (this.uberScorchTimer > 0) out.push({ label: tr('焼灼', 'Scorch'), t: this.uberScorchTimer, color: '#fb7185' });
+      if (this.uberSlowTimer > 0) out.push({ label: tr('減速', 'Slow'), t: this.uberSlowTimer, color: '#60a5fa' });
+      if (this.uberEnLeakTimer > 0) out.push({ label: this.bloodMagic ? tr('循環漏洩', 'Circ Leak') : tr('EN漏洩', 'EN Leak'), t: this.uberEnLeakTimer, color: '#c084fc' });
+      if (this.enemyAilmentTimer > 0) out.push({ label: tr('異常', 'Ailment'), t: this.enemyAilmentTimer, color: '#f472b6' });
     }
     return out;
   }
@@ -763,7 +771,7 @@ class Player {
         this.subReloadTimer = 0;
       }
       if (effects) {
-        effects.spawnFloatingText(this.x, this.y - 38, 'INSTANT RELOAD!', '#5cf2ff', 0.95, 0.55);
+        effects.spawnFloatingText(this.x, this.y - 38, 'INSTANT RELOAD', '#5cf2ff', 0.95, 0.55);
       }
       return;
     }
@@ -920,7 +928,7 @@ class Player {
       const anyIncreased =
         this.masterCharges > prevM || this.championCharges > prevC || this.ironCharges > prevI;
       if (anyIncreased && effects) {
-        effects.spawnFloatingText(this.x, this.y - 68, 'CHARGE SYNC!!', '#ffe066', 1.05, 0.65);
+        effects.spawnFloatingText(this.x, this.y - 68, 'CHARGE SYNC', '#ffe066', 1.05, 0.65);
       }
     }
     return triggered;
@@ -950,7 +958,7 @@ class Player {
       this.ironCharges = 0;
       this.ironDamageAccum = 0;
       if (effects) {
-        effects.spawnFloatingText(this.x, this.y - 40, 'ALL CHARGES LOST!', '#ff6b4a', 1.0, 0.6);
+        effects.spawnFloatingText(this.x, this.y - 40, 'ALL CHARGES LOST', '#ff6b4a', 1.0, 0.6);
       }
     } else if (effects) {
       const label = kind === 'master' ? 'MASTER LOST' : kind === 'iron' ? 'IRON LOST' : 'CHAMPION LOST';
@@ -986,7 +994,7 @@ class Player {
       if (Math.random() * 100 < s.repairOnKillChancePct) {
         this.healsRemaining = Math.min(this.maxHeals, this.healsRemaining + 1);
         if (effects) {
-          effects.spawnFloatingText(this.x, this.y - 46, '+1 REPAIR!', '#4ade80', 1.0, 0.65);
+          effects.spawnFloatingText(this.x, this.y - 46, '+1 REPAIR', '#4ade80', 1.0, 0.65);
         }
       }
     }
@@ -1222,7 +1230,7 @@ class Player {
     // CL-16-03: エネルギー消費時、確率で消費しなくなる
     if (allowFreeProc && this.freeEnergyChancePct > 0 && Math.random() * 100 < this.freeEnergyChancePct) {
       if (effects) {
-        effects.spawnFloatingText(this.x, this.y - 30, 'FREE!', '#8cfaff', 0.85, 0.42);
+        effects.spawnFloatingText(this.x, this.y - 30, 'FREE', '#8cfaff', 0.85, 0.42);
       }
       return true;
     }
@@ -1318,7 +1326,7 @@ class Player {
     if (this.mentalScarStacks > 0 && this.hp < this.maxHp * ((s.mentalScarDropBelowHpPct || 40) / 100)) {
       this.mentalScarStacks = 0;
       if (effects) {
-        effects.spawnFloatingText(this.x, this.y - 52, '心の傷 消失!', '#f43f5e', 0.95, 0.6);
+        effects.spawnFloatingText(this.x, this.y - 52, NS.tr ? NS.tr('心の傷 消失', 'Mental Scar Lost') : '心の傷 消失', '#f43f5e', 0.95, 0.6);
       }
     }
     const dropThresholdHp = this.maxHp * ((s.ironChargeDropBelowHpPct || 40) / 100);
@@ -1350,7 +1358,7 @@ class Player {
     this.breakRegenTimer = 1.0;
     this.breakRegenRate = (this.maxEnergy * (this.breakEnergyRegenPct / 100)) / 1.0;
     if (effects) {
-      effects.spawnFloatingText(this.x, this.y - 36, 'EN SURGE!', '#5cf2ff', 0.95, 0.6);
+      effects.spawnFloatingText(this.x, this.y - 36, 'EN SURGE', '#5cf2ff', 0.95, 0.6);
     }
   }
 
@@ -1439,7 +1447,7 @@ class Player {
       if (this._gainCharge('champion', effects, true)) gainedAny = true;
       if (this._gainCharge('iron', effects, true)) gainedAny = true;
       if (gainedAny && effects) {
-        effects.spawnFloatingText(this.x, this.y - 58, 'ALL CHARGES +1!', '#ffe066', 0.95, 0.55);
+        effects.spawnFloatingText(this.x, this.y - 58, 'ALL CHARGES +1', '#ffe066', 0.95, 0.55);
       }
     }
 
@@ -1580,7 +1588,7 @@ class Player {
     const effMult = Math.max(1.0, (baseMultPct + critMultAdd) / 100);
     if (effChance > 0 && Math.random() * 100 < effChance) {
       if (effects) {
-        effects.spawnFloatingText(this.x, this.y - 52, 'ENEMY CRIT!', '#ff4757', 1.05, 0.58);
+        effects.spawnFloatingText(this.x, this.y - 52, 'ENEMY CRIT', '#ff4757', 1.05, 0.58);
       }
       return { dmg: damage * effMult, isCrit: true };
     }
@@ -1605,7 +1613,7 @@ class Player {
       this.galeTimer = 4.0;
       this._refreshDynamicMeleeStats();
       if (effects) {
-        effects.spawnFloatingText(this.x, this.y - 54, 'GALE!', '#7dd3fc', 0.95, 0.55);
+        effects.spawnFloatingText(this.x, this.y - 54, 'GALE', '#7dd3fc', 0.95, 0.55);
       }
       triggeredEvade = true;
     }
@@ -1848,7 +1856,7 @@ class Player {
           if (this.playerAilmentBuildup >= threshold) {
             this.playerAilmentBuildup = 0;
             this.enemyAilmentTimer = 3.5;
-            if (effects) effects.spawnFloatingText(this.x, this.y - 44, '状態異常!', '#f472b6', 0.95, 0.65);
+            if (effects) effects.spawnFloatingText(this.x, this.y - 44, NS.tr ? NS.tr('状態異常', 'AILMENT') : '状態異常', '#f472b6', 0.95, 0.65);
           }
         }
       }
@@ -1863,7 +1871,7 @@ class Player {
       const wasOff = this.avengerTimer <= 0;
       this.avengerTimer = s.avengerDuration || 4.0;
       if (wasOff && effects) {
-        effects.spawnFloatingText(this.x, this.y - 46, 'AVENGER!', '#fde047', 0.92, 0.52);
+        effects.spawnFloatingText(this.x, this.y - 46, 'AVENGER', '#fde047', 0.92, 0.52);
       }
     }
 
@@ -2190,7 +2198,7 @@ class Player {
           this.playerMagnetBuildup = 0;
           this.playerAftershockBuildup = 0;
           if (hadAil && effects) {
-            effects.spawnFloatingText(this.x, this.y - 42, 'CLEANSED!', '#34d399', 0.95, 0.55);
+            effects.spawnFloatingText(this.x, this.y - 42, 'CLEANSED', '#34d399', 0.95, 0.55);
           }
         }
         // ユニーク翼「虚空見切りの翼」: 回避時、敵の攻撃を回避したと見なされる
@@ -2404,7 +2412,7 @@ class Player {
               const meleeFree =
                 this.meleeFreeEnergyChancePct > 0 && Math.random() * 100 < this.meleeFreeEnergyChancePct;
               if (meleeFree) {
-                if (effects) effects.spawnFloatingText(this.x, this.y - 30, 'FREE!', '#8cfaff', 0.85, 0.42);
+                if (effects) effects.spawnFloatingText(this.x, this.y - 30, 'FREE', '#8cfaff', 0.85, 0.42);
               } else {
                 this.consumeEnergy(this.saberCost, effects, true);
               }
@@ -2421,7 +2429,7 @@ class Player {
             }
           }
         } else {
-          this.chargeNovaTime = Math.min(2.0, this.chargeNovaTime + dt);
+          this.chargeNovaTime = Math.min(2.0, this.chargeNovaTime + dt * Math.max(0.25, this.meleeSpeedMult || 1));
         }
       } else if (this.chargeNovaChanneling) {
         const ratio = Math.min(1, Math.max(0, this.chargeNovaTime / 2.0));
@@ -2478,14 +2486,14 @@ class Player {
             this.meleeParryCooldownTimer = mpDur + this.parryCooldown;
           }
           if (effects) {
-            effects.spawnFloatingText(this.x, this.y - 42, 'BREAK CHARGE!', '#ffe066', 0.95, 0.28);
+            effects.spawnFloatingText(this.x, this.y - 42, 'BREAK CHARGE', '#ffe066', 0.95, 0.28);
           }
         } else {
           // CL-32-03: 近接攻撃時、25%の確率でエネルギーを消費しない
           const meleeFree =
             this.meleeFreeEnergyChancePct > 0 && Math.random() * 100 < this.meleeFreeEnergyChancePct;
           if (meleeFree) {
-            if (effects) effects.spawnFloatingText(this.x, this.y - 30, 'FREE!', '#8cfaff', 0.85, 0.42);
+            if (effects) effects.spawnFloatingText(this.x, this.y - 30, 'FREE', '#8cfaff', 0.85, 0.42);
           } else {
             this.consumeEnergy(this.saberCost, effects, true);
           }

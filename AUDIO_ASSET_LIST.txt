@@ -195,8 +195,7 @@
 
 [A] ヒット音・クリティカル・被弾
   推奨ファイル名 :
-    - se_hit_enemy.ogg         : 通常ヒット（軽く乾いた着弾音、連打でもうるさくないこと）
-    - se_hit_crit.ogg          : クリティカル／ブレイクヒット（硬質で抜ける高揚音）
+    - se_hit_enemy.ogg         : 通常ヒット（軽く乾いた着弾音、連打でもうるさくないこと／クリティカル・ブレイクヒットは低ピッチ＆高音量で共用）
     - se_hit_player.ogg        : 自機被弾（重い装甲衝撃＋短いエラーノイズ）
     - se_mob_defeat.ogg        : 雑魚撃破（小規模な電子爆発）
   検索キーワード : sci-fi hit marker, metallic critical hit, mech hull damage impact

@@ -2805,7 +2805,8 @@
       margin: 6px 0;
     }
 
-    #ui-hover-tooltip .tip-alt-hint {
+    #ui-hover-tooltip .tip-alt-hint,
+    #st-tooltip .tip-alt-hint {
       border-top: 1px solid #1e3354;
       margin-top: 7px;
       padding-top: 4px;
@@ -2815,6 +2816,69 @@
       display: flex;
       justify-content: flex-end;
       letter-spacing: 0.03em;
+    }
+
+    #ui-hover-tooltip.alt-pinned,
+    #st-tooltip.alt-pinned {
+      pointer-events: auto !important;
+      border-color: #38d9ff !important;
+      box-shadow: 0 0 0 2px rgba(56, 217, 255, 0.35), 0 18px 46px rgba(0, 0, 0, 0.85) !important;
+    }
+
+    #ui-hover-tooltip.alt-pinned .tip-alt-hint,
+    #st-tooltip.alt-pinned .tip-alt-hint {
+      color: #6ef7ff;
+    }
+
+    .term-hl {
+      text-decoration: underline dotted rgba(125, 211, 252, 0.85);
+      text-underline-offset: 2px;
+      cursor: help;
+      border-radius: 3px;
+      transition: color 0.1s ease, background 0.1s ease;
+    }
+
+    .term-hl:hover {
+      color: #ffe066 !important;
+      background: rgba(56, 217, 255, 0.18);
+      text-decoration-color: #ffe066;
+    }
+
+    #term-glossary-tooltip {
+      position: fixed;
+      z-index: 10050;
+      pointer-events: none;
+      max-width: 340px;
+      padding: 10px 13px;
+      border-radius: 9px;
+      background: rgba(5, 11, 22, 0.98);
+      border: 1.5px solid #38d9ff;
+      border-left: 4px solid #ffe066;
+      box-shadow: 0 14px 36px rgba(0, 0, 0, 0.82), 0 0 18px rgba(56, 217, 255, 0.22);
+      color: #e6f2ff;
+      font-size: 12px;
+      line-height: 1.55;
+    }
+
+    #term-glossary-tooltip .term-tip-kicker {
+      font-size: 9.5px;
+      font-weight: 800;
+      letter-spacing: 0.14em;
+      color: #38d9ff;
+      margin-bottom: 2px;
+    }
+
+    #term-glossary-tooltip .term-tip-title {
+      font-size: 13px;
+      font-weight: 900;
+      color: #ffe066;
+      margin-bottom: 4px;
+    }
+
+    #term-glossary-tooltip .term-tip-desc {
+      font-size: 11.5px;
+      color: #dcecff;
+      line-height: 1.55;
     }
 
     .mission-card {
@@ -2977,33 +3041,33 @@
     .mission-key-mods-inline {
       flex: 1;
       min-width: 0;
-      display: flex;
-      flex-direction: column;
-      justify-content: center;
-      gap: 2px;
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+      align-items: start;
+      gap: 2px 5px;
       padding: 0 4px;
       font-size: 9.5px;
       font-weight: 800;
       line-height: 1.2;
+      overflow: hidden;
     }
 
     .mission-key-mods-inline.hidden {
       display: none;
     }
 
-    .mkm-row {
+    .mkm-col {
       display: flex;
-      flex-wrap: nowrap;
-      align-items: center;
-      gap: 4px;
+      flex-direction: column;
+      gap: 2px;
       min-width: 0;
       overflow: hidden;
     }
 
     .mkm-chip {
-      display: inline-flex;
-      align-items: center;
-      gap: 2px;
+      display: block;
+      width: 100%;
+      max-width: 100%;
       padding: 1px 5px;
       border-radius: 4px;
       white-space: nowrap;
@@ -3222,6 +3286,10 @@
       background: linear-gradient(145deg, rgba(36, 32, 18, 0.92), rgba(12, 18, 32, 0.98));
     }
 
+    .paperdoll-slot.tier-0 {
+      border-color: #ff4d8d;
+      box-shadow: 0 0 18px rgba(255, 77, 141, 0.45), inset 0 0 14px rgba(110, 247, 255, 0.16);
+    }
     .paperdoll-slot.tier-1 { border-color: #fbbf24; }
     .paperdoll-slot.tier-2 { border-color: #c084fc; }
     .paperdoll-slot.tier-3 { border-color: #38d9ff; }
@@ -3293,6 +3361,13 @@
       flex-shrink: 0;
     }
 
+    .tier-badge.t0 {
+      background: linear-gradient(135deg, rgba(255, 45, 117, 0.48), rgba(251, 191, 36, 0.42), rgba(56, 217, 255, 0.45));
+      border: 1px solid #fff0b3;
+      color: #ffffff;
+      text-shadow: 0 0 6px rgba(255, 77, 141, 0.9);
+      box-shadow: 0 0 8px rgba(255, 77, 141, 0.55);
+    }
     .tier-badge.t1 { background: rgba(251, 191, 36, 0.25); border: 1px solid #fbbf24; color: #ffe066; }
     .tier-badge.t2 { background: rgba(192, 132, 252, 0.25); border: 1px solid #c084fc; color: #e9d5ff; }
     .tier-badge.t3 { background: rgba(56, 217, 255, 0.22); border: 1px solid #38d9ff; color: #a5f3fc; }
@@ -5280,6 +5355,327 @@
       clip-path: none !important;
       border-left: 3px solid #38d9ff !important;
     }
+
+    /* 初回解放オンボーディング吹き出しガイド＆ターゲット強調 */
+    #onboarding-guide-bubble {
+      --ogb-accent: #ffe066;
+      --ogb-glow: rgba(255, 224, 102, 0.38);
+      position: fixed;
+      z-index: 185;
+      width: 420px;
+      max-width: calc(100vw - 24px);
+      padding: 20px 24px 22px 26px;
+      background: linear-gradient(145deg, rgba(14, 24, 42, 0.97), rgba(7, 13, 25, 0.99));
+      border: 1.5px solid var(--ogb-accent);
+      border-left: 5px solid var(--ogb-accent);
+      box-shadow: 0 12px 30px rgba(0, 0, 0, 0.78), 0 0 22px var(--ogb-glow);
+      color: #eef6ff;
+      pointer-events: none;
+      transition: opacity 0.16s ease;
+    }
+
+    #onboarding-guide-bubble.theme-skill {
+      --ogb-accent: #ffe066;
+      --ogb-glow: rgba(255, 224, 102, 0.42);
+    }
+
+    #onboarding-guide-bubble.theme-mod {
+      --ogb-accent: #e879f9;
+      --ogb-glow: rgba(232, 121, 249, 0.45);
+    }
+
+    #onboarding-guide-bubble.theme-shop {
+      --ogb-accent: #fbbf24;
+      --ogb-glow: rgba(251, 191, 36, 0.42);
+    }
+
+    #onboarding-guide-bubble.theme-key {
+      --ogb-accent: #c084fc;
+      --ogb-glow: rgba(192, 132, 252, 0.45);
+      width: 470px;
+    }
+
+    #onboarding-guide-bubble[data-side="right"] {
+      animation: ogbFloatX 1.5s ease-in-out infinite;
+    }
+
+    #onboarding-guide-bubble[data-side="bottom"],
+    #onboarding-guide-bubble[data-side="top"] {
+      animation: ogbFloatY 1.5s ease-in-out infinite;
+    }
+
+    #onboarding-guide-bubble .ogb-arrow {
+      position: absolute;
+      width: 14px;
+      height: 14px;
+      background: #0d172a;
+      border-left: 2px solid var(--ogb-accent);
+      border-bottom: 2px solid var(--ogb-accent);
+      transform: rotate(45deg);
+    }
+
+    #onboarding-guide-bubble[data-side="right"] .ogb-arrow {
+      left: -9px;
+      top: var(--ogb-arrow-pos, 50%);
+      margin-top: -7px;
+    }
+
+    #onboarding-guide-bubble[data-side="bottom"] .ogb-arrow {
+      top: -9px;
+      left: var(--ogb-arrow-pos, 50%);
+      margin-left: -7px;
+      transform: rotate(135deg);
+    }
+
+    #onboarding-guide-bubble[data-side="top"] .ogb-arrow {
+      bottom: -9px;
+      left: var(--ogb-arrow-pos, 50%);
+      margin-left: -7px;
+      transform: rotate(-45deg);
+    }
+
+    #onboarding-guide-bubble .ogb-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 10px;
+    }
+
+    #onboarding-guide-bubble .ogb-kicker {
+      font-size: 10px;
+      font-weight: 900;
+      letter-spacing: 0.14em;
+      color: var(--ogb-accent);
+    }
+
+    #onboarding-guide-bubble .ogb-close {
+      pointer-events: auto;
+      appearance: none;
+      border: 1px solid rgba(255, 255, 255, 0.25);
+      background: rgba(15, 23, 42, 0.85);
+      color: #cbd5e1;
+      width: 20px;
+      height: 20px;
+      line-height: 16px;
+      font-size: 13px;
+      font-weight: 800;
+      cursor: pointer;
+      padding: 0;
+    }
+
+    #onboarding-guide-bubble .ogb-close:hover {
+      border-color: var(--ogb-accent);
+      color: #ffffff;
+    }
+
+    #onboarding-guide-bubble .ogb-title {
+      font-size: 13px;
+      font-weight: 900;
+      color: #ffffff;
+      line-height: 1.35;
+      margin-bottom: 4px;
+    }
+
+    #onboarding-guide-bubble .ogb-title.hidden {
+      display: none;
+    }
+
+    #onboarding-guide-bubble .ogb-body {
+      font-size: 12px;
+      line-height: 1.62;
+      color: #e8f2ff;
+      white-space: pre-line;
+      font-weight: 600;
+    }
+
+    /* MOD画面用：メッセージ無しガイド矢印 */
+    .mod-guide-arrow {
+      position: fixed;
+      z-index: 190;
+      pointer-events: none;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 2px;
+      filter: drop-shadow(0 0 10px rgba(232, 121, 249, 0.95)) drop-shadow(0 0 18px rgba(255, 224, 102, 0.55));
+    }
+
+    .mod-guide-arrow.hidden {
+      display: none;
+    }
+
+    .mod-guide-arrow .mga-shaft {
+      display: inline-block;
+      font-size: 26px;
+      font-weight: 900;
+      line-height: 1;
+      color: #f5d0fe;
+      text-shadow: 0 0 8px #e879f9, 0 0 16px #a855f7;
+    }
+
+    .mod-guide-arrow[data-dir="right"] {
+      animation: mgaBounceRight 0.95s ease-in-out infinite;
+    }
+
+    .mod-guide-arrow[data-dir="down"] {
+      animation: mgaBounceDown 0.95s ease-in-out infinite;
+    }
+
+    /* スターゲイザー選択画面：選択可能な3候補の濃い縁取り＋ゆらめく縁＆ウィンドウ外左側の大型矢印 */
+    .sg-choice-card.sg-guide-target {
+      position: relative;
+      border: 2.5px solid #f0abfc !important;
+      background: linear-gradient(135deg, rgba(107, 33, 168, 0.42), rgba(20, 28, 56, 0.94)) !important;
+      animation: sgEdgeShimmer 1.6s ease-in-out infinite !important;
+    }
+
+    @keyframes sgEdgeShimmer {
+      0%, 100% {
+        border-color: #e879f9;
+        box-shadow:
+          0 0 0 2px rgba(232, 121, 249, 0.78),
+          0 0 18px rgba(217, 70, 239, 0.65),
+          0 0 32px rgba(168, 85, 247, 0.35),
+          inset 0 0 14px rgba(240, 171, 252, 0.28);
+      }
+      50% {
+        border-color: #fde047;
+        box-shadow:
+          0 0 0 3.5px rgba(253, 224, 71, 0.92),
+          0 0 26px rgba(240, 171, 252, 0.9),
+          0 0 42px rgba(251, 191, 36, 0.45),
+          inset 0 0 20px rgba(253, 224, 71, 0.32);
+      }
+    }
+
+    #sg-guide-arrows-layer {
+      position: fixed;
+      inset: 0;
+      z-index: 210;
+      pointer-events: none;
+    }
+
+    #sg-guide-arrows-layer.hidden {
+      display: none;
+    }
+
+    .sg-ext-arrow {
+      position: fixed;
+      width: 48px;
+      height: 36px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      pointer-events: none;
+      filter: drop-shadow(0 0 10px rgba(240, 171, 252, 0.95)) drop-shadow(0 0 20px rgba(253, 224, 71, 0.75));
+      animation: sgExtArrowBounce 0.95s ease-in-out infinite;
+    }
+
+    @keyframes sgExtArrowBounce {
+      0%, 100% { transform: translateX(0); }
+      50% { transform: translateX(10px); }
+    }
+
+    @keyframes mgaBounceRight {
+      0%, 100% { transform: translateX(0); }
+      50% { transform: translateX(7px); }
+    }
+
+    @keyframes mgaBounceDown {
+      0%, 100% { transform: translateY(0); }
+      50% { transform: translateY(7px); }
+    }
+
+    .guide-target-highlight {
+      position: relative;
+      z-index: 6 !important;
+      animation: guideTargetPulse 1.35s ease-in-out infinite !important;
+    }
+
+    .guide-target-highlight.guide-skill {
+      border-color: #ffe066 !important;
+      --guide-ring-rgb: 255, 224, 102;
+    }
+
+    .guide-target-highlight.guide-mod {
+      border-color: #e879f9 !important;
+      color: #fdf4ff !important;
+      --guide-ring-rgb: 232, 121, 249;
+    }
+
+    .guide-target-highlight.guide-shop {
+      border-color: #fbbf24 !important;
+      --guide-ring-rgb: 251, 191, 36;
+    }
+
+    .guide-target-highlight.guide-key {
+      border-color: #c084fc !important;
+      --guide-ring-rgb: 192, 132, 252;
+    }
+
+    @keyframes ogbFloatX {
+      0%, 100% { transform: translateX(0); }
+      50% { transform: translateX(5px); }
+    }
+
+    @keyframes ogbFloatY {
+      0%, 100% { transform: translateY(0); }
+      50% { transform: translateY(4px); }
+    }
+
+    @keyframes guideTargetPulse {
+      0%, 100% {
+        box-shadow: 0 0 0 2px rgba(var(--guide-ring-rgb, 255, 224, 102), 0.72), 0 0 18px rgba(var(--guide-ring-rgb, 255, 224, 102), 0.45);
+      }
+      50% {
+        box-shadow: 0 0 0 4px rgba(var(--guide-ring-rgb, 255, 224, 102), 0.95), 0 0 28px rgba(var(--guide-ring-rgb, 255, 224, 102), 0.78);
+      }
+    }
+    /* ---- ゲームパッド UI フォーカス＆操作ガイドバー ---- */
+    .gp-focus {
+      outline: 2.5px solid #5cf2ff !important;
+      outline-offset: 2px !important;
+      box-shadow: 0 0 0 3px rgba(92, 242, 255, 0.28), 0 0 18px rgba(92, 242, 255, 0.58) !important;
+      position: relative;
+      z-index: 5;
+    }
+
+    input[type="range"].gp-focus {
+      outline-offset: 4px !important;
+    }
+
+    body.gamepad-connected #ogb-close::after {
+      content: " [B]";
+      font-size: 10px;
+      font-weight: 800;
+      color: #6ef7ff;
+    }
+
+    #gp-nav-hint {
+      position: fixed;
+      right: 14px;
+      bottom: 12px;
+      z-index: 10060;
+      pointer-events: none;
+      padding: 6px 12px;
+      border-radius: 999px;
+      background: rgba(6, 12, 24, 0.92);
+      border: 1px solid rgba(92, 242, 255, 0.55);
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.65), 0 0 14px rgba(92, 242, 255, 0.22);
+      color: #d8f3ff;
+      font-size: 11px;
+      font-weight: 800;
+      letter-spacing: 0.04em;
+      white-space: nowrap;
+      max-width: calc(100vw - 28px);
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    #gp-nav-hint.hidden {
+      display: none !important;
+    }
   </style>
 </head>
 <body>
@@ -5295,6 +5691,10 @@
         <button type="button" id="btn-title-start" class="title-menu-btn primary selected">▶ BOOT FRAME // 起動</button>
         <button type="button" id="btn-title-new" class="title-menu-btn danger hidden">↺ NEW TEST // 最初から</button>
         <a href="./glossary.html" target="_blank" rel="noopener" class="title-menu-btn">📘 GLOSSARY // 用語集</a>
+        <div class="title-menu-btn" style="display:flex;align-items:center;justify-content:center;gap:10px;cursor:default;">
+          <span>🌐 LANGUAGE</span>
+          <select id="sel-title-lang" data-lang-select class="tm-select" style="font-size:13px;padding:4px 10px;cursor:pointer;"></select>
+        </div>
       </div>
     </div>
     <div class="title-footer-hint">ENTER / SPACE / CLICK / GAMEPAD A TO START — HT-09 ONLINE</div>
@@ -5309,6 +5709,7 @@
           <h1 class="base-title">BASE // 基地</h1>
         </div>
         <div class="base-status-pills">
+          <select id="sel-base-lang" data-lang-select class="tm-select" style="padding:3px 8px;font-size:11px;border-color:#38d9ff;color:#93e4ff;cursor:pointer;"></select>
           <button type="button" id="btn-back-to-title" class="st-btn" style="padding:4px 10px;font-size:11px;">TITLE</button>
           <span id="base-level-text" class="base-stat-pill">LV.1</span>
           <span id="base-money-text" class="base-stat-pill money">$0</span>
@@ -5388,8 +5789,8 @@
                 <span class="facility-title">ARCHIVE</span>
               </button>
 
-              <button id="btn-open-records" type="button" class="facility-btn records" data-tip="戦績レコード（最速タイム・ノーダメ・UBER討伐・スターゲイザー制覇）とコレクション（黄金ユニーク図鑑・試験官ファイル）を確認します。">
-                <span class="facility-kicker" id="facility-sub-records">CLEAR 0 / UNIQ 0/0</span>
+              <button id="btn-open-records" type="button" class="facility-btn records" data-tip="戦績レコードとコレクション（試験官ファイル等）を確認します。">
+                <span class="facility-kicker" id="facility-sub-records">CLEAR 0</span>
                 <span class="facility-title">RECORDS / COLLECTION</span>
               </button>
             </div>
@@ -5400,11 +5801,10 @@
               <button type="button" class="st-btn" id="btn-open-controls" style="padding:4px 10px;font-size:11px;border-color:#38d9ff;color:#93e4ff;">
                 📖 操作ガイド
               </button>
-              <a href="./glossary.html" target="_blank" rel="noopener" class="st-btn" style="padding:4px 10px;font-size:11px;border-color:#c084fc;color:#e9d5ff;text-decoration:none;" data-tip="ダメージ計算・状態異常・能力値・エンドゲーム仕様の用語集を開きます。">
+              <a href="./glossary.html" target="_blank" rel="noopener" class="st-btn" style="padding:4px 10px;font-size:11px;border-color:#c084fc;color:#e9d5ff;text-decoration:none;" data-tip="ダメージ計算・状態異常・能力値・各種仕様の用語集を開きます。">
                 📘 GLOSSARY
               </a>
             </div>
-            <span><kbd>Shift</kbd>+<kbd>D</kbd> テスト</span>
           </div>
         </aside>
 
@@ -5412,7 +5812,7 @@
         <div class="base-right-col">
           <div class="base-section-title">MISSIONS（W/S選択 ・ Enter出撃）</div>
           <div class="mission-grid">
-            <button id="btn-mission-1" type="button" class="mission-card mission-1 selected" data-mission-desc="大量に湧き続ける敵部隊を殲滅せよ！">
+            <button id="btn-mission-1" type="button" class="mission-card mission-1 selected" data-mission-desc="大量に湧き続ける敵部隊を殲滅せよ。">
               <div class="mission-card-top">
                 <div class="mission-title-col">
                   <span class="mission-tag">M1 // 殲滅</span>
@@ -5496,7 +5896,7 @@
               <div class="mission-rank-bar hidden" data-mission-rank-bar="6"></div>
             </button>
 
-            <button id="btn-mission-7" type="button" class="mission-card mission-7 hidden" data-mission-desc="四方からの弾幕と敵部隊を凌ぎ、30秒間生き残れ！">
+            <button id="btn-mission-7" type="button" class="mission-card mission-7 hidden" data-mission-desc="四方からの弾幕と敵部隊を凌ぎ、30秒間生き残れ。">
               <div class="mission-card-top">
                 <div class="mission-title-col">
                   <span class="mission-tag">M7 // 耐久</span>
@@ -5552,7 +5952,7 @@
               <div class="mission-rank-bar hidden" data-mission-rank-bar="10"></div>
             </button>
 
-            <button id="btn-mission-11" type="button" class="mission-card mission-11 hidden" data-mission-desc="最終ボス「SHOOTING STAR」との直接決戦！">
+            <button id="btn-mission-11" type="button" class="mission-card mission-11 hidden" data-mission-desc="最終ボス「SHOOTING STAR」との直接決戦。">
               <div class="mission-card-top">
                 <div class="mission-title-col">
                   <span class="mission-tag">M11 // FINAL BOSS</span>
@@ -5566,7 +5966,7 @@
               <div class="mission-rank-bar hidden" data-mission-rank-bar="11"></div>
             </button>
 
-            <button id="btn-mission-12" type="button" class="mission-card mission-12 hidden" data-mission-desc="キー不要の極限ボス連戦（Rank XVI相当〜）。15秒経過または全撃破で次ウェーブへ進行。Wave 20から通常ボス2体、Wave 40で強化リセット＆UBERボス1体、Wave 60からUBERボス2体！20・40・60の区切りで報酬量が大きく上昇。">
+            <button id="btn-mission-12" type="button" class="mission-card mission-12 hidden" data-mission-desc="キー不要の極限ボス連戦（Rank XVI相当〜）。15秒経過または全撃破で次ウェーブへ進行。Wave 20から通常ボス2体、Wave 40で強化リセット＆UBERボス1体、Wave 60からUBERボス2体。20Wave ごとに報酬量が大きく上昇。">
               <div class="mission-card-top">
                 <div class="mission-title-col">
                   <span class="mission-tag">M12 // ENDLESS PROVING</span>
@@ -5614,7 +6014,7 @@
       <div id="boss-hud" class="hidden">
         <div class="hud-header" style="margin-bottom:3px;">
           <span id="boss-hud-title" class="hud-title">TEST SENTINEL</span>
-          <span id="enemy-break-badge" class="break-badge hidden">BREAK!!</span>
+          <span id="enemy-break-badge" class="break-badge hidden">BREAK</span>
         </div>
         <div class="hud-stack">
           <div class="bar-row">
@@ -5802,7 +6202,6 @@
         <button type="button" class="st-btn" id="btn-st-load-json">JSON読込</button>
         <input type="file" id="st-json-file-input" accept=".json,application/json" class="hidden" />
         <a href="./glossary.html" target="_blank" rel="noopener" class="st-btn" style="text-decoration:none;">用語集</a>
-        <button type="button" class="st-btn" id="btn-st-open-test">テストモード [Shift+D]</button>
         <button type="button" class="st-btn danger" id="btn-st-reset">全リセット</button>
         <button type="button" class="st-btn primary" id="btn-st-close">基地へ戻る [Esc]</button>
       </div>
@@ -5811,7 +6210,7 @@
     <div id="skill-tree-canvas-wrap">
       <canvas id="skillTreeCanvas"></canvas>
       <div class="st-canvas-hint">
-        左クリック: ノード取得 (-1 SP / ★SGノードは -1 SG Pt) ／ 右クリック: 取得解除（要ゴールド） ／ ドラッグ: パン移動 ／ ホイール: ズーム ／ Shift+D: テストモード
+        左クリック: ノード取得 (-1 SP / ★SGノードは -1 SG Pt) ／ 右クリック: 取得解除（要ゴールド） ／ ドラッグ: パン移動 ／ ホイール: ズーム
       </div>
     </div>
 
@@ -5991,9 +6390,26 @@
     <div id="archive-toast-sub" style="font-size:10.5px;color:#9eb8da;">基地の ARCHIVE からいつでも読み返せます</div>
   </div>
 
-  <!-- スキルツリー用ツールチップ＆トースト＆汎用ホバーチップ -->
+  <!-- スキルツリー用ツールチップ＆トースト＆汎用ホバーチップ＆初回誘導吹き出し -->
   <div id="st-tooltip" class="hidden"></div>
   <div id="ui-hover-tooltip" class="hidden"></div>
+  <div id="term-glossary-tooltip" class="hidden"></div>
+  <div id="onboarding-guide-bubble" class="hidden" role="status" aria-live="polite">
+    <span class="ogb-arrow" aria-hidden="true"></span>
+    <div class="ogb-head">
+      <span id="ogb-kicker" class="ogb-kicker">HT-09</span>
+      <button type="button" id="ogb-close" class="ogb-close" title="ガイドを閉じる">×</button>
+    </div>
+    <div id="ogb-title" class="ogb-title hidden"></div>
+    <div id="ogb-body" class="ogb-body"></div>
+  </div>
+  <div id="mod-guide-arrow-item" class="mod-guide-arrow hidden" data-dir="down" aria-hidden="true">
+    <span class="mga-shaft">▼</span>
+  </div>
+  <div id="mod-guide-arrow-slot" class="mod-guide-arrow hidden" data-dir="right" aria-hidden="true">
+    <span class="mga-shaft">▶</span>
+  </div>
+  <div id="sg-guide-arrows-layer" class="hidden" aria-hidden="true"></div>
   <div id="st-toast" class="st-toast"></div>
 
   <!-- テストモードモーダル (Shift + D) -->
@@ -6125,7 +6541,7 @@
           <div class="tm-inline-row">
             <select id="tm-add-affix-id" class="tm-select" style="flex:1;"></select>
             <select id="tm-add-affix-tier" class="tm-select">
-              <option value="1">T1</option><option value="2">T2</option><option value="3">T3</option><option value="4">T4</option><option value="5">T5</option>
+              <option value="0">T0</option><option value="1">T1</option><option value="2">T2</option><option value="3">T3</option><option value="4">T4</option><option value="5">T5</option>
             </select>
             <input type="number" step="0.1" id="tm-add-affix-val" class="tm-input" value="10" style="width:74px;" />
             <button type="button" class="st-btn primary" id="btn-tm-add-affix">補正追加</button>
@@ -6210,6 +6626,9 @@
           <div id="garage-equip-pane" style="display:flex;flex-direction:column;gap:10px;min-height:0;overflow-y:auto;">
             <div class="tm-section-title">EQUIPPED LOADOUT // スロットをクリックして所持装備を切替</div>
             <div id="garage-paperdoll" class="paperdoll-grid"></div>
+            <button type="button" class="st-btn primary" id="btn-open-all-equip" style="width:100%;padding:8px 12px;border-color:#38d9ff;color:#e0f7ff;font-weight:800;" data-tip="二丁拳銃中や機銃不可中でも、近接武器・機銃・フレームを含むすべての所持装備を一覧表示・フィルター・管理できます。">
+              📦 全装備一覧 // EQUIPMENT LIST
+            </button>
             <div id="garage-loadout-box" class="loadout-box"></div>
           </div>
           <div id="garage-stats-pane" class="garage-stats-panel hidden"></div>
@@ -6236,11 +6655,12 @@
               <option value="3">3個以上</option>
               <option value="4">4個以上</option>
               <option value="5">5個以上</option>
-              <option value="6">6個 (激レア)</option>
+              <option value="6">6個</option>
             </select>
             <select id="garage-filter-max-tier" class="mod-filter-select">
               <option value="all">最高ティア: すべて</option>
-              <option value="1">T1 含む</option>
+              <option value="0">T0 含む</option>
+              <option value="1">T1 以上含む</option>
               <option value="2">T2 以上含む</option>
               <option value="3">T3 以上含む</option>
               <option value="4">T4 以上含む</option>
@@ -6268,13 +6688,80 @@
     </div>
   </div>
 
+  <!-- 全装備一覧モーダル（全スロット横断・フィルター・管理） -->
+  <div id="all-equip-modal" class="base-modal-backdrop hidden" style="z-index:96;">
+    <div class="base-modal-card milestone-card-wide" style="max-height:92vh;">
+      <div class="tm-header">
+        <div>
+          <div class="tm-kicker" style="color:#38d9ff">ALL EQUIPMENT // 全スロット横断インベントリ</div>
+          <h2 class="tm-title">EQUIPMENT LIST // 全装備一覧 <span id="alleq-count-pill" style="font-size:12px;color:#8cfaff;font-weight:800;margin-left:8px;"></span></h2>
+        </div>
+        <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+          <button type="button" class="st-btn" id="btn-alleq-toggle-sell">売却モード: OFF</button>
+          <button type="button" class="st-btn" id="btn-alleq-clear-new">NEW一括既読</button>
+          <button type="button" class="st-btn primary" id="btn-alleq-close">ガレージへ戻る [Esc]</button>
+        </div>
+      </div>
+
+      <div class="mod-filter-bar">
+        <input type="text" id="alleq-filter-search" class="mod-filter-input" placeholder="装備名・補正効果で検索..." />
+        <select id="alleq-filter-slot" class="mod-filter-select">
+          <option value="all">種別: すべて</option>
+          <option value="slot:weapon1">武器1（近接・熱）</option>
+          <option value="slot:weapon2">武器2（機銃）</option>
+          <option value="base:saber">セイバー</option>
+          <option value="base:beam">ビーム</option>
+          <option value="base:rifle">ライフル</option>
+          <option value="base:missile_pod">ミサイル</option>
+          <option value="base:pulse_emitter">パルス</option>
+          <option value="slot:wing">翼</option>
+          <option value="slot:booster">ブースター</option>
+          <option value="slot:core">システムコア</option>
+          <option value="unique">★ ユニークのみ</option>
+        </select>
+        <select id="alleq-filter-rank" class="mod-filter-select">
+          <option value="all">ランク: すべて</option>
+        </select>
+        <select id="alleq-filter-affix" class="mod-filter-select">
+          <option value="all">補正: すべて</option>
+        </select>
+        <select id="alleq-filter-tier" class="mod-filter-select">
+          <option value="all">ティア: すべて</option>
+          <option value="0">T0 含む</option>
+          <option value="1">T1 以上含む</option>
+          <option value="2">T2 以上含む</option>
+          <option value="3">T3 以上含む</option>
+          <option value="six">6補正のみ</option>
+        </select>
+        <select id="alleq-sort-select" class="mod-filter-select">
+          <option value="newest">並替: 新着順</option>
+          <option value="tier_asc">並替: 最高ティア順</option>
+          <option value="rank_desc">並替: ランク高い順</option>
+          <option value="affix_desc">並替: 補正数多い順</option>
+          <option value="enhance_desc">並替: 強化値高い順</option>
+        </select>
+      </div>
+
+      <div id="alleq-bulk-sell-bar" class="bulk-sell-bar hidden">
+        <span id="alleq-sell-count-text" style="font-size:11.5px;font-weight:800;color:#ffe4c4;">選択中: 0件 (+$0)</span>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;">
+          <button type="button" class="st-btn" id="btn-alleq-sell-select-filtered">表示中を全選択</button>
+          <button type="button" class="st-btn" id="btn-alleq-sell-clear">選択解除</button>
+          <button type="button" class="st-btn danger" id="btn-alleq-sell-exec">選択した装備を一括売却</button>
+        </div>
+      </div>
+
+      <div id="alleq-list" class="equip-inv-grid" style="max-height:64vh;"></div>
+    </div>
+  </div>
+
   <!-- ミッションキー管理モーダル -->
   <div id="key-modal" class="base-modal-backdrop hidden">
     <div class="base-modal-card milestone-card-wide">
       <div class="tm-header">
         <div>
           <div class="tm-kicker" style="color:#c084fc">ENDGAME KEYS // ミッションキー管理</div>
-          <h2 class="tm-title">MISSION KEYS // キー選択・挿入（消費されません）</h2>
+          <h2 class="tm-title">MISSION KEYS // キー選択・挿入</h2>
         </div>
         <div style="display:flex;gap:8px;align-items:center;">
           <button type="button" class="st-btn" id="btn-open-key-tutorial" data-tip="ミッションキーの仕様・ドロップルールを確認します。">? キー解説</button>
@@ -6283,11 +6770,17 @@
       </div>
       <div class="mod-filter-bar">
         <select id="key-filter-mission" class="mod-filter-select">
-          <option value="0">ミッション: すべて</option>
+          <option value="0">対応ミッション: すべて</option>
           <option value="1">M1 殲滅</option><option value="2">M2 センチネル</option><option value="3">M3 ミサイルマン</option>
           <option value="4">M4 破壊</option><option value="5">M5 ヒーター</option><option value="6">M6 スティール</option>
           <option value="7">M7 耐久</option><option value="8">M8 ツイン</option><option value="9">M9 占領</option>
           <option value="10">M10 コンプレッサー</option><option value="11">M11 最終ボス</option>
+        </select>
+        <select id="key-filter-rank" class="mod-filter-select">
+          <option value="all">ランク: すべて</option>
+        </select>
+        <select id="key-filter-mod" class="mod-filter-select">
+          <option value="all">補正: すべて</option>
         </select>
         <select id="key-sort-select" class="mod-filter-select">
           <option value="rank_desc">並替: ランク高い順</option>
@@ -6307,24 +6800,24 @@
       <div class="tm-header">
         <div>
           <div class="tm-kicker" style="color:#f472b6">RANK III UNLOCKED // CRAFTING SYSTEM</div>
-          <h2 class="tm-title">🧩 パッチターミナル解放！</h2>
+          <h2 class="tm-title">🧩 パッチターミナル解放</h2>
         </div>
-        <button type="button" class="st-btn primary" id="btn-patch-tut-close">OK [Esc]</button>
+        <button type="button" class="st-btn primary" id="btn-patch-tut-close">閉じる [Esc / Enter]</button>
       </div>
       <div style="font-size:12.5px;line-height:1.68;color:#dbeafe;display:flex;flex-direction:column;gap:8px;">
         <div style="padding:9px 12px;border-radius:8px;background:rgba(244,114,182,0.14);border:1px solid #f472b6;">
-          <strong style="color:#fbcfe8;">Rank III 制覇おめでとうございます！</strong><br>
+          <strong style="color:#fbcfe8;">Rank III 全区画制覇を確認。</strong><br>
           基地に <strong>「PATCH TERMINAL」</strong> が解放され、以降ミッションで全5種のクラフト素材<strong>「パッチ」</strong>がドロップするようになりました。
         </div>
         <div style="padding:9px 12px;border-radius:8px;background:rgba(14,26,46,0.9);border:1px solid #2b4770;display:flex;flex-direction:column;gap:4px;">
-          <div><b style="color:#38d9ff;">🔧 修正パッチ</b>：補正1つの種類をティア維持で変更（確定）</div>
-          <div><b style="color:#34d399;">🎛 調整パッチ</b>：補正1つの数値を同ティア内で再抽選（確定）</div>
-          <div><b style="color:#ffe066;">⬆ 改善パッチ</b>：補正1つのティアを1段階昇格（T5→T1）</div>
-          <div><b style="color:#c084fc;">➕ 追加パッチ</b>：装備の補正枠を+1追加（最大6個）</div>
-          <div><b style="color:#f472b6;">🧩 増設パッチ</b>：武器のMOD3行目を開放（最大3×4＝12枠）</div>
+          <div><b style="color:#38d9ff;">🔧 修正パッチ</b>：補正1つの種類をティア維持で変更</div>
+          <div><b style="color:#34d399;">🎛 調整パッチ</b>：補正1つの数値を同ティア内で再抽選</div>
+          <div><b style="color:#ffe066;">⬆ 改善パッチ</b>：確率で選択した補正のティアを1段階上昇させる。低ティアほど成功しやすい。ティア1まで上昇させることができる。</div>
+          <div><b style="color:#c084fc;">➕ 追加パッチ</b>：確率で装備の補正を1つ増やす。補正が少ないほど成功しやすい。最大6つまで増やすことができる。</div>
+          <div><b style="color:#f472b6;">🧩 増設パッチ</b>：確率で武器のMOD装備枠を1枠増やす。枠が少ないほど成功しやすい。最大12枠まで増やすことができる。</div>
         </div>
         <div style="font-size:11.5px;color:#6ee7b7;font-weight:800;">
-          ※ 失敗しても装備や既存補正は消滅・劣化しません。理想装備の仕上げに活用しましょう！
+          ※ 失敗しても装備や既存補正は消滅・劣化しません。
         </div>
       </div>
     </div>
@@ -6336,28 +6829,28 @@
       <div class="tm-header">
         <div>
           <div class="tm-kicker" style="color:#ffe066">ENDGAME UNLOCKED // TUTORIAL</div>
-          <h2 class="tm-title">★ エンドゲーム解放：ミッションキー解説 ★</h2>
+          <h2 class="tm-title">エンドゲーム解放：ミッションキー解説</h2>
         </div>
-        <button type="button" class="st-btn primary" id="btn-key-tut-close">理解した！ [Esc]</button>
+        <button type="button" class="st-btn primary" id="btn-key-tut-close">閉じる [Esc / Enter]</button>
       </div>
       <div style="font-size:13px;line-height:1.7;color:#dbeafe;display:flex;flex-direction:column;gap:9px;">
         <div style="padding:10px 12px;border-radius:8px;background:rgba(192,132,252,0.14);border:1px solid #c084fc;">
-          <strong style="color:#f3e8ff;">1. ミッションキーの入手と挿入（消費なし！）</strong><br>
-          M11をクリアすると<strong>「M1キー I」</strong>が確定ドロップします。基地のキー挿入スロットにキーをセットして対応ミッションへ出撃しましょう。キーは出撃しても<strong>消費されません</strong>。
+          <strong style="color:#f3e8ff;">1. ミッションキーの入手と挿入（消費なし）</strong><br>
+          M11をクリアすると<strong>「M1キー I」</strong>が確定ドロップします。基地のキー挿入スロットにキーをセットして対応ミッションへ出撃してください。キーは出撃しても<strong>消費されません</strong>。
         </div>
         <div style="padding:10px 12px;border-radius:8px;background:rgba(56,217,255,0.1);border:1px solid #38d9ff;">
           <strong style="color:#8cfaff;">2. ランク I 〜 XVI と上位キーの入手</strong><br>
-          キーを挿入すると敵のライフ・ダメージ・出現上限・出現数が<strong>二次関数的に上昇</strong>します。キー付きミッションでは別ミッションのキーや<strong>現在ランク+1</strong>のキーがドロップする可能性が生まれます。<br>
-          特に<strong>M9（占領）</strong>で占領を達成すると、<strong>確定で1個以上のキーがドロップ</strong>します！
+          キーを挿入すると敵のライフ・ダメージ・出現上限・出現数が<strong>ランクに応じて大きく上昇</strong>します。キー付きミッションでは別ミッションのキーや<strong>現在ランク+1</strong>のキーがドロップする可能性が生まれます。<br>
+          特に<strong>M9（占領）</strong>で占領を達成すると、<strong>確定で1個以上のキーがドロップ</strong>します。
         </div>
         <div style="padding:10px 12px;border-radius:8px;background:rgba(251,191,36,0.12);border:1px solid #fbbf24;">
           <strong style="color:#ffe066;">3. キー補正（不利＋有利ペア）と補正付き装備ドロップ</strong><br>
           キーには最大3つの補正が付き、各補正は<strong>「不利な側面（敵強化）」と「有利な側面（ドロップ増・報酬増・自機強化）」</strong>を必ず1つずつ持ちます。<br>
-          また、キー挿入ミッションでは<strong>1〜6個の補正（ティア5〜ティア1）が付いた装備</strong>（武器1・武器2・翼・ブースター・システムコア）がドロップするようになります！
+          また、キー挿入ミッションでは<strong>1〜6個の補正（ティア5〜ティア1）が付いた装備</strong>（武器1・武器2・翼・ブースター・システムコア）がドロップするようになります。
         </div>
         <div style="padding:10px 12px;border-radius:8px;background:rgba(52,211,153,0.12);border:1px solid #34d399;">
           <strong style="color:#6ee7b7;">4. マイルストーン ＆ ショップ拡張</strong><br>
-          ショップに<strong>「MOD販売」</strong>が解放されました！さらにランクI〜XVIのM1〜M11を全制覇していくことで、<strong>武器強化機能・強化上限解放・ロードアウト枠・スターゲイザーPt</strong>などのマイルストーン報酬がアンロックされます。
+          ショップに<strong>「MOD販売」</strong>が解放されました。さらにランクI〜XVIのM1〜M11を全制覇していくことで、<strong>武器強化機能・強化上限解放・ロードアウト枠・スターゲイザーPt</strong>などのマイルストーン報酬がアンロックされます。
         </div>
       </div>
     </div>
@@ -6378,10 +6871,11 @@
         <button type="button" class="st-btn primary" id="btn-pause-resume">ゲームに戻る [Esc]</button>
         <button type="button" class="st-btn" id="btn-pause-retry">ミッションをリトライ</button>
         <button type="button" class="st-btn danger" id="btn-pause-base">基地へ帰還</button>
+        <button type="button" class="st-btn" id="btn-pause-open-options">⚙ オプション</button>
       </div>
 
       <div style="display:flex;flex-direction:column;gap:6px;">
-        <div class="tm-section-title">AUDIO // サウンド</div>
+        <div class="tm-section-title" style="margin-top:4px;">AUDIO // サウンド</div>
         <div class="pause-slider-row">
           <span>マスター音量</span>
           <div class="pause-slider-ctrl">
@@ -6405,12 +6899,38 @@
             <span id="val-pause-bgm-vol" class="pause-val-pill">70%</span>
           </div>
         </div>
+      </div>
+
+      <div style="display:flex;gap:8px;flex-wrap:wrap;">
+        <button type="button" class="st-btn primary" id="btn-pause-open-controls" style="flex:1;">📖 操作ガイド</button>
+        <a href="./glossary.html" target="_blank" rel="noopener" class="st-btn" style="flex:1;text-align:center;text-decoration:none;">用語集</a>
+      </div>
+    </div>
+  </div>
+
+  <!-- オプション設定モーダル（Escメニューから開く） -->
+  <div id="options-modal" class="base-modal-backdrop hidden">
+    <div class="base-modal-card pause-menu-card" style="max-width:480px;">
+      <div class="tm-header">
+        <div>
+          <div class="tm-kicker" style="color:#6ef7ff">OPTIONS // オプション</div>
+          <h2 class="tm-title">OPTIONS // 設定</h2>
+        </div>
+        <button type="button" class="st-btn primary" id="btn-options-close">戻る [Esc]</button>
+      </div>
+
+      <div style="display:flex;flex-direction:column;gap:6px;">
+        <div class="tm-section-title">LANGUAGE // 言語</div>
+        <div class="pause-setting-row">
+          <span data-i18n="pause.language">表示言語</span>
+          <select id="sel-pause-lang" data-lang-select class="tm-select" style="min-width:120px;padding:4px 8px;font-size:12px;cursor:pointer;"></select>
+        </div>
 
         <div class="tm-section-title" style="margin-top:4px;">VISIBILITY &amp; CAMERA // 視認性・カメラ</div>
         <div class="pause-slider-row">
           <span>味方エフェクト透明度</span>
           <div class="pause-slider-ctrl">
-            <input type="range" id="range-pause-ally-alpha" class="pause-range" min="25" max="100" step="5" value="100" />
+            <input type="range" id="range-pause-ally-alpha" class="pause-range" min="0" max="100" step="5" value="100" />
             <span id="val-pause-ally-alpha" class="pause-val-pill">100%</span>
           </div>
         </div>
@@ -6437,6 +6957,10 @@
 
         <div class="tm-section-title" style="margin-top:4px;">MOD &amp; CONTROLS // 整理・操作</div>
         <div class="pause-setting-row">
+          <span>ユニークアイテムを自動で保護</span>
+          <button type="button" class="st-btn primary" id="btn-pause-toggle-auto-protect-unique" style="min-width:74px;">ON</button>
+        </div>
+        <div class="pause-setting-row">
           <span>同種・同形状MOD自動売却</span>
           <button type="button" class="st-btn" id="btn-pause-toggle-autosell-mod" style="min-width:74px;">OFF</button>
         </div>
@@ -6452,12 +6976,6 @@
           <span>キーボード／パッド操作変更</span>
           <button type="button" class="st-btn primary" id="btn-pause-open-keybind" style="min-width:110px;">⌨ キーコンフィグ</button>
         </div>
-      </div>
-
-      <div style="display:flex;gap:8px;flex-wrap:wrap;">
-        <button type="button" class="st-btn primary" id="btn-pause-open-controls" style="flex:1;">📖 操作ガイド</button>
-        <a href="./glossary.html" target="_blank" rel="noopener" class="st-btn" style="flex:1;text-align:center;text-decoration:none;">用語集</a>
-        <button type="button" class="st-btn" id="btn-pause-open-test" style="flex:1;">テストモード</button>
       </div>
     </div>
   </div>
@@ -6502,7 +7020,7 @@
             <text x="137" y="116" text-anchor="middle" fill="#fff" font-size="14" font-weight="900">S</text>
             <rect x="164" y="92" width="42" height="38" rx="7" fill="url(#keyAct)" stroke="#38d9ff" stroke-width="1.8"/>
             <text x="185" y="116" text-anchor="middle" fill="#fff" font-size="14" font-weight="900">D</text>
-            <text x="137" y="36" text-anchor="middle" fill="#6ef7ff" font-size="11" font-weight="900">移動 (8方向)</text>
+            <text x="137" y="36" text-anchor="middle" fill="#6ef7ff" font-size="11" font-weight="900">移動</text>
 
             <!-- R key -->
             <rect x="218" y="48" width="42" height="38" rx="7" fill="#13332a" stroke="#34d399" stroke-width="1.8"/>
@@ -6716,11 +7234,11 @@
       <div style="display:flex;gap:8px;align-items:center;justify-content:space-between;flex-wrap:wrap;border-bottom:1px solid #1e3354;padding-bottom:8px;">
         <div style="display:flex;gap:6px;flex-wrap:wrap;">
           <button type="button" class="shop-tab-btn active" id="btn-rc-menu-records">📊 RECORDS // 戦績レコード</button>
-          <button type="button" class="shop-tab-btn" id="btn-rc-menu-collection">★ COLLECTION // コレクション</button>
+          <button type="button" class="shop-tab-btn" id="btn-rc-menu-collection">COLLECTION // コレクション</button>
         </div>
         <div id="collection-subbar" class="hidden" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
           <div style="display:flex;gap:6px;">
-            <button type="button" class="shop-tab-btn active" id="btn-col-tab-uniques">★ 黄金ユニーク図鑑</button>
+            <button type="button" class="shop-tab-btn active" id="btn-col-tab-uniques">★ ユニーク図鑑</button>
             <button type="button" class="shop-tab-btn" id="btn-col-tab-bosses">☠ 試験官ファイル</button>
           </div>
           <span id="collection-progress-text" style="font-size:12px;font-weight:800;color:#fde68a;font-family:Consolas,monospace;">0 / 0</span>
@@ -6785,6 +7303,39 @@
     </div>
   </div>
 
+  <div id="gp-nav-hint" class="hidden" aria-hidden="true"></div>
+
+  <script src="./src/i18n.js"></script>
+  <script src="./src/data/locales/en_ui.js"></script>
+  <script src="./src/data/locales/en_systems.js"></script>
+  <script src="./src/data/locales/en_skilltree.js"></script>
+  <script src="./src/data/locales/en_story.js"></script>
+  <script src="./src/data/locales/en_glossary.js"></script>
+  <script src="./src/data/locales/zh-CN_ui.js"></script>
+  <script src="./src/data/locales/zh-CN_systems.js"></script>
+  <script src="./src/data/locales/zh-CN_skilltree.js"></script>
+  <script src="./src/data/locales/zh-CN_story.js"></script>
+  <script src="./src/data/locales/zh-CN_glossary.js"></script>
+  <script src="./src/data/locales/zh-TW_ui.js"></script>
+  <script src="./src/data/locales/zh-TW_systems.js"></script>
+  <script src="./src/data/locales/zh-TW_skilltree.js"></script>
+  <script src="./src/data/locales/zh-TW_story.js"></script>
+  <script src="./src/data/locales/zh-TW_glossary.js"></script>
+  <script src="./src/data/locales/ko_ui.js"></script>
+  <script src="./src/data/locales/ko_systems.js"></script>
+  <script src="./src/data/locales/ko_skilltree.js"></script>
+  <script src="./src/data/locales/ko_story.js"></script>
+  <script src="./src/data/locales/ko_glossary.js"></script>
+  <script src="./src/data/locales/de_ui.js"></script>
+  <script src="./src/data/locales/de_systems.js"></script>
+  <script src="./src/data/locales/de_skilltree.js"></script>
+  <script src="./src/data/locales/de_story.js"></script>
+  <script src="./src/data/locales/de_glossary.js"></script>
+  <script src="./src/data/locales/fr_ui.js"></script>
+  <script src="./src/data/locales/fr_systems.js"></script>
+  <script src="./src/data/locales/fr_skilltree.js"></script>
+  <script src="./src/data/locales/fr_story.js"></script>
+  <script src="./src/data/locales/fr_glossary.js"></script>
   <script src="./src/effects.js"></script>
   <script src="./src/bullet.js"></script>
   <script src="./src/data/skillTreeData.js"></script>
@@ -6793,6 +7344,7 @@
   <script src="./src/modSystem.js"></script>
   <script src="./src/progression.js"></script>
   <script src="./src/endgameSystem.js"></script>
+  <script src="./src/termTooltip.js"></script>
   <script src="./src/endgameUI.js"></script>
   <script src="./src/skillTreeUI.js"></script>
   <script src="./src/player.js"></script>

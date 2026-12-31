@@ -9,7 +9,7 @@ const SAVE_KEY = 'danmaku_proto_skill_save_v1';
 const SKILL_THEMES = {
   gun_dodge: { label: '機銃 / 回避', primary: '#38d9ff', fill: '#0b2336', dual: null },
   melee_parry: { label: '近接 / パリィ', primary: '#ff8a3d', fill: '#331713', dual: null },
-  dot_sustain: { label: 'DoT / 耐久 / 回復', primary: '#34d399', fill: '#132a27', dual: null },
+  dot_sustain: { label: '継続ダメージ / 耐久 / 回復', primary: '#34d399', fill: '#132a27', dual: null },
   boundary_12: { label: '境界軸 12時', primary: '#5eead4', fill: '#112633', dual: ['#38d9ff', '#a855f7'] },
   boundary_4: { label: '境界軸 4時', primary: '#fbbf24', fill: '#262128', dual: ['#38d9ff', '#ff6b4a'] },
   boundary_8: { label: '境界軸 8時', primary: '#c084fc', fill: '#291a2d', dual: ['#ff6b4a', '#34d399'] },
@@ -41,7 +41,7 @@ const ATTRIBUTE_DEFS = {
   drive: {
     key: 'drive',
     label: '駆動',
-    desc: '5ごとに最大エネルギー+5 / 10ごとにエネルギー回復効率1%増加',
+    desc: '5ごとに最大エネルギー+5 / 10ごとにエネルギー回復量1%増加',
   },
   circ: {
     key: 'circ',
@@ -235,7 +235,7 @@ function createEmptySkillStats() {
     meleeCritChance: createBucket(), // 近接限定クリティカル確率（CL-07-04等）
     critMultiplier: createBucket(), // クリティカル倍率（基礎150% + inc/flat、more乗算）
     damageReductionPenPct: 0, // 敵のダメージ軽減率を減算貫通（0未満も可能）
-    corrosionChancePct: 0, // ヒット時、確率で腐食（敵ダメージ軽減率を1/2に除算）を付与
+    corrosionPct: 0, // ヒット時、その%分敵の正のダメージ軽減率を除算（割合減少・4秒持続）
 
     // 外周クラスター新規システム（条件付きクリ・ブレイク・体幹・チャージ・変換・熱・回避）
     breakMultLocked100: false, // CL-44-06: 対ブレイク倍率は100%になる
@@ -988,7 +988,7 @@ function parseMeritTextToModifiers(meritText) {
       mods.push({ prop: targetProp, mode: 'max', value: Number(m[1]) / 100, label: line });
       continue;
     }
-    m = line.match(/最大ライフに対する増減が[、,\s]*(\d+(?:\.\d+)?)\s*%\s*の割合ですべてのダメージにも影響/);
+    m = line.match(/最大ライフに対する(?:増減|増加と減少)が[、,\s]*(\d+(?:\.\d+)?)\s*%\s*の割合ですべてのダメージにも影響/);
     if (m) {
       mods.push({ prop: 'maxHpToAllDamageRatioPct', mode: 'add', value: Number(m[1]), label: line });
       continue;
@@ -1113,7 +1113,7 @@ function parseMeritTextToModifiers(meritText) {
       continue;
     }
 
-    m = line.match(/(\d+(?:\.\d+)?)\s*%\s*の確率で弾薬を消費しない/);
+    m = line.match(/(\d+(?:\.\d+)?)\s*%\s*の確率で(?:弾薬|弾丸)を消費しない/);
     if (m) {
       mods.push({ prop: 'freeAmmoChancePct', mode: 'add', value: Number(m[1]), label: line });
       continue;
@@ -1191,7 +1191,7 @@ function parseMeritTextToModifiers(meritText) {
       mods.push({ prop: 'hitProcDrBonusPct', mode: 'max', value: Number(m[2]), label: `被弾時軽減ボーナス +${m[2]}%` });
       continue;
     }
-    m = line.match(/^DoTによるダメージ軽減\s*\+\s*(\d+(?:\.\d+)?)\s*%/i);
+    m = line.match(/^(?:DoT|継続ダメージ)によるダメージ軽減\s*\+\s*(\d+(?:\.\d+)?)\s*%/i);
     if (m) {
       mods.push({ prop: 'dotDmgReductionPct', mode: 'add', value: Number(m[1]), label: line });
       continue;
@@ -1234,7 +1234,7 @@ function parseMeritTextToModifiers(meritText) {
       mods.push({ prop: 'circBonusHpPer5', mode: 'add', value: Number(m[1]), label: line });
       continue;
     }
-    m = line.match(/最大ライフに対する増減が[、,\s]*(\d+(?:\.\d+)?)\s*%\s*の割合ですべての攻撃範囲にも影響/);
+    m = line.match(/最大ライフに対する(?:増減|増加と減少)が[、,\s]*(\d+(?:\.\d+)?)\s*%\s*の割合ですべての攻撃範囲にも影響/);
     if (m) {
       mods.push({ prop: 'maxHpToAreaRatioPct', mode: 'add', value: Number(m[1]), label: line });
       continue;
@@ -1494,7 +1494,7 @@ function parseMeritTextToModifiers(meritText) {
     }
     m = line.match(/^ヒット時[、,\s]*腐食\s*(\d+(?:\.\d+)?)\s*%/);
     if (m) {
-      mods.push({ prop: 'corrosionChancePct', mode: 'add', value: Number(m[1]), label: line });
+      mods.push({ prop: 'corrosionPct', mode: 'add', value: Number(m[1]), label: line });
       continue;
     }
 
@@ -1669,17 +1669,17 @@ function parseMeritTextToModifiers(meritText) {
       mods.push({ prop: 'enemyAilmentThresholdLessPct', mode: 'add', value: Number(m[1]), label: line });
       continue;
     }
-    m = line.match(/回避クールダウン効率に対する増減が[、,\s]*(\d+(?:\.\d+)?)\s*%\s*の割合で最大ライフにも影響/);
+    m = line.match(/回避クールダウン効率に対する(?:増減|増加と減少)が[、,\s]*(\d+(?:\.\d+)?)\s*%\s*の割合で最大ライフにも影響/);
     if (m) {
       mods.push({ prop: 'dodgeCdToMaxHpRatioPct', mode: 'add', value: Number(m[1]), label: line });
       continue;
     }
-    m = line.match(/移動速度に対する増減が[、,\s]*(\d+(?:\.\d+)?)\s*%\s*の割合ですべての攻撃速度にも影響/);
+    m = line.match(/移動速度に対する(?:増減|増加と減少)が[、,\s]*(\d+(?:\.\d+)?)\s*%\s*の割合ですべての攻撃速度にも影響/);
     if (m) {
       mods.push({ prop: 'moveSpeedToAttackSpeedRatioPct', mode: 'add', value: Number(m[1]), label: line });
       continue;
     }
-    m = line.match(/最大エネルギーに対する増減が[、,\s]*(\d+(?:\.\d+)?)\s*%\s*の割合でリロード速度にも影響/);
+    m = line.match(/最大エネルギーに対する(?:増減|増加と減少)が[、,\s]*(\d+(?:\.\d+)?)\s*%\s*の割合でリロード速度にも影響/);
     if (m) {
       mods.push({ prop: 'maxEnergyToReloadRatioPct', mode: 'add', value: Number(m[1]), label: line });
       continue;
@@ -1736,7 +1736,7 @@ function parseMeritTextToModifiers(meritText) {
       mods.push({ prop: 'burningEnemyPostureMorePct', mode: 'add', value: Number(m[1]), label: line });
       continue;
     }
-    m = line.match(/敵をブレイクさせた(?:とき|時)[、,\s]*その敵に現在与えている熱ダメージの\s*(\d+(?:\.\d+)?)\s*秒分を即座に爆発ダメージ/);
+    m = line.match(/敵をブレイクさせた(?:とき|時)[、,\s]*その敵に現在与えている熱ダメージの\s*(\d+(?:\.\d+)?)\s*秒分を即座に(?:爆破|爆発)ダメージ/);
     if (m) {
       mods.push({ prop: 'breakHeatDetonateSec', mode: 'add', value: Number(m[1]), label: line });
       continue;
@@ -2023,8 +2023,8 @@ function parseMeritTextToModifiers(meritText) {
       continue;
     }
 
-    // エネルギー回復効率
-    m = line.match(new RegExp(`エネルギー回復(?:効率|速度)\\s*(\\d+(?:\\.\\d+)?)\\s*%\\s*${VERB}`));
+    // エネルギー回復量（旧：効率/速度も互換受理）
+    m = line.match(new RegExp(`エネルギー回復(?:量|効率|速度)\\s*(\\d+(?:\\.\\d+)?)\\s*%\\s*${VERB}`));
     if (m) {
       const op = verbToOp(m[2]);
       mods.push({ bucket: 'energyRegen', kind: op.kind, value: op.sign * Number(m[1]), label: line });
@@ -2534,7 +2534,11 @@ class SkillTreeManager {
     }
   }
 
-  _save() {
+  _flushSave() {
+    if (this._saveTimer) {
+      clearTimeout(this._saveTimer);
+      this._saveTimer = null;
+    }
     try {
       localStorage.setItem(
         SAVE_KEY,
@@ -2547,6 +2551,25 @@ class SkillTreeManager {
     } catch {
       // ignore
     }
+  }
+
+  flushSave() {
+    if (this._saveTimer) this._flushSave();
+  }
+
+  _save(immediate = false) {
+    if (immediate || typeof setTimeout !== 'function') {
+      this._flushSave();
+      return;
+    }
+    if (!this._unloadHookBound && typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+      this._unloadHookBound = true;
+      window.addEventListener('beforeunload', () => {
+        if (this._saveTimer) this._flushSave();
+      });
+    }
+    if (this._saveTimer) clearTimeout(this._saveTimer);
+    this._saveTimer = setTimeout(() => this._flushSave(), 200);
   }
 
   // ---- スターゲイザー＆排他スタート関連API ----
@@ -3264,6 +3287,7 @@ class SkillTreeManager {
   }
 
   getActiveSummaryLines(stats = this.computeStats(), levelHpBonus = 0) {
+    const tr = NS.tr || ((ja) => ja);
     const lines = [];
     const pushIf = (cond, label, value, accent = 'cyan') => {
       if (cond) lines.push({ label, value, accent });
@@ -3271,8 +3295,8 @@ class SkillTreeManager {
     const fmtBucket = (b) => {
       const parts = [];
       if (b.flat !== 0) parts.push(`${b.flat > 0 ? '+' : ''}${b.flat}`);
-      if (b.inc !== 0) parts.push(`${b.inc > 0 ? '+' : ''}${b.inc}% 加算`);
-      if (Math.abs(b.more - 1) > 0.0001) parts.push(`x${b.more.toFixed(2)} 乗算`);
+      if (b.inc !== 0) parts.push(`${b.inc > 0 ? '+' : ''}${b.inc}% ${tr('加算', 'inc')}`);
+      if (Math.abs(b.more - 1) > 0.0001) parts.push(`x${b.more.toFixed(2)} ${tr('乗算', 'more')}`);
       return parts.join(' / ');
     };
     const hasBucket = (b) => b && (b.flat !== 0 || b.inc !== 0 || Math.abs(b.more - 1) > 0.0001);
@@ -3281,275 +3305,277 @@ class SkillTreeManager {
     const { calc, drive, circ } = stats.attributes;
     pushIf(
       calc > 0,
-      '演算 (右上)',
-      `${calc} (回避クールダウン効率+${Math.floor(calc / 5)}% / 全攻撃速度+${Math.floor(calc / 10)}%)`,
+      tr('演算 (右上)', 'Calculation (Top-Right)'),
+      tr('{0} (回避クールダウン効率+{1}% / 全攻撃速度+{2}%)', '{0} (Dodge CD Eff +{1}% / All Atk Spd +{2}%)', [calc, Math.floor(calc / 5), Math.floor(calc / 10)]),
       'cyan'
     );
     pushIf(
       drive > 0,
-      '駆動 (下)',
-      `${drive} (最大エネルギー+${Math.floor(drive / 5) * 5} / エネルギー回復効率+${Math.floor(drive / 10)}%)`,
+      tr('駆動 (下)', 'Drive (Bottom)'),
+      tr('{0} (最大エネルギー+{1} / エネルギー回復量+{2}%)', '{0} (Max Energy +{1} / EN Regen +{2}%)', [drive, Math.floor(drive / 5) * 5, Math.floor(drive / 10)]),
       'amber'
     );
     pushIf(
       circ > 0,
-      '循環 (左上)',
-      `${circ} (最大ライフ+${Math.floor(circ / 5) * 5} / 体幹ダメージ+${Math.floor(circ / 10)}%)`,
+      tr('循環 (左上)', 'Circulation (Top-Left)'),
+      tr('{0} (最大ライフ+{1} / 体幹ダメージ+{2}%)', '{0} (Max Life +{1} / Posture Dmg +{2}%)', [circ, Math.floor(circ / 5) * 5, Math.floor(circ / 10)]),
       'green'
     );
 
     const baseHp = (NS.PLAYER_CONFIG ? NS.PLAYER_CONFIG.maxHp : 100) + levelHpBonus;
     const effHp = Math.round(evalBucket(baseHp, stats.maxHp, 1));
-    pushIf(hasBucket(stats.maxHp) || levelHpBonus > 0, '最大ライフ', `${effHp} (${fmtBucket(stats.maxHp) || 'Lv補正'})`, 'green');
+    pushIf(hasBucket(stats.maxHp) || levelHpBonus > 0, tr('最大ライフ', 'Max Life'), `${effHp} (${fmtBucket(stats.maxHp) || tr('Lv補正', 'Lv Bonus')})`, 'green');
 
     const baseEn = NS.PLAYER_CONFIG ? NS.PLAYER_CONFIG.maxEnergy : 100;
     const effEn = stats.bloodMagic ? 0 : Math.round(evalBucket(baseEn, stats.maxEnergy, 0));
-    pushIf(hasBucket(stats.maxEnergy) || stats.bloodMagic, '最大エネルギー', stats.bloodMagic ? '0 (ライフ消費)' : `${effEn} (${fmtBucket(stats.maxEnergy)})`, 'cyan');
+    pushIf(hasBucket(stats.maxEnergy) || stats.bloodMagic, tr('最大エネルギー', 'Max Energy'), stats.bloodMagic ? tr('0 (ライフ消費)', '0 (Spends Life)') : `${effEn} (${fmtBucket(stats.maxEnergy)})`, 'cyan');
 
-    pushIf(hasBucket(stats.energyRegen), 'エネルギー回復効率', fmtBucket(stats.energyRegen), 'cyan');
-    pushIf(stats.energyRegenPctPerSec > 0, 'エネルギー自動回復', `毎秒 +${stats.energyRegenPctPerSec}%`, 'cyan');
-    pushIf(hasBucket(stats.energyCost), '全エネルギー消費', fmtBucket(stats.energyCost), 'cyan');
-    pushIf(stats.freeEnergyChancePct > 0, 'エネルギー無消費確率', `${stats.freeEnergyChancePct}%`, 'cyan');
+    pushIf(hasBucket(stats.energyRegen), tr('エネルギー回復量', 'Energy Regen'), fmtBucket(stats.energyRegen), 'cyan');
+    pushIf(stats.energyRegenPctPerSec > 0, tr('エネルギー自動回復', 'Energy Auto-Regen'), tr('毎秒 +{0}%', '+{0}%/s', [stats.energyRegenPctPerSec]), 'cyan');
+    pushIf(hasBucket(stats.energyCost), tr('全エネルギー消費', 'All Energy Cost'), fmtBucket(stats.energyCost), 'cyan');
+    pushIf(stats.freeEnergyChancePct > 0, tr('エネルギー無消費確率', 'Free Energy Chance'), `${stats.freeEnergyChancePct}%`, 'cyan');
 
-    pushIf(hasBucket(stats.allDamage), 'すべてのダメージ', fmtBucket(stats.allDamage), 'amber');
-    pushIf(hasBucket(stats.allAttackSpeed), 'すべての攻撃速度', fmtBucket(stats.allAttackSpeed), 'cyan');
-    pushIf(hasBucket(stats.allAttackArea), 'すべての攻撃範囲', fmtBucket(stats.allAttackArea), 'cyan');
-    pushIf(hasBucket(stats.moveSpeed), '移動速度', fmtBucket(stats.moveSpeed), 'cyan');
+    pushIf(hasBucket(stats.allDamage), tr('すべてのダメージ', 'All Damage'), fmtBucket(stats.allDamage), 'amber');
+    pushIf(hasBucket(stats.allAttackSpeed), tr('すべての攻撃速度', 'All Attack Speed'), fmtBucket(stats.allAttackSpeed), 'cyan');
+    pushIf(hasBucket(stats.allAttackArea), tr('すべての攻撃範囲', 'All Attack Area'), fmtBucket(stats.allAttackArea), 'cyan');
+    pushIf(hasBucket(stats.moveSpeed), tr('移動速度', 'Move Speed'), fmtBucket(stats.moveSpeed), 'cyan');
 
-    pushIf(hasBucket(stats.meleeDamage), '近接ダメージ', fmtBucket(stats.meleeDamage), 'amber');
-    pushIf(hasBucket(stats.gunDamage), '機銃ダメージ (全般)', fmtBucket(stats.gunDamage), 'cyan');
-    pushIf(hasBucket(stats.rifleDamage), 'ライフルダメージ', fmtBucket(stats.rifleDamage), 'cyan');
-    pushIf(hasBucket(stats.missileDamage), 'ミサイルダメージ', fmtBucket(stats.missileDamage), 'amber');
-    pushIf(hasBucket(stats.pulseDamage), 'パルスダメージ', fmtBucket(stats.pulseDamage), 'cyan');
-    pushIf(hasBucket(stats.gunAttackSpeed), '機銃攻撃速度', fmtBucket(stats.gunAttackSpeed), 'cyan');
-    pushIf(hasBucket(stats.gunRange), '機銃射程', fmtBucket(stats.gunRange), 'cyan');
-    pushIf(hasBucket(stats.gunArea), '機銃攻撃範囲', fmtBucket(stats.gunArea), 'cyan');
-    pushIf(hasBucket(stats.pulseArea), 'パルス攻撃範囲', fmtBucket(stats.pulseArea), 'cyan');
-    pushIf(hasBucket(stats.allProjectileSpeed), 'すべての弾速', fmtBucket(stats.allProjectileSpeed), 'cyan');
-    pushIf(hasBucket(stats.rifleBulletSpeed), 'ライフル弾速', fmtBucket(stats.rifleBulletSpeed), 'cyan');
-    pushIf(hasBucket(stats.missileHoming), 'ミサイル誘導性能', fmtBucket(stats.missileHoming), 'amber');
-    pushIf(hasBucket(stats.magazineSize), 'マガジンサイズ', fmtBucket(stats.magazineSize), 'cyan');
-    pushIf(hasBucket(stats.reloadSpeed), 'リロード速度', fmtBucket(stats.reloadSpeed), 'cyan');
-    pushIf(stats.freeAmmoChancePct > 0, '弾薬無消費確率', `${stats.freeAmmoChancePct}%`, 'cyan');
-    pushIf(stats.instantReloadChancePct > 0, '即時リロード確率', `${stats.instantReloadChancePct}%`, 'cyan');
-    pushIf(stats.ammoOnMeleePct > 0, '近接時弾丸生成', `最大マガジンの ${stats.ammoOnMeleePct}%`, 'cyan');
-    pushIf(stats.ammoOnParryPct > 0, 'パリィ時弾丸生成', `最大マガジンの ${stats.ammoOnParryPct}%`, 'cyan');
-    pushIf(stats.ammoOnDodgeEvadePct > 0, '回避時弾丸生成', `最大マガジンの ${stats.ammoOnDodgeEvadePct}%`, 'cyan');
-    pushIf(stats.gunExtraProjectileChancePct > 0, '機銃追加弾確率', `${stats.gunExtraProjectileChancePct}%`, 'cyan');
-    pushIf(stats.pulseEchoChancePct > 0, 'パルス再発生確率', `${stats.pulseEchoChancePct}%`, 'cyan');
+    pushIf(hasBucket(stats.meleeDamage), tr('近接ダメージ', 'Melee Damage'), fmtBucket(stats.meleeDamage), 'amber');
+    pushIf(hasBucket(stats.gunDamage), tr('機銃ダメージ (全般)', 'Auto Gun Damage'), fmtBucket(stats.gunDamage), 'cyan');
+    pushIf(hasBucket(stats.rifleDamage), tr('ライフルダメージ', 'Rifle Damage'), fmtBucket(stats.rifleDamage), 'cyan');
+    pushIf(hasBucket(stats.missileDamage), tr('ミサイルダメージ', 'Missile Damage'), fmtBucket(stats.missileDamage), 'amber');
+    pushIf(hasBucket(stats.pulseDamage), tr('パルスダメージ', 'Pulse Damage'), fmtBucket(stats.pulseDamage), 'cyan');
+    pushIf(hasBucket(stats.gunAttackSpeed), tr('機銃攻撃速度', 'Auto Gun Attack Speed'), fmtBucket(stats.gunAttackSpeed), 'cyan');
+    pushIf(hasBucket(stats.gunRange), tr('機銃射程', 'Auto Gun Range'), fmtBucket(stats.gunRange), 'cyan');
+    pushIf(hasBucket(stats.gunArea), tr('機銃攻撃範囲', 'Auto Gun Area'), fmtBucket(stats.gunArea), 'cyan');
+    pushIf(hasBucket(stats.pulseArea), tr('パルス攻撃範囲', 'Pulse Area'), fmtBucket(stats.pulseArea), 'cyan');
+    pushIf(hasBucket(stats.allProjectileSpeed), tr('すべての弾速', 'All Projectile Speed'), fmtBucket(stats.allProjectileSpeed), 'cyan');
+    pushIf(hasBucket(stats.rifleBulletSpeed), tr('ライフル弾速', 'Rifle Projectile Speed'), fmtBucket(stats.rifleBulletSpeed), 'cyan');
+    pushIf(hasBucket(stats.missileHoming), tr('ミサイル誘導性能', 'Missile Homing'), fmtBucket(stats.missileHoming), 'amber');
+    pushIf(hasBucket(stats.magazineSize), tr('マガジンサイズ', 'Magazine Size'), fmtBucket(stats.magazineSize), 'cyan');
+    pushIf(hasBucket(stats.reloadSpeed), tr('リロード速度', 'Reload Speed'), fmtBucket(stats.reloadSpeed), 'cyan');
+    pushIf(stats.freeAmmoChancePct > 0, tr('弾丸無消費確率', 'No Ammo Consumption Chance'), `${stats.freeAmmoChancePct}%`, 'cyan');
+    pushIf(stats.instantReloadChancePct > 0, tr('即時リロード確率', 'Instant Reload Chance'), `${stats.instantReloadChancePct}%`, 'cyan');
+    pushIf(stats.ammoOnMeleePct > 0, tr('近接時弾丸生成', 'Ammo Gen on Melee'), tr('最大マガジンの {0}%', '{0}% of Max Mag', [stats.ammoOnMeleePct]), 'cyan');
+    pushIf(stats.ammoOnParryPct > 0, tr('パリィ時弾丸生成', 'Ammo Gen on Parry'), tr('最大マガジンの {0}%', '{0}% of Max Mag', [stats.ammoOnParryPct]), 'cyan');
+    pushIf(stats.ammoOnDodgeEvadePct > 0, tr('回避時弾丸生成', 'Ammo Gen on Evade'), tr('最大マガジンの {0}%', '{0}% of Max Mag', [stats.ammoOnDodgeEvadePct]), 'cyan');
+    pushIf(stats.gunExtraProjectileChancePct > 0, tr('機銃追加弾確率', 'Extra Gun Projectile Chance'), `${stats.gunExtraProjectileChancePct}%`, 'cyan');
+    pushIf(stats.pulseEchoChancePct > 0, tr('パルス再発生確率', 'Pulse Echo Chance'), `${stats.pulseEchoChancePct}%`, 'cyan');
 
-    pushIf(hasBucket(stats.meleeSpeed), '近接攻撃速度', fmtBucket(stats.meleeSpeed), 'amber');
-    pushIf(hasBucket(stats.meleeRange), '近接攻撃射程', fmtBucket(stats.meleeRange), 'amber');
-    pushIf(hasBucket(stats.meleeArc), '近接攻撃角度', fmtBucket(stats.meleeArc), 'amber');
-    pushIf(hasBucket(stats.meleeEnergyCost), '近接エネルギー消費', fmtBucket(stats.meleeEnergyCost), 'amber');
-    pushIf(stats.meleeFreeEnergyChancePct > 0, '近接エネルギー無消費確率', `${stats.meleeFreeEnergyChancePct}%`, 'amber');
-    pushIf(stats.meleeDoubleChancePct > 0, '近接ダメージ2倍確率', `${stats.meleeDoubleChancePct}%`, 'gold');
-    pushIf(stats.meleeLeechPct > 0, '近接ライフ吸収', `${stats.meleeLeechPct}%`, 'green');
+    pushIf(hasBucket(stats.meleeSpeed), tr('近接攻撃速度', 'Melee Attack Speed'), fmtBucket(stats.meleeSpeed), 'amber');
+    pushIf(hasBucket(stats.meleeRange), tr('近接攻撃射程', 'Melee Range'), fmtBucket(stats.meleeRange), 'amber');
+    pushIf(hasBucket(stats.meleeArc), tr('近接攻撃角度', 'Melee Arc'), fmtBucket(stats.meleeArc), 'amber');
+    pushIf(hasBucket(stats.meleeEnergyCost), tr('近接エネルギー消費', 'Melee Energy Cost'), fmtBucket(stats.meleeEnergyCost), 'amber');
+    pushIf(stats.meleeFreeEnergyChancePct > 0, tr('近接エネルギー無消費確率', 'Free Melee Energy Chance'), `${stats.meleeFreeEnergyChancePct}%`, 'amber');
+    pushIf(stats.meleeDoubleChancePct > 0, tr('近接ダメージ2倍確率', 'Double Melee Damage Chance'), `${stats.meleeDoubleChancePct}%`, 'gold');
+    pushIf(stats.meleeLeechPct > 0, tr('近接ライフ吸収', 'Melee Life Leech'), `${stats.meleeLeechPct}%`, 'green');
 
     // 回避系
-    pushIf(hasBucket(stats.dodgeCooldownEff), '回避クールダウン効率', fmtBucket(stats.dodgeCooldownEff), 'cyan');
-    pushIf(hasBucket(stats.dodgeInvuln), '回避無敵時間', fmtBucket(stats.dodgeInvuln), 'cyan');
-    pushIf(hasBucket(stats.dodgeDistance), '回避距離', fmtBucket(stats.dodgeDistance), 'cyan');
-    pushIf(hasBucket(stats.dodgeCost), '回避エネルギー消費', fmtBucket(stats.dodgeCost), 'cyan');
+    pushIf(hasBucket(stats.dodgeCooldownEff), tr('回避クールダウン効率', 'Dodge Cooldown Recovery'), fmtBucket(stats.dodgeCooldownEff), 'cyan');
+    pushIf(hasBucket(stats.dodgeInvuln), tr('回避無敵時間', 'Dodge Invulnerability'), fmtBucket(stats.dodgeInvuln), 'cyan');
+    pushIf(hasBucket(stats.dodgeDistance), tr('回避距離', 'Dodge Distance'), fmtBucket(stats.dodgeDistance), 'cyan');
+    pushIf(hasBucket(stats.dodgeCost), tr('回避エネルギー消費', 'Dodge Energy Cost'), fmtBucket(stats.dodgeCost), 'cyan');
 
     // ダメージタイプ別枠
     for (const [key, info] of Object.entries(DAMAGE_TYPES)) {
-      pushIf(hasBucket(stats.damageTypes[key]), `${info.label}ダメージ`, fmtBucket(stats.damageTypes[key]), 'amber');
+      const dtLbl = NS.i18n ? NS.i18n.getDamageTypeLabel(key, info.label) : info.label;
+      pushIf(hasBucket(stats.damageTypes[key]), tr('{0}ダメージ', '{0} Damage', [dtLbl]), fmtBucket(stats.damageTypes[key]), 'amber');
     }
 
-    pushIf(hasBucket(stats.reflectedBulletDamage), '反射弾ダメージ', fmtBucket(stats.reflectedBulletDamage), 'cyan');
-    pushIf(hasBucket(stats.detonatedMissileDamage), '誘爆ミサイルダメージ', fmtBucket(stats.detonatedMissileDamage), 'amber');
+    pushIf(hasBucket(stats.reflectedBulletDamage), tr('反射弾ダメージ', 'Reflected Bullet Damage'), fmtBucket(stats.reflectedBulletDamage), 'cyan');
+    pushIf(hasBucket(stats.detonatedMissileDamage), tr('誘爆ミサイルダメージ', 'Detonated Missile Damage'), fmtBucket(stats.detonatedMissileDamage), 'amber');
 
-    pushIf(hasBucket(stats.shieldArc) || stats.fullCircleShield, 'シールド角度', stats.fullCircleShield ? '360° (全方向)' : fmtBucket(stats.shieldArc), 'cyan');
+    pushIf(hasBucket(stats.shieldArc) || stats.fullCircleShield, tr('シールド角度', 'Shield Arc'), stats.fullCircleShield ? tr('360° (全方向)', '360° (Omnidirectional)') : fmtBucket(stats.shieldArc), 'cyan');
     const effShieldDia = evalBucket(62, stats.shieldDiameter, 40);
-    pushIf(hasBucket(stats.shieldDiameter), 'シールド直径', `${Math.round(effShieldDia)}px (${fmtBucket(stats.shieldDiameter)})`, 'cyan');
+    pushIf(hasBucket(stats.shieldDiameter), tr('シールド直径', 'Shield Diameter'), `${Math.round(effShieldDia)}px (${fmtBucket(stats.shieldDiameter)})`, 'cyan');
     const maxGuardCap = Math.min(95, 75 + (stats.maxGuardRateBonusPct || 0));
     const effGuardRate = Math.min(maxGuardCap, Math.max(0, 50 + (stats.guardRateAddPct || 0)));
     pushIf(
       stats.guardRateAddPct !== 0 || stats.maxGuardRateBonusPct > 0,
-      `防御率 (加算・上限${maxGuardCap}%)`,
-      `${effGuardRate.toFixed(0)}% (基礎50% ${stats.guardRateAddPct >= 0 ? '+' : ''}${stats.guardRateAddPct}%)`,
+      tr('防御率 (加算・上限{0}%)', 'Guard Rate (Cap {0}%)', [maxGuardCap]),
+      tr('{0}% (基礎50% {1}{2}%)', '{0}% (Base 50% {1}{2}%)', [effGuardRate.toFixed(0), stats.guardRateAddPct >= 0 ? '+' : '', stats.guardRateAddPct]),
       'cyan'
     );
-    pushIf(hasBucket(stats.guardEnergyCost), '防御時エネルギー消費', fmtBucket(stats.guardEnergyCost), 'cyan');
-    pushIf(hasBucket(stats.parryWindow), 'パリィ受付時間', fmtBucket(stats.parryWindow), 'cyan');
-    pushIf(hasBucket(stats.parryCooldownEff), 'パリィクールダウン効率', fmtBucket(stats.parryCooldownEff), 'cyan');
-    pushIf(stats.parryEnergyRestorePct > 0, 'パリィ時エネルギー回復', `+${stats.parryEnergyRestorePct}%`, 'cyan');
-    pushIf(stats.parryPostureRatioDmgPct > 0, 'パリィ時現在体幹→体幹ダメージ', `${stats.parryPostureRatioDmgPct}%`, 'gold');
+    pushIf(hasBucket(stats.guardEnergyCost), tr('防御時エネルギー消費', 'Guard Energy Cost'), fmtBucket(stats.guardEnergyCost), 'cyan');
+    pushIf(hasBucket(stats.parryWindow), tr('パリィ受付時間', 'Parry Window'), fmtBucket(stats.parryWindow), 'cyan');
+    pushIf(hasBucket(stats.parryCooldownEff), tr('パリィクールダウン効率', 'Parry Cooldown Recovery'), fmtBucket(stats.parryCooldownEff), 'cyan');
+    pushIf(stats.parryEnergyRestorePct > 0, tr('パリィ時エネルギー回復', 'Energy Restore on Parry'), `+${stats.parryEnergyRestorePct}%`, 'cyan');
+    pushIf(stats.parryPostureRatioDmgPct > 0, tr('パリィ時現在体幹→体幹ダメージ', 'Parry Current Posture % Dmg'), `${stats.parryPostureRatioDmgPct}%`, 'gold');
 
-    pushIf(hasBucket(stats.postureDamage), '体幹ダメージ (全般)', fmtBucket(stats.postureDamage), 'amber');
-    pushIf(hasBucket(stats.parryPostureDamage), 'パリィ時体幹ダメージ', fmtBucket(stats.parryPostureDamage), 'amber');
+    pushIf(hasBucket(stats.postureDamage), tr('体幹ダメージ (全般)', 'Posture Damage'), fmtBucket(stats.postureDamage), 'amber');
+    pushIf(hasBucket(stats.parryPostureDamage), tr('パリィ時体幹ダメージ', 'Parry Posture Damage'), fmtBucket(stats.parryPostureDamage), 'amber');
 
     const baseBreakMult = NS.ENEMY_CONFIG ? NS.ENEMY_CONFIG.breakDamageMultiplier : 2.75;
     const effBreak = calculateBreakMultiplier(stats, baseBreakMult, 0, false);
     const effMeleeBreak = calculateBreakMultiplier(stats, baseBreakMult, 0, true);
-    pushIf(hasBucket(stats.breakDamageMult), '対ブレイク倍率 (全般)', `x${effBreak.toFixed(2)} (${fmtBucket(stats.breakDamageMult)})`, 'gold');
-    pushIf(hasBucket(stats.meleeBreakDamageMult), '近接対ブレイク倍率', `x${effMeleeBreak.toFixed(2)} (${fmtBucket(stats.meleeBreakDamageMult)})`, 'gold');
-    pushIf(hasBucket(stats.enemyBreakDuration), '敵ブレイク時間', fmtBucket(stats.enemyBreakDuration), 'gold');
-    pushIf(stats.breakExecuteThresholdPct > 0, 'ブレイク即死ライン', `ライフ ${stats.breakExecuteThresholdPct}%以下`, 'danger');
-    pushIf(stats.breakEnergyRegenPct > 0, 'ブレイク時エネルギー回復(1秒)', `${stats.breakEnergyRegenPct}%`, 'cyan');
+    pushIf(hasBucket(stats.breakDamageMult), tr('対ブレイク倍率 (全般)', 'Break Damage Multiplier'), `x${effBreak.toFixed(2)} (${fmtBucket(stats.breakDamageMult)})`, 'gold');
+    pushIf(hasBucket(stats.meleeBreakDamageMult), tr('近接対ブレイク倍率', 'Melee Break Multiplier'), `x${effMeleeBreak.toFixed(2)} (${fmtBucket(stats.meleeBreakDamageMult)})`, 'gold');
+    pushIf(hasBucket(stats.enemyBreakDuration), tr('敵ブレイク時間', 'Enemy Break Duration'), fmtBucket(stats.enemyBreakDuration), 'gold');
+    pushIf(stats.breakExecuteThresholdPct > 0, tr('ブレイク即死ライン', 'Break Execute Threshold'), tr('ライフ {0}%以下', '≤ {0}% Life', [stats.breakExecuteThresholdPct]), 'danger');
+    pushIf(stats.breakEnergyRegenPct > 0, tr('ブレイク時エネルギー回復(1秒)', 'Energy Regen on Break (1s)'), `${stats.breakEnergyRegenPct}%`, 'cyan');
 
     // ダメージ軽減（加算・上限75%＋最大値ボーナス）＆回復・熱武器系
     const drCap = Math.min(90, 75 + (stats.maxDmgReductionBonusPct || 0));
     pushIf(
       stats.dmgReductionPct > 0 || stats.maxDmgReductionBonusPct > 0,
-      'ダメージ軽減 (加算)',
-      `+${stats.dmgReductionPct}% (上限 ${drCap}%)`,
+      tr('ダメージ軽減 (加算)', 'Damage Reduction'),
+      tr('+{0}% (上限 {1}%)', '+{0}% (Cap {1}%)', [stats.dmgReductionPct, drCap]),
       'green'
     );
-    pushIf(stats.hitDmgReductionPct > 0, 'ヒットダメージ軽減', `+${stats.hitDmgReductionPct}%`, 'green');
-    pushIf(stats.dotDmgReductionPct > 0, 'DoTダメージ軽減', `+${stats.dotDmgReductionPct}%`, 'green');
-    pushIf(stats.highEnergyDmgReductionPct > 0, 'エネルギー50%以上時軽減', `+${stats.highEnergyDmgReductionPct}%`, 'green');
-    pushIf(stats.hitProcDrChancePct > 0, '被弾時追加軽減', `${stats.hitProcDrChancePct}%で +${stats.hitProcDrBonusPct}%`, 'green');
-    pushIf(hasBucket(stats.damageTaken), 'すべての被ダメージ', fmtBucket(stats.damageTaken), 'amber');
-    pushIf(stats.lifeRegenPctPerSec > 0, 'ライフ自動回復', `毎秒 +${stats.lifeRegenPctPerSec}%`, 'green');
-    pushIf(stats.recentHitRegenPctPerSec > 0, '被弾後自動回復', `${stats.recentHitRegenDuration}秒間 毎秒+${stats.recentHitRegenPctPerSec}%`, 'green');
-    pushIf(hasBucket(stats.lifeRecovery), 'ライフ回復量', fmtBucket(stats.lifeRecovery), 'green');
-    pushIf(hasBucket(stats.repairHealAmount) || stats.repairMaxUsesAdd > 0 || stats.repairOnKillChancePct > 0, 'リペア強化',
+    pushIf(stats.hitDmgReductionPct > 0, tr('ヒットダメージ軽減', 'Hit Damage Reduction'), `+${stats.hitDmgReductionPct}%`, 'green');
+    pushIf(stats.dotDmgReductionPct > 0, tr('継続ダメージ軽減', 'DoT Damage Reduction'), `+${stats.dotDmgReductionPct}%`, 'green');
+    pushIf(stats.highEnergyDmgReductionPct > 0, tr('エネルギー50%以上時軽減', 'DR at ≥50% Energy'), `+${stats.highEnergyDmgReductionPct}%`, 'green');
+    pushIf(stats.hitProcDrChancePct > 0, tr('被弾時追加軽減', 'On-Hit Bonus DR'), tr('{0}%で +{1}%', '{0}% chance for +{1}%', [stats.hitProcDrChancePct, stats.hitProcDrBonusPct]), 'green');
+    pushIf(hasBucket(stats.damageTaken), tr('すべての被ダメージ', 'All Damage Taken'), fmtBucket(stats.damageTaken), 'amber');
+    pushIf(stats.lifeRegenPctPerSec > 0, tr('ライフ自動回復', 'Life Regeneration'), tr('毎秒 +{0}%', '+{0}%/s', [stats.lifeRegenPctPerSec]), 'green');
+    pushIf(stats.recentHitRegenPctPerSec > 0, tr('被弾後自動回復', 'Post-Hit Life Regen'), tr('{0}秒間 毎秒+{1}%', '+{1}%/s for {0}s', [stats.recentHitRegenDuration, stats.recentHitRegenPctPerSec]), 'green');
+    pushIf(hasBucket(stats.lifeRecovery), tr('ライフ回復量', 'Life Recovery'), fmtBucket(stats.lifeRecovery), 'green');
+    pushIf(hasBucket(stats.repairHealAmount) || stats.repairMaxUsesAdd > 0 || stats.repairOnKillChancePct > 0, tr('リペア強化', 'Repair Upgrades'),
       [
-        hasBucket(stats.repairHealAmount) ? `回復量 ${fmtBucket(stats.repairHealAmount)}` : null,
-        stats.repairMaxUsesAdd > 0 ? `回数 +${stats.repairMaxUsesAdd}` : null,
-        stats.repairOnKillChancePct > 0 ? `撃破時${stats.repairOnKillChancePct}%回復` : null,
+        hasBucket(stats.repairHealAmount) ? `${tr('回復量', 'Heal')} ${fmtBucket(stats.repairHealAmount)}` : null,
+        stats.repairMaxUsesAdd > 0 ? `${tr('回数', 'Charges')} +${stats.repairMaxUsesAdd}` : null,
+        stats.repairOnKillChancePct > 0 ? tr('撃破時{0}%回復', '{0}% restore on kill', [stats.repairOnKillChancePct]) : null,
       ].filter(Boolean).join(' / '),
       'green'
     );
-    pushIf(stats.energyCostToLifePct > 0, '消費エネルギー→ライフ肩代わり', `${stats.energyCostToLifePct}%`, 'danger');
-    pushIf(stats.ailmentAvoidChancePct > 0, '状態異常回避確率', `+${stats.ailmentAvoidChancePct}%`, 'cyan');
-    pushIf(stats.ailmentThresholdIncPct > 0, '状態異常閾値', `+${stats.ailmentThresholdIncPct}%`, 'cyan');
-    pushIf(hasBucket(stats.heatEnergyCost), '熱武器エネルギー消費', fmtBucket(stats.heatEnergyCost), 'amber');
-    pushIf(hasBucket(stats.heatArea), '熱武器攻撃範囲', fmtBucket(stats.heatArea), 'amber');
-    pushIf(stats.heatDecayBonusSec > 0, '熱ダメージ効果時間', `+${stats.heatDecayBonusSec}秒`, 'amber');
-    pushIf(hasBucket(stats.heatSpeed), '熱ダメージ加速', fmtBucket(stats.heatSpeed), 'amber');
-    pushIf(stats.heatDealsPosture, '熱ダメージ体幹付与', '有効', 'gold');
+    pushIf(stats.energyCostToLifePct > 0, tr('消費エネルギー→ライフ肩代わり', 'Energy Cost Paid as Life'), `${stats.energyCostToLifePct}%`, 'danger');
+    pushIf(stats.ailmentAvoidChancePct > 0, tr('状態異常回避確率', 'Ailment Avoidance'), `+${stats.ailmentAvoidChancePct}%`, 'cyan');
+    pushIf(stats.ailmentThresholdIncPct > 0, tr('状態異常閾値', 'Ailment Threshold'), `+${stats.ailmentThresholdIncPct}%`, 'cyan');
+    pushIf(hasBucket(stats.heatEnergyCost), tr('熱武器エネルギー消費', 'Heat Weapon Energy Cost'), fmtBucket(stats.heatEnergyCost), 'amber');
+    pushIf(hasBucket(stats.heatArea), tr('熱武器攻撃範囲', 'Heat Weapon Area'), fmtBucket(stats.heatArea), 'amber');
+    pushIf(stats.heatDecayBonusSec > 0, tr('熱ダメージ効果時間', 'Thermal Damage Duration'), tr('+{0}秒', '+{0}s', [stats.heatDecayBonusSec]), 'amber');
+    pushIf(hasBucket(stats.heatSpeed), tr('熱ダメージ加速', 'Thermal Damage Acceleration'), fmtBucket(stats.heatSpeed), 'amber');
+    pushIf(stats.heatDealsPosture, tr('熱ダメージ体幹付与', 'Thermal Deals Posture'), tr('有効', 'Active'), 'gold');
 
-    // 状態異常系（ベース確率5% + スキル加算 / 基礎ダメージ上昇率50%）
+    // 状態異常系
     const traumaEff = Math.round(50 * evalBucket(1, stats.traumaEffect, 0.2));
     const traumaDur = evalBucket(4.0, stats.traumaDuration, 0.5).toFixed(1);
     pushIf(
       stats.traumaChancePct > 0 || hasBucket(stats.traumaDuration) || hasBucket(stats.traumaEffect),
-      '外傷 (物理)',
-      `確率 ${5 + stats.traumaChancePct}% / ${traumaDur}秒 / ライフ被ダメージ${traumaEff}%上昇`,
+      tr('外傷 (物理)', 'Trauma (Physical)'),
+      tr('確率 {0}% / {1}秒 / ライフ被ダメージ{2}%上昇', '{0}% chance / {1}s / {2}% more Life dmg taken', [5 + stats.traumaChancePct, traumaDur, traumaEff]),
       'amber'
     );
     const magnetEff = Math.round(50 * evalBucket(1, stats.magnetEffect, 0.2));
     const magnetDur = evalBucket(4.0, stats.magnetDuration, 0.5).toFixed(1);
     pushIf(
       stats.magnetChancePct > 0 || hasBucket(stats.magnetDuration) || hasBucket(stats.magnetEffect),
-      '帯磁 (電磁)',
-      `確率 ${5 + stats.magnetChancePct}% / ${magnetDur}秒 / 体幹被ダメージ${magnetEff}%上昇`,
+      tr('帯磁 (電磁)', 'Magnetized (EM)'),
+      tr('確率 {0}% / {1}秒 / 体幹被ダメージ{2}%上昇', '{0}% chance / {1}s / {2}% more Posture dmg taken', [5 + stats.magnetChancePct, magnetDur, magnetEff]),
       'cyan'
     );
     const afterDmgPct = (5 * evalBucket(1, stats.aftershockDamage, 0.1)).toFixed(1);
     pushIf(
       stats.aftershockChancePct > 0 || hasBucket(stats.aftershockArea) || hasBucket(stats.aftershockDamage),
-      '余波 (爆破)',
-      `確率 ${5 + stats.aftershockChancePct}% / 周囲へ最大ライフ ${afterDmgPct}%特殊ダメージ${hasBucket(stats.aftershockArea) ? ' / 範囲 ' + fmtBucket(stats.aftershockArea) : ''}`,
+      tr('余波 (爆破)', 'Aftershock (Explosive)'),
+      tr('確率 {0}% / 周囲へ最大ライフ {1}%特殊ダメージ{2}', '{0}% chance / {1}% Max Life Special Dmg AoE{2}', [5 + stats.aftershockChancePct, afterDmgPct, hasBucket(stats.aftershockArea) ? tr(' / 範囲 {0}', ' / Area {0}', [fmtBucket(stats.aftershockArea)]) : '']),
       'amber'
     );
-    pushIf(hasBucket(stats.ailmentTargetDamageMore), '状態異常敵へのダメージ', fmtBucket(stats.ailmentTargetDamageMore), 'gold');
-    pushIf(stats.onAilmentAllDamageMorePct > 0, 'アドレナリン', `状態異常発生時 ${stats.onAilmentAllDamageDuration || 4}秒間 すべてのダメージ${stats.onAilmentAllDamageMorePct}%上昇`, 'gold');
-    pushIf(hasBucket(stats.ailmentChanceMult), '異常値蓄積確率', fmtBucket(stats.ailmentChanceMult), 'cyan');
-    pushIf(hasBucket(stats.ailmentBuildupEff), '全状態異常蓄積効率', fmtBucket(stats.ailmentBuildupEff), 'amber');
-    pushIf(hasBucket(stats.traumaBuildupEff), '外傷蓄積効率', fmtBucket(stats.traumaBuildupEff), 'amber');
-    pushIf(hasBucket(stats.magnetBuildupEff), '帯磁蓄積効率', fmtBucket(stats.magnetBuildupEff), 'cyan');
-    pushIf(hasBucket(stats.aftershockBuildupEff), '余波蓄積効率', fmtBucket(stats.aftershockBuildupEff), 'amber');
+    pushIf(hasBucket(stats.ailmentTargetDamageMore), tr('状態異常敵へのダメージ', 'Damage vs Ailmented'), fmtBucket(stats.ailmentTargetDamageMore), 'gold');
+    pushIf(stats.onAilmentAllDamageMorePct > 0, tr('アドレナリン', 'Adrenaline'), tr('状態異常発生時 {0}秒間 すべてのダメージ{1}%上昇', 'On Ailment: {1}% more All Dmg for {0}s', [stats.onAilmentAllDamageDuration || 4, stats.onAilmentAllDamageMorePct]), 'gold');
+    pushIf(hasBucket(stats.ailmentChanceMult), tr('異常値蓄積確率', 'Ailment Infliction Chance'), fmtBucket(stats.ailmentChanceMult), 'cyan');
+    pushIf(hasBucket(stats.ailmentBuildupEff), tr('全状態異常蓄積効率', 'All Ailment Buildup Eff'), fmtBucket(stats.ailmentBuildupEff), 'amber');
+    pushIf(hasBucket(stats.traumaBuildupEff), tr('外傷蓄積効率', 'Trauma Buildup Eff'), fmtBucket(stats.traumaBuildupEff), 'amber');
+    pushIf(hasBucket(stats.magnetBuildupEff), tr('帯磁蓄積効率', 'Magnetized Buildup Eff'), fmtBucket(stats.magnetBuildupEff), 'cyan');
+    pushIf(hasBucket(stats.aftershockBuildupEff), tr('余波蓄積効率', 'Aftershock Buildup Eff'), fmtBucket(stats.aftershockBuildupEff), 'amber');
+    pushIf(stats.corrosionPct > 0, tr('腐食（ヒット時）', 'Corrosion (On Hit)'), tr('敵ダメージ軽減率 -{0}%（除算・4秒）', 'Enemy DR -{0}% (multiplicative, 4s)', [Math.min(100, stats.corrosionPct)]), 'green');
 
     // 特殊・キーストーン機構
-    pushIf(stats.bloodMagic, 'キーストーン: 血の代償', 'エネルギー0・ライフ消費', 'danger');
-    pushIf(stats.noNormalBlock, 'キーストーン: 全方位シールド', '防御不可・全方向シールド', 'danger');
-    pushIf(stats.boomerangSaber, 'キーストーン: 投擲セイバー', '往復ブーメラン (近接ダメージ75%低下)', 'gold');
-    pushIf(stats.dualGunOnly, 'キーストーン: 機銃二丁特化', '機銃以外装備不可・機銃2枠装備', 'cyan');
-    pushIf(stats.chargeSyncKeystone, 'キーストーン: チャージ共鳴', '獲得時50%で全種+1 / 喪失で全喪失', 'gold');
-    pushIf(stats.incineratorKeystone, 'キーストーン: 焼却者', '熱武器継続1秒毎 2次関数上昇（熱ダメージ(15n+8n²)%上昇 / 消費(12n+6n²)%上昇）', 'danger');
-    pushIf(stats.riflePierce, 'ライフル貫通', '敵を貫通', 'cyan');
-    pushIf(stats.rifleWallBounce, 'ライフル画面端反射', '画面端で反射しヒット判定復活', 'cyan');
-    pushIf(stats.rifleSplit, 'ライフルスプリット', 'ヒット時最大3体へ1/4小弾', 'cyan');
-    pushIf(stats.missileClusterSplit, 'ミサイル分裂', 'ヒット時小ミサイルx4 (5%)', 'amber');
-    pushIf(stats.gunShrapnelOnHit, '機銃破片', 'ヒット時3破片 (100%)', 'gold');
+    pushIf(stats.bloodMagic, tr('キーストーン: 血の代償', 'Keystone: Blood Price'), tr('エネルギー0・ライフ消費', '0 Energy • Spends Life'), 'danger');
+    pushIf(stats.noNormalBlock, tr('キーストーン: 全方位シールド', 'Keystone: Omnidirectional Shield'), tr('防御不可・全方向シールド', 'No Guard • 360° Parry Shield'), 'danger');
+    pushIf(stats.boomerangSaber, tr('キーストーン: 投擲セイバー', 'Keystone: Thrown Saber'), tr('往復ブーメラン (近接ダメージ75%低下)', 'Boomerang Throw (75% less Melee Dmg)'), 'gold');
+    pushIf(stats.dualGunOnly, tr('キーストーン: 機銃二丁特化', 'Keystone: Dual Auto Gun Mastery'), tr('機銃以外装備不可・機銃2枠装備', 'Auto Guns Only • 2 Gun Slots'), 'cyan');
+    pushIf(stats.chargeSyncKeystone, tr('キーストーン: チャージ共鳴', 'Keystone: Charge Resonance'), tr('獲得時50%で全種+1 / 喪失で全喪失', '50% chance to gain all / losing 1 loses all'), 'gold');
+    pushIf(stats.incineratorKeystone, tr('キーストーン: 焼却者', 'Keystone: Incinerator'), tr('熱武器継続1秒毎 2次関数上昇（熱ダメージ(15n+8n²)%上昇 / 消費(12n+6n²)%上昇）', 'Per sec firing Heat Weapon: (15n+8n²)% more Thermal Dmg / (12n+6n²)% more Cost'), 'danger');
+    pushIf(stats.riflePierce, tr('ライフル貫通', 'Rifle Pierce'), tr('敵を貫通', 'Pierces enemies'), 'cyan');
+    pushIf(stats.rifleWallBounce, tr('ライフル画面端反射', 'Rifle Wall Ricochet'), tr('画面端で反射しヒット判定復活', 'Bounces off walls & refreshes hits'), 'cyan');
+    pushIf(stats.rifleSplit, tr('ライフルスプリット', 'Rifle Split'), tr('ヒット時最大3体へ1/4小弾', 'Splits into up to 3 mini-rounds (25% dmg)'), 'cyan');
+    pushIf(stats.missileClusterSplit, tr('ミサイル分裂', 'Cluster Missiles'), tr('ヒット時小ミサイルx4 (5%)', 'Splits into 4 mini-missiles (5%)'), 'amber');
+    pushIf(stats.gunShrapnelOnHit, tr('機銃破片', 'Gun Shrapnel'), tr('ヒット時3破片 (100%)', '3 shrapnel on hit (100%)'), 'gold');
     pushIf(
       stats.masterChargeEnabled,
-      '達人チャージ',
-      `最大${stats.masterChargeMax || 3} (ブレイク/体幹${stats.masterChargeBreakMorePct}%上昇 / ダメージ${stats.masterChargeDamageIncPct}%増加 / 消費${stats.masterChargeEnergyCostRedPct}%減少)`,
+      tr('達人チャージ', 'Master Charge'),
+      tr('最大{0} (ブレイク/体幹{1}%上昇 / ダメージ{2}%増加 / 消費{3}%減少)', 'Max {0} ({1}% more Break/Posture / {2}% inc Dmg / {3}% red Cost)', [stats.masterChargeMax || 3, stats.masterChargeBreakMorePct, stats.masterChargeDamageIncPct, stats.masterChargeEnergyCostRedPct]),
       'gold'
     );
     pushIf(
       !stats.masterChargeEnabled && (stats.masterChargeMax || 3) > 3,
-      '最大達人チャージ',
-      `+${(stats.masterChargeMax || 3) - 3} (最大${stats.masterChargeMax})`,
+      tr('最大達人チャージ', 'Max Master Charges'),
+      `+${(stats.masterChargeMax || 3) - 3} (${tr('最大', 'Max ')}${stats.masterChargeMax})`,
       'gold'
     );
     pushIf(
       stats.championChargeEnabled,
-      '覇者チャージ',
-      `最大${stats.championChargeMax || 3} (攻撃速度/範囲${stats.championChargeSpeedMorePct}%上昇 / 無敵${stats.championChargeDodgeInvulnIncPct}%増加 / 移動${stats.championChargeMoveSpeedIncPct}%増加)`,
+      tr('覇者チャージ', 'Champion Charge'),
+      tr('最大{0} (攻撃速度/範囲{1}%上昇 / 無敵{2}%増加 / 移動{3}%増加)', 'Max {0} ({1}% more Spd/Area / {2}% inc Invuln / {3}% inc Move)', [stats.championChargeMax || 3, stats.championChargeSpeedMorePct, stats.championChargeDodgeInvulnIncPct, stats.championChargeMoveSpeedIncPct]),
       'cyan'
     );
     pushIf(
       !stats.championChargeEnabled && (stats.championChargeMax || 3) > 3,
-      '最大覇者チャージ',
-      `+${(stats.championChargeMax || 3) - 3} (最大${stats.championChargeMax})`,
+      tr('最大覇者チャージ', 'Max Champion Charges'),
+      `+${(stats.championChargeMax || 3) - 3} (${tr('最大', 'Max ')}${stats.championChargeMax})`,
       'cyan'
     );
     pushIf(
       stats.ironChargeEnabled,
-      '鉄人チャージ',
-      `最大${stats.ironChargeMax || 3} (回復量${stats.ironChargeRecoveryMorePct}%上昇 / 軽減+${stats.ironChargeDrPct}%${stats.ironChargeAreaIncPct > 0 ? ` / 範囲${stats.ironChargeAreaIncPct}%増加` : ''}${stats.ironChargeRegenPctPerSec > 0 ? ` / 自動回復毎秒+${stats.ironChargeRegenPctPerSec}%` : ''})`,
+      tr('鉄人チャージ', 'Iron Charge'),
+      tr('最大{0} (回復量{1}%上昇 / 軽減+{2}%{3}{4})', 'Max {0} ({1}% more Recovery / +{2}% DR{3}{4})', [stats.ironChargeMax || 3, stats.ironChargeRecoveryMorePct, stats.ironChargeDrPct, stats.ironChargeAreaIncPct > 0 ? tr(' / 範囲{0}%増加', ' / {0}% inc Area', [stats.ironChargeAreaIncPct]) : '', stats.ironChargeRegenPctPerSec > 0 ? tr(' / 自動回復毎秒+{0}%', ' / +{0}%/s Regen', [stats.ironChargeRegenPctPerSec]) : '']),
       'green'
     );
     pushIf(
       !stats.ironChargeEnabled && (stats.ironChargeMax || 3) > 3,
-      '最大鉄人チャージ',
-      `+${(stats.ironChargeMax || 3) - 3} (最大${stats.ironChargeMax})`,
+      tr('最大鉄人チャージ', 'Max Iron Charges'),
+      `+${(stats.ironChargeMax || 3) - 3} (${tr('最大', 'Max ')}${stats.ironChargeMax})`,
       'green'
     );
-    pushIf(stats.triggerHappyEnabled, '★ トリガーハッピー', '機銃発射毎+1スタック (攻撃速度/リロード1%上昇・4秒個別)', 'gold');
-    pushIf(stats.meleeMagazineDischarge, '★ 近接マガジン放射放出', '近接ヒット時残弾を放射状放出 (発射ではない)', 'gold');
-    pushIf(stats.pulseChainOnHit, '★ パルス連鎖再発生', 'ヒット敵中心にパルス再発生 (発生源除外・再連鎖可)', 'cyan');
-    pushIf(stats.allHitsBuildTrauma || stats.allHitsBuildMagnet || stats.allHitsBuildAftershock, '★ 全ヒット異常蓄積', '全ヒットで外傷/帯磁/余波を蓄積可', 'gold');
-    pushIf(stats.traumaBuildWhileActive, '★ 外傷中再蓄積', '外傷中でも蓄積・効果時間更新', 'amber');
-    pushIf(stats.magnetBuildWhileActive, '★ 帯磁中再蓄積', '帯磁中でも蓄積・効果時間更新', 'cyan');
-    pushIf(stats.dodgeTriggersSaber, '★ 回避セイバー反撃', '回避時エネルギー無消費で最寄り敵へ近接攻撃', 'cyan');
-    pushIf(stats.evadeGrantsMasterCharge, '★ 回避時達人チャージ', '敵攻撃回避で達人チャージ獲得', 'gold');
-    pushIf(stats.dodgeSpawnsMirage, '★ 回避ミラージュ', '回避元位置に4秒出現 (最大2・ダメージ60%低下)', 'cyan');
-    pushIf(stats.dodgeCleansesAilments, '★ 回避状態異常解除', '回避時すべての状態異常を解除', 'green');
-    pushIf(stats.evadeGrantsGale, '★ 疾風 (GALE)', '敵攻撃回避時4秒間 移動/全攻撃速度/リロード50%上昇', 'gold');
-    pushIf(stats.breakAssaultMelee, '★ ブレイク突撃', '溜め→全エネルギー消費でブレイク敵へ順次突撃 (4倍ダメージ×4倍対ブレイク倍率)', 'gold');
-    pushIf(stats.breakChainWave, '★ ブレイク連鎖波動', '敵ブレイク時、波動（基礎半径240px）で周囲の敵もブレイク', 'gold');
-    pushIf(stats.parryInflictsMagnet, '★ パリィ帯磁付与', 'パリィ時、敵を帯磁状態にする', 'cyan');
-    pushIf(stats.chargeNovaMelee, '★ チャージノヴァ', '長押しチャネリング(移動速度50%低下)→離して円形範囲攻撃（基礎半径48〜260px・2秒最大）', 'amber');
-    pushIf(stats.guardWhileChanneling, '★ チャネリング防御', 'チャネリング中、防御状態を維持', 'cyan');
-    pushIf(stats.guardGrantsIronCharge, '★ 防御時鉄人チャージ', '敵攻撃防御で鉄人チャージ獲得', 'green');
-    pushIf(stats.chargeNovaLeavesHeatArea, '★ チャージノヴァ熱エリア', '発動範囲に2秒熱エリア発生 (50%熱DPS)', 'amber');
-    pushIf(stats.noGunAllowed, '★ 機銃装備不可', '機銃スロット使用不可 (近接特化)', 'danger');
-    pushIf(stats.tornadoPullsEnemies, '★ 竜巻吸引', '竜巻が周囲（基礎半径192px）の敵を引き寄せる', 'cyan');
-    pushIf(stats.meleeCanParry, '★ 近接パリィ', '近接攻撃でパリィ可能 / シールド使用不可', 'gold');
+    pushIf(stats.triggerHappyEnabled, tr('トリガーハッピー', 'Trigger Happy'), tr('機銃発射毎+1スタック (攻撃速度/リロード1%上昇・4秒個別)', '+1 stack per gun shot (1% more Spd/Reload, 4s each)'), 'gold');
+    pushIf(stats.meleeMagazineDischarge, tr('近接マガジン放射放出', 'Melee Magazine Dump'), tr('近接ヒット時残弾を放射状放出 (発射ではない)', 'Melee hits radially dump remaining ammo (not a shot)'), 'gold');
+    pushIf(stats.pulseChainOnHit, tr('パルス連鎖再発生', 'Pulse Chain'), tr('ヒット敵中心にパルス再発生 (発生源除外・再連鎖可)', 'Retriggers Pulse on hit enemies (can chain)'), 'cyan');
+    pushIf(stats.allHitsBuildTrauma || stats.allHitsBuildMagnet || stats.allHitsBuildAftershock, tr('全ヒット異常蓄積', 'Omni-Ailment Buildup'), tr('全ヒットで外傷/帯磁/余波を蓄積可', 'All hits can build Trauma / Magnetized / Aftershock'), 'gold');
+    pushIf(stats.traumaBuildWhileActive, tr('外傷中再蓄積', 'Trauma Refresh'), tr('外傷中でも蓄積・効果時間更新', 'Can build & refresh Trauma while active'), 'amber');
+    pushIf(stats.magnetBuildWhileActive, tr('帯磁中再蓄積', 'Magnetized Refresh'), tr('帯磁中でも蓄積・効果時間更新', 'Can build & refresh Magnetized while active'), 'cyan');
+    pushIf(stats.dodgeTriggersSaber, tr('回避セイバー反撃', 'Dodge Saber Counter'), tr('回避時エネルギー無消費で最寄り敵へ近接攻撃', 'Free Melee Attack at nearest enemy on Dodge'), 'cyan');
+    pushIf(stats.evadeGrantsMasterCharge, tr('回避時達人チャージ', 'Evade Master Charge'), tr('敵攻撃回避で達人チャージ獲得', 'Gain Master Charge on dodging an enemy attack'), 'gold');
+    pushIf(stats.dodgeSpawnsMirage, tr('回避ミラージュ', 'Dodge Mirage'), tr('回避元位置に4秒出現 (最大2・ダメージ60%低下)', 'Spawns Mirage for 4s (max 2, 60% less Dmg)'), 'cyan');
+    pushIf(stats.dodgeCleansesAilments, tr('回避状態異常解除', 'Dodge Cleanse'), tr('回避時すべての状態異常を解除', 'Removes all Ailments on Dodge'), 'green');
+    pushIf(stats.evadeGrantsGale, tr('疾風 (GALE)', 'Gale'), tr('敵攻撃回避時4秒間 移動/全攻撃速度/リロード50%上昇', 'On Evade: 50% more Move / Atk Spd / Reload for 4s'), 'gold');
+    pushIf(stats.breakAssaultMelee, tr('ブレイク突撃', 'Break Assault'), tr('溜め→全エネルギー消費でブレイク敵へ順次突撃 (4倍ダメージ×4倍対ブレイク倍率)', 'Charge & spend all EN to chain-dash Broken enemies (4x Dmg × 4x Break)'), 'gold');
+    pushIf(stats.breakChainWave, tr('ブレイク連鎖波動', 'Break Chain Wave'), tr('敵ブレイク時、波動（基礎半径240px）で周囲の敵もブレイク', 'Breaking an enemy sends a 240px shockwave that Breaks nearby foes'), 'gold');
+    pushIf(stats.parryInflictsMagnet, tr('パリィ帯磁付与', 'Parry Magnetize'), tr('パリィ時、敵を帯磁状態にする', 'Parry inflicts Magnetized'), 'cyan');
+    pushIf(stats.chargeNovaMelee, tr('チャージノヴァ', 'Charge Nova'), tr('長押しチャネリング(移動速度50%低下)→離して円形範囲攻撃（基礎半径48〜260px・基礎2秒最大・近接攻撃速度でチャージ加速）', 'Hold to channel (50% less Move Spd) → release AoE (48–260px, 2s base max, scales with Melee Atk Spd)'), 'amber');
+    pushIf(stats.guardWhileChanneling, tr('チャネリング防御', 'Channeling Guard'), tr('チャネリング中、防御状態を維持', 'Maintains Guard while channeling'), 'cyan');
+    pushIf(stats.guardGrantsIronCharge, tr('防御時鉄人チャージ', 'Guard Iron Charge'), tr('敵攻撃防御で鉄人チャージ獲得', 'Gain Iron Charge on guarding an enemy attack'), 'green');
+    pushIf(stats.chargeNovaLeavesHeatArea, tr('チャージノヴァ熱エリア', 'Charge Nova Heat Area'), tr('発動範囲に2秒熱エリア発生 (50%熱DPS)', 'Leaves a 2s Heat Area (50% Thermal DPS)'), 'amber');
+    pushIf(stats.noGunAllowed, tr('機銃装備不可', 'Auto Guns Disabled'), tr('機銃スロット使用不可 (近接特化)', 'Weapon 2 disabled (Pure Melee)'), 'danger');
+    pushIf(stats.tornadoPullsEnemies, tr('竜巻吸引', 'Tornado Vortex'), tr('竜巻が周囲（基礎半径192px）の敵を引き寄せる', 'Tornado pulls nearby enemies (192px Base Radius)'), 'cyan');
+    pushIf(stats.meleeCanParry, tr('近接パリィ', 'Melee Parry'), tr('近接攻撃でパリィ可能 / シールド使用不可', 'Melee Attacks can Parry / Shield disabled'), 'gold');
     pushIf(
       stats.meleeSpawnsShadows,
-      '★ シャドウ近接攻撃',
+      tr('シャドウ近接攻撃', 'Shadow Strike'),
       stats.shadowDamageLessPct > 0
-        ? `近接攻撃時、範囲内（基礎半径280px）の敵2体の背後にシャドウ同時攻撃（ダメージ${stats.shadowDamageLessPct}%低下）`
-        : '近接攻撃時、範囲内（基礎半径280px）の敵2体の背後にシャドウ同時攻撃',
+        ? tr('近接攻撃時、範囲内（基礎半径280px）の敵2体の背後にシャドウ同時攻撃（ダメージ{0}%低下）', 'Spawns Shadows behind 2 enemies within 280px on Melee ({0}% less Dmg)', [stats.shadowDamageLessPct])
+        : tr('近接攻撃時、範囲内（基礎半径280px）の敵2体の背後にシャドウ同時攻撃', 'Spawns Shadows behind 2 enemies within 280px on Melee'),
       'purple'
     );
-    pushIf(stats.thermalKillSpreadsHeatArea, '★ 熱撃破伝播エリア', `熱ダメージ撃破時、敵中心に同DPSの熱エリア（基礎半径210px）を${stats.thermalKillHeatDuration || 2}秒間発生`, 'amber');
-    pushIf(stats.heatLeechHighestPct > 0, '★ 最高熱ダメージ吸収', `現在与えている最高熱DPSの${stats.heatLeechHighestPct}%を毎秒ライフ回復`, 'green');
-    pushIf(stats.immuneToThermalDamage, '★ 熱ダメージ無効', '敵の熱ダメージを受けない', 'cyan');
-    pushIf(stats.allDamageSpawnsHeatArea, '★ 全攻撃熱エリア化', `全ダメージが元ダメージの${Math.round((stats.allDamageHeatDpsRatio || 0.8) * 100)}%DPSの熱エリア（基礎半径150px）を${stats.allDamageHeatDuration || 2}秒間発生`, 'amber');
-    pushIf(stats.maxHpToAllDamageRatioPct > 0, '★ 最大ライフ→すべてのダメージ', `最大ライフ増減の${stats.maxHpToAllDamageRatioPct}%がすべてのダメージへ影響`, 'gold');
-    pushIf(stats.hitDamageRecoupPct > 0, '★ ヒット被弾回収', `ヒット被弾時、軽減前ダメージの${stats.hitDamageRecoupPct}%を${stats.hitDamageRecoupDuration || 2}秒かけて回復`, 'green');
-    pushIf(stats.missingHpRecoveryMorePerPct > 0, '★ 減少ライフ回復上昇', `減少ライフ1%ごとにライフ回復量${stats.missingHpRecoveryMorePerPct}%上昇`, 'green');
-    pushIf(stats.mentalScarEnabled, '★ 心の傷', '攻撃ヒットで獲得（既所持1つごとに最大ライフ1%物理ヒット自傷 / すべてのダメージ4%上昇・ライフ40%未満で全喪失）', 'danger');
-    pushIf(stats.repairAutoUseEnabled, '★ 自動リペア', '回数最大 or ライフ40%未満で自動使用（クールダウン2秒）', 'green');
-    pushIf(stats.repairFullHpHeatAreaPct > 0, '★ リペア熱エリア', `ライフ最大時、リペア毎秒回復量の${stats.repairFullHpHeatAreaPct}%を自機中心の熱エリア（基礎半径260px）化`, 'amber');
-    pushIf(stats.repairGrantsAllCharges, '★ リペア全チャージ', 'リペア使用時、全種類のチャージを+1獲得', 'gold');
-    pushIf(stats.repairGrantsAilmentImmune, '★ リペア異常回避', 'リペア効果時間中、状態異常を100%回避', 'cyan');
-    pushIf(stats.repairAutoGainInterval > 0, '★ リペア自動補充', `${stats.repairAutoGainInterval}秒ごとにリペア使用回数+1`, 'green');
-    pushIf(stats.repairHoTDuration > 0, '★ リペア継続回復', `リペアが${stats.repairHoTDuration}秒かけてライフを継続回復`, 'green');
-    pushIf(stats.repairEffectBuildupMorePct > 0, '★ リペア蓄積加速', `リペア効果時間中、蓄積効率${stats.repairEffectBuildupMorePct}%上昇`, 'amber');
-    pushIf(stats.meleeTornadoOn3Hits, '3連ヒット竜巻', '発動有効（基礎半径80px）', 'gold');
-    pushIf(stats.fullHpLightWave, '最大ライフ光波', 'セイバー1/2ダメージ', 'cyan');
-    pushIf(stats.guardExplosion, '防御時爆発', '爆発（基礎半径175px）で体幹ダメージ', 'amber');
-    pushIf(stats.parryExplosion, 'パリィ時爆発', '爆発（基礎半径195px）で体幹ダメージ', 'gold');
+    pushIf(stats.thermalKillSpreadsHeatArea, tr('熱撃破伝播エリア', 'Thermal Kill Spread'), tr('熱ダメージ撃破時、敵中心に同DPSの熱エリア（基礎半径210px）を{0}秒間発生', 'Thermal kills create a 210px Heat Area ({0}s)', [stats.thermalKillHeatDuration || 2]), 'amber');
+    pushIf(stats.heatLeechHighestPct > 0, tr('最高熱ダメージ吸収', 'Peak Thermal Leech'), tr('現在与えている最高熱DPSの{0}%を毎秒ライフ回復', 'Recover {0}% of highest active Thermal DPS as Life/s', [stats.heatLeechHighestPct]), 'green');
+    pushIf(stats.immuneToThermalDamage, tr('熱ダメージ無効', 'Thermal Immunity'), tr('敵の熱ダメージを受けない', 'Immune to enemy Thermal Damage'), 'cyan');
+    pushIf(stats.allDamageSpawnsHeatArea, tr('全攻撃熱エリア化', 'Blackbody Heat Area'), tr('全ダメージが元ダメージの{0}%DPSの熱エリア（基礎半径150px）を{1}秒間発生', 'All damage spawns a 150px Heat Area at {0}% DPS ({1}s)', [Math.round((stats.allDamageHeatDpsRatio || 0.8) * 100), stats.allDamageHeatDuration || 2]), 'amber');
+    pushIf(stats.maxHpToAllDamageRatioPct > 0, tr('最大ライフ→すべてのダメージ', 'Max Life → All Damage'), tr('最大ライフ増減の{0}%がすべてのダメージへ影響', '{0}% of Max Life modifiers also apply to All Damage', [stats.maxHpToAllDamageRatioPct]), 'gold');
+    pushIf(stats.hitDamageRecoupPct > 0, tr('ヒット被弾回収', 'Hit Damage Recoup'), tr('ヒット被弾時、軽減前ダメージの{0}%を{1}秒かけて回復', 'Recoup {0}% of pre-mitigation Hit Damage over {1}s', [stats.hitDamageRecoupPct, stats.hitDamageRecoupDuration || 2]), 'green');
+    pushIf(stats.missingHpRecoveryMorePerPct > 0, tr('減少ライフ回復上昇', 'Missing Life Recovery'), tr('減少ライフ1%ごとにライフ回復量{0}%上昇', '{0}% more Life Recovery per 1% Missing Life', [stats.missingHpRecoveryMorePerPct]), 'green');
+    pushIf(stats.mentalScarEnabled, tr('心の傷', 'Mental Scar'), tr('攻撃ヒットで獲得（既所持1つごとに最大ライフ1%物理ヒット自傷 / すべてのダメージ4%上昇・ライフ40%未満で全喪失）', 'Gain on hit (1% Max Life Phys Self Dmg per stack / 4% more All Dmg; lost below 40% Life)'), 'danger');
+    pushIf(stats.repairAutoUseEnabled, tr('自動リペア', 'Auto Repair'), tr('回数最大 or ライフ40%未満で自動使用（クールダウン2秒）', 'Auto-uses at max charges or <40% Life (2s CD)'), 'green');
+    pushIf(stats.repairFullHpHeatAreaPct > 0, tr('リペア熱エリア', 'Repair Heat Area'), tr('ライフ最大時、リペア毎秒回復量の{0}%を自機中心の熱エリア（基礎半径260px）化', 'At full Life, converts {0}% of Repair heal/s into a 260px Heat Area', [stats.repairFullHpHeatAreaPct]), 'amber');
+    pushIf(stats.repairGrantsAllCharges, tr('リペア全チャージ', 'Repair All Charges'), tr('リペア使用時、全種類のチャージを+1獲得', 'Repair grants +1 to all Charge types'), 'gold');
+    pushIf(stats.repairGrantsAilmentImmune, tr('リペア異常回避', 'Repair Ailment Immunity'), tr('リペア効果時間中、状態異常を100%回避', '100% Ailment Avoidance during Repair'), 'cyan');
+    pushIf(stats.repairAutoGainInterval > 0, tr('リペア自動補充', 'Repair Auto-Restock'), tr('{0}秒ごとにリペア使用回数+1', '+1 Repair charge every {0}s', [stats.repairAutoGainInterval]), 'green');
+    pushIf(stats.repairHoTDuration > 0, tr('リペア継続回復', 'Repair Over Time'), tr('リペアが{0}秒かけてライフを継続回復', 'Repair heals over {0}s', [stats.repairHoTDuration]), 'green');
+    pushIf(stats.repairEffectBuildupMorePct > 0, tr('リペア蓄積加速', 'Repair Buildup Boost'), tr('リペア効果時間中、蓄積効率{0}%上昇', '{0}% more Ailment Buildup during Repair', [stats.repairEffectBuildupMorePct]), 'amber');
+    pushIf(stats.meleeTornadoOn3Hits, tr('3連ヒット竜巻', '3-Hit Tornado'), tr('発動有効（基礎半径80px）', 'Active (80px Base Radius)'), 'gold');
+    pushIf(stats.fullHpLightWave, tr('最大ライフ光波', 'Full-Life Light Wave'), tr('セイバー1/2ダメージ', '50% Saber Damage'), 'cyan');
+    pushIf(stats.guardExplosion, tr('防御時爆発', 'Guard Explosion'), tr('爆発（基礎半径175px）で体幹ダメージ', 'Posture explosion (175px Base Radius)'), 'amber');
+    pushIf(stats.parryExplosion, tr('パリィ時爆発', 'Parry Explosion'), tr('爆発（基礎半径195px）で体幹ダメージ', 'Posture explosion (195px Base Radius)'), 'gold');
 
     return lines;
   }

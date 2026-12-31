@@ -392,6 +392,7 @@
     .t3 { color: #38d9ff; font-weight: 700; }
     .t2 { color: #c084fc; font-weight: 800; }
     .t1 { color: #ffe066; font-weight: 900; }
+    .t0 { color: #ff94d6; font-weight: 900; text-shadow: 0 0 8px rgba(244, 114, 182, 0.45); }
 
     .note-text {
       font-size: 11.5px;
@@ -407,6 +408,7 @@
         <h1 class="title">装備・ミッションキー補正一覧</h1>
       </div>
       <nav class="nav-links">
+        <select data-lang-select class="nav-btn" style="border-color:#38d9ff;color:#93e4ff;cursor:pointer;background:#13223a;"></select>
         <a class="nav-btn primary" href="./index.html">ゲームに戻る</a>
         <a class="nav-btn" href="./glossary.html">用語集</a>
         <a class="nav-btn" href="./editor.html">スキルツリーエディタ</a>
@@ -414,7 +416,7 @@
     </header>
 
     <div class="info-banner">
-      <strong>LIVE DATA SYNC：</strong>このページはゲーム本体の <code>src/endgameSystem.js</code> から装備補正（5ティア制：T5〜T1）およびミッションキー補正（不利＋有利ペア）・ランクスケーリング（I〜XVI）を自動読み込みして表示しています。
+      <strong>LIVE DATA SYNC：</strong>このページはゲーム本体の <code>src/endgameSystem.js</code> から装備補正（T5〜T1＋Rank XIV以上ドロップ限定の特級T0：最大値はT1の1.5倍・修正/調整パッチ可・改善/追加パッチ不可）およびミッションキー補正（不利＋有利ペア）・ランクスケーリング（I〜XVI）を自動読み込みして表示しています。
     </div>
 
     <section class="controls-panel">
@@ -450,12 +452,13 @@
             <tr>
               <th>補正名</th>
               <th>区分</th>
-              <th>表記例 (T1最大)</th>
+              <th>表記例 (T0最大)</th>
               <th class="t5">T5 (最低)</th>
               <th class="t4">T4</th>
               <th class="t3">T3</th>
               <th class="t2">T2</th>
-              <th class="t1">T1 (最高)</th>
+              <th class="t1">T1</th>
+              <th class="t0">T0 (ドロップ限定)</th>
               <th>重み</th>
             </tr>
           </thead>
@@ -476,12 +479,13 @@
             <tr>
               <th>補正名</th>
               <th>区分</th>
-              <th>表記例 (T1最大)</th>
+              <th>表記例 (T0最大)</th>
               <th class="t5">T5 (最低)</th>
               <th class="t4">T4</th>
               <th class="t3">T3</th>
               <th class="t2">T2</th>
-              <th class="t1">T1 (最高)</th>
+              <th class="t1">T1</th>
+              <th class="t0">T0 (ドロップ限定)</th>
               <th>重み</th>
             </tr>
           </thead>
@@ -560,6 +564,19 @@
 
   <div id="affix-equip-tooltip" class="affix-equip-tooltip" role="tooltip" aria-hidden="true"></div>
 
+  <script src="./src/i18n.js"></script>
+  <script src="./src/data/locales/en_ui.js"></script>
+  <script src="./src/data/locales/en_systems.js"></script>
+  <script src="./src/data/locales/zh-CN_ui.js"></script>
+  <script src="./src/data/locales/zh-CN_systems.js"></script>
+  <script src="./src/data/locales/zh-TW_ui.js"></script>
+  <script src="./src/data/locales/zh-TW_systems.js"></script>
+  <script src="./src/data/locales/ko_ui.js"></script>
+  <script src="./src/data/locales/ko_systems.js"></script>
+  <script src="./src/data/locales/de_ui.js"></script>
+  <script src="./src/data/locales/de_systems.js"></script>
+  <script src="./src/data/locales/fr_ui.js"></script>
+  <script src="./src/data/locales/fr_systems.js"></script>
   <script src="./src/data/skillTreeData.js"></script>
   <script src="./src/skillSystem.js"></script>
   <script src="./src/progression.js"></script>
@@ -568,6 +585,8 @@
     (function () {
       'use strict';
       const NS = window.DanmakuProto || {};
+      const i18n = NS.i18n;
+      const tr = NS.tr || ((ja) => ja);
       const equipPool = NS.EQUIP_AFFIX_POOL || [];
       const keyDownPool = NS.KEY_DOWNSIDE_POOL || [];
       const keyUpPool = NS.KEY_UPSIDE_POOL || [];
@@ -577,15 +596,20 @@
         : () => true;
 
       const ALL_EQUIP_TARGETS = [
-        { slot: 'weapon1', baseId: 'saber', label: 'セイバー' },
-        { slot: 'weapon1', baseId: 'beam', label: 'ビーム' },
-        { slot: 'weapon2', baseId: 'rifle', label: 'ライフル' },
-        { slot: 'weapon2', baseId: 'missile_pod', label: 'ミサイル' },
-        { slot: 'weapon2', baseId: 'pulse_emitter', label: 'パルス' },
-        { slot: 'wing', baseId: 'wing', label: '翼' },
-        { slot: 'booster', baseId: 'booster', label: 'ブースター' },
-        { slot: 'core', baseId: 'core', label: 'システムコア' },
+        { slot: 'weapon1', baseId: 'saber', label: 'セイバー', en: 'Saber' },
+        { slot: 'weapon1', baseId: 'beam', label: 'ビーム', en: 'Beam' },
+        { slot: 'weapon2', baseId: 'rifle', label: 'ライフル', en: 'Rifle' },
+        { slot: 'weapon2', baseId: 'missile_pod', label: 'ミサイル', en: 'Missile' },
+        { slot: 'weapon2', baseId: 'pulse_emitter', label: 'パルス', en: 'Pulse' },
+        { slot: 'wing', baseId: 'wing', label: '翼', en: 'Wing' },
+        { slot: 'booster', baseId: 'booster', label: 'ブースター', en: 'Booster' },
+        { slot: 'core', baseId: 'core', label: 'システムコア', en: 'System Core' },
       ];
+
+      function targetLabel(t) {
+        if (!i18n || i18n.isJa()) return t.label;
+        return i18n.getWeaponField(t.baseId, 'shortName', '') || i18n.getSlotLabel(t.slot, '') || t.en;
+      }
 
       const eligibilityById = Object.create(null);
       for (const a of equipPool) {
@@ -622,7 +646,7 @@
       function fmtRange(t, unit) {
         if (!t) return '—';
         if (t.min === t.max) return `${t.min}${unit || ''}`;
-        return `${t.min}〜${t.max}${unit || ''}`;
+        return i18n && !i18n.isJa() ? `${t.min}–${t.max}${unit || ''}` : `${t.min}〜${t.max}${unit || ''}`;
       }
 
       function matchesQuery(text) {
@@ -633,9 +657,9 @@
       }
 
       function buildNativeTipText(elig) {
-        const allowTxt = elig.allowed.map((t) => t.label).join(' / ');
-        const exclTxt = elig.excluded.map((t) => t.label).join(' / ');
-        return `付与可能: ${allowTxt}${exclTxt ? `\n対象外: ${exclTxt}` : ''}`;
+        const allowTxt = elig.allowed.map(targetLabel).join(' / ');
+        const exclTxt = elig.excluded.map(targetLabel).join(' / ');
+        return tr('付与可能: {0}{1}', 'Eligible: {0}{1}', [allowTxt, exclTxt ? tr('\n対象外: {0}', '\nExcluded: {0}', [exclTxt]) : '']);
       }
 
       function renderEquipRows(list, tbodyId, isLocal, onlyNonCommon = false) {
@@ -644,35 +668,43 @@
         const filtered = list.filter((a) => {
           const elig = eligibilityById[a.id] || { allowed: ALL_EQUIP_TARGETS, excluded: [], isCommonAll5: true };
           if (onlyNonCommon && elig.isCommonAll5) return false;
-          const t1 = (a.tiers || []).find((x) => x.tier === 1) || a.tiers?.[a.tiers.length - 1];
-          const sample = a.fmt ? a.fmt(t1 ? t1.max : 1) : a.label;
-          const scopeTag = elig.isCommonAll5 ? '5部位共通 共通' : '非共通';
-          const allowedNames = elig.allowed.map((t) => t.label).join(' ');
-          return matchesQuery(`${a.label} ${a.id} ${sample} ${scopeTag} ${allowedNames}`);
+          const tTop =
+            (a.tiers || []).find((x) => x.tier === 0) ||
+            (a.tiers || []).find((x) => x.tier === 1) ||
+            a.tiers?.[a.tiers.length - 1];
+          const lbl = i18n ? i18n.getAffixLabel(a.id, a.label) : a.label;
+          const sample = i18n ? i18n.formatAffixText(a.id, tTop ? tTop.max : 1, a.fmt) : (a.fmt ? a.fmt(tTop ? tTop.max : 1) : a.label);
+          const scopeTag = elig.isCommonAll5 ? '5部位共通 共通 All 5 Slots Common' : '非共通 Non-Common';
+          const allowedNames = elig.allowed.map((t) => `${t.label} ${t.en}`).join(' ');
+          return matchesQuery(`${lbl} ${a.label} ${a.id} ${sample} ${scopeTag} ${allowedNames}`);
         });
         tbody.innerHTML =
           filtered.length === 0
-            ? '<tr><td colspan="9" style="color:#6c84a8;text-align:center;">該当する補正がありません</td></tr>'
+            ? `<tr><td colspan="10" style="color:#6c84a8;text-align:center;">${esc(tr('該当する補正がありません', 'No matching affixes found'))}</td></tr>`
             : filtered
                 .map((a) => {
                   const elig = eligibilityById[a.id] || { allowed: ALL_EQUIP_TARGETS, excluded: [], isCommonAll5: true };
                   const byTier = {};
                   for (const t of a.tiers || []) byTier[t.tier] = t;
-                  const t1Max = byTier[1] ? byTier[1].max : 1;
-                  const sample = a.fmt ? a.fmt(t1Max) : a.label;
+                  const topMax = byTier[0] ? byTier[0].max : byTier[1] ? byTier[1].max : 1;
+                  const lbl = i18n ? i18n.getAffixLabel(a.id, a.label) : a.label;
+                  const sample = i18n ? i18n.formatAffixText(a.id, topMax, a.fmt) : (a.fmt ? a.fmt(topMax) : a.label);
                   const u = a.unit || '';
                   const nativeTip = elig.isCommonAll5 ? '' : buildNativeTipText(elig);
                   const scopeCellAttr = elig.isCommonAll5
                     ? ''
                     : ` data-affix-tip="${esc(a.id)}" aria-label="${esc(nativeTip)}"`;
+                  const localTxt = tr('武器ローカル', 'Weapon Local');
+                  const nonCommonTxt = tr('非共通', 'Non-Common');
+                  const commonTxt = tr('5部位共通', 'All 5 Slots');
                   const scopeBadges = isLocal
-                    ? `<span class="pill-stack"><span class="pill pill-local">武器ローカル</span><span class="pill pill-noncommon" data-affix-tip="${esc(a.id)}" aria-label="${esc(nativeTip)}">非共通</span></span>`
+                    ? `<span class="pill-stack"><span class="pill pill-local">${esc(localTxt)}</span><span class="pill pill-noncommon" data-affix-tip="${esc(a.id)}" aria-label="${esc(nativeTip)}">${esc(nonCommonTxt)}</span></span>`
                     : elig.isCommonAll5
-                      ? '<span class="pill pill-global">5部位共通</span>'
-                      : `<span class="pill pill-noncommon" data-affix-tip="${esc(a.id)}" aria-label="${esc(nativeTip)}">非共通</span>`;
+                      ? `<span class="pill pill-global">${esc(commonTxt)}</span>`
+                      : `<span class="pill pill-noncommon" data-affix-tip="${esc(a.id)}" aria-label="${esc(nativeTip)}">${esc(nonCommonTxt)}</span>`;
                   return `
                     <tr>
-                      <td><strong>${esc(a.label)}</strong></td>
+                      <td><strong>${esc(lbl)}</strong></td>
                       <td class="affix-scope-cell"${scopeCellAttr}>${scopeBadges}</td>
                       <td style="color:#dcecff;">${esc(sample)}</td>
                       <td class="t5">${esc(fmtRange(byTier[5], u))}</td>
@@ -680,6 +712,7 @@
                       <td class="t3">${esc(fmtRange(byTier[3], u))}</td>
                       <td class="t2">${esc(fmtRange(byTier[2], u))}</td>
                       <td class="t1">${esc(fmtRange(byTier[1], u))}</td>
+                      <td class="t0">${esc(fmtRange(byTier[0], u))}</td>
                       <td style="color:#8ea6c7;">${esc(a.weight || 8)}</td>
                     </tr>
                   `;
@@ -711,20 +744,21 @@
           hideAffixTooltip();
           return;
         }
+        const lbl = i18n ? i18n.getAffixLabel(elig.affix.id, elig.affix.label) : elig.affix.label;
         tooltipEl.innerHTML = `
-          <div class="aet-title">${esc(elig.affix.label)} — 付与対象装備</div>
+          <div class="aet-title">${esc(lbl)} — ${esc(tr('付与対象装備', 'Eligible Equipment'))}</div>
           <div class="aet-sec">
-            <div class="aet-label ok">付与可能（${elig.allowed.length} / ${ALL_EQUIP_TARGETS.length}）</div>
+            <div class="aet-label ok">${esc(tr('付与可能（{0} / {1}）', 'Eligible ({0} / {1})', [elig.allowed.length, ALL_EQUIP_TARGETS.length]))}</div>
             <div class="aet-chips">
-              ${elig.allowed.map((t) => `<span class="aet-chip ok">${esc(t.label)}</span>`).join('')}
+              ${elig.allowed.map((t) => `<span class="aet-chip ok">${esc(targetLabel(t))}</span>`).join('')}
             </div>
           </div>
           ${
             elig.excluded.length > 0
               ? `<div class="aet-sec">
-                  <div class="aet-label ng">対象外（除外）</div>
+                  <div class="aet-label ng">${esc(tr('対象外（除外）', 'Excluded'))}</div>
                   <div class="aet-chips">
-                    ${elig.excluded.map((t) => `<span class="aet-chip ng">${esc(t.label)}</span>`).join('')}
+                    ${elig.excluded.map((t) => `<span class="aet-chip ng">${esc(targetLabel(t))}</span>`).join('')}
                   </div>
                 </div>`
               : ''
@@ -776,21 +810,28 @@
       function renderKeyDownRows() {
         const tbody = document.getElementById('tbody-key-down');
         if (!tbody) return 0;
-        const filtered = keyDownPool.filter((d) => matchesQuery(`${d.label} ${d.id} ${d.fmt(d.maxBase)}`));
+        const filtered = keyDownPool.filter((d) => {
+          const lbl = i18n ? i18n.getKeyDownLabel(d.id, d.label) : d.label;
+          const fmtTxt = i18n ? i18n.formatKeyDownText(d.id, d.maxBase, d.fmt) : d.fmt(d.maxBase);
+          return matchesQuery(`${lbl} ${d.label} ${d.id} ${fmtTxt}`);
+        });
         tbody.innerHTML =
           filtered.length === 0
-            ? '<tr><td colspan="4" style="color:#6c84a8;text-align:center;">該当する不利補正がありません</td></tr>'
+            ? `<tr><td colspan="4" style="color:#6c84a8;text-align:center;">${esc(tr('該当する不利補正がありません', 'No matching key downsides'))}</td></tr>`
             : filtered
-                .map(
-                  (d) => `
+                .map((d) => {
+                  const lbl = i18n ? i18n.getKeyDownLabel(d.id, d.label) : d.label;
+                  const fmtTxt = i18n ? i18n.formatKeyDownText(d.id, d.maxBase, d.fmt) : d.fmt(d.maxBase);
+                  const sep = i18n && !i18n.isJa() ? ' – ' : ' 〜 ';
+                  return `
                     <tr>
-                      <td><strong>${esc(d.label)}</strong></td>
-                      <td><span class="pill pill-down">不利側面</span></td>
-                      <td style="color:#ffb4a2;font-weight:800;">+${d.minBase}${d.unit || ''} 〜 +${d.maxBase}${d.unit || ''}</td>
-                      <td>${esc(d.fmt(d.maxBase))}</td>
+                      <td><strong>${esc(lbl)}</strong></td>
+                      <td><span class="pill pill-down">${esc(tr('不利側面', 'Downside'))}</span></td>
+                      <td style="color:#ffb4a2;font-weight:800;">+${d.minBase}${d.unit || ''}${sep}+${d.maxBase}${d.unit || ''}</td>
+                      <td>${esc(fmtTxt)}</td>
                     </tr>
-                  `
-                )
+                  `;
+                })
                 .join('');
         return filtered.length;
       }
@@ -800,20 +841,25 @@
         if (!tbody) return 0;
         const filtered = keyUpPool.filter((u) => {
           const rng = keyUpRanges[u.id] || [10, 50];
-          return matchesQuery(`${u.label} ${u.id} ${u.fmt(rng[1])}`);
+          const lbl = i18n ? i18n.getKeyUpLabel(u.id, u.label) : u.label;
+          const fmtTxt = i18n ? i18n.formatKeyUpText(u.id, rng[1], u.fmt) : u.fmt(rng[1]);
+          return matchesQuery(`${lbl} ${u.label} ${u.id} ${fmtTxt}`);
         });
         tbody.innerHTML =
           filtered.length === 0
-            ? '<tr><td colspan="4" style="color:#6c84a8;text-align:center;">該当する有利補正がありません</td></tr>'
+            ? `<tr><td colspan="4" style="color:#6c84a8;text-align:center;">${esc(tr('該当する有利補正がありません', 'No matching key upsides'))}</td></tr>`
             : filtered
                 .map((u) => {
                   const [lo, hi] = keyUpRanges[u.id] || [10, 50];
+                  const lbl = i18n ? i18n.getKeyUpLabel(u.id, u.label) : u.label;
+                  const fmtTxt = i18n ? i18n.formatKeyUpText(u.id, hi, u.fmt) : u.fmt(hi);
+                  const sep = i18n && !i18n.isJa() ? ' – ' : ' 〜 ';
                   return `
                     <tr>
-                      <td><strong>${esc(u.label)}</strong></td>
-                      <td><span class="pill pill-up">有利側面</span></td>
-                      <td style="color:#6ee7b7;font-weight:800;">+${lo}${u.unit || ''} 〜 +${hi}${u.unit || ''}</td>
-                      <td>${esc(u.fmt(hi))}</td>
+                      <td><strong>${esc(lbl)}</strong></td>
+                      <td><span class="pill pill-up">${esc(tr('有利側面', 'Upside'))}</span></td>
+                      <td style="color:#6ee7b7;font-weight:800;">+${lo}${u.unit || ''}${sep}+${hi}${u.unit || ''}</td>
+                      <td>${esc(fmtTxt)}</td>
                     </tr>
                   `;
                 })
@@ -824,6 +870,7 @@
       function renderRankScalingRows() {
         const tbody = document.getElementById('tbody-rank-scale');
         if (!tbody || typeof NS.getKeyRankScaling !== 'function') return;
+        const unitSuffix = i18n && !i18n.isJa() ? '' : ' 体';
         let html = '';
         for (let r = 1; r <= (NS.MAX_KEY_RANK || 16); r++) {
           const sc = NS.getKeyRankScaling(r, [], 1);
@@ -833,8 +880,8 @@
               <td style="color:#ff8b94;font-weight:800;">x${sc.hpMult.toFixed(2)}</td>
               <td style="color:#ffb4a2;">x${sc.damageMult.toFixed(2)}</td>
               <td>x${sc.postureMult.toFixed(2)}</td>
-              <td>+${sc.extraConcurrentMobs} 体</td>
-              <td>${sc.spawnBurstCount} 体</td>
+              <td>+${sc.extraConcurrentMobs}${unitSuffix}</td>
+              <td>${sc.spawnBurstCount}${unitSuffix}</td>
               <td style="color:#ffe066;font-weight:800;">x${sc.rewardMult.toFixed(2)}</td>
               <td style="color:#6ee7b7;">x${sc.equipDropMult.toFixed(2)}</td>
             </tr>
@@ -844,6 +891,14 @@
       }
 
       function renderAll() {
+        if (i18n) {
+          document.title = tr(
+            'AFFIXES // 装備・キー補正一覧 - UNDELIVERED 2232',
+            'AFFIXES // Equipment & Key Reference - UNDELIVERED 2232'
+          );
+          i18n.applyDom(document);
+        }
+        renderRankScalingRows();
         const localPool = equipPool.filter((a) => a.weaponOnly || a.isLocal);
         const globalPool = equipPool.filter((a) => !a.weaponOnly && !a.isLocal);
         const onlyNonCommon = activeTab === 'equip_noncommon';
@@ -876,7 +931,9 @@
           (activeTab === 'all' || activeTab === 'key_up' ? cUp : 0);
         if (countEl) {
           countEl.textContent =
-            activeTab === 'rank_scale' ? 'Rank I 〜 XVI（全16段階）' : `表示中：${totalShown} 種類`;
+            activeTab === 'rank_scale'
+              ? tr('Rank I 〜 XVI（全16段階）', 'Rank I – XVI (16 Tiers)')
+              : tr('表示中：{0} 種類', 'Showing: {0}', [totalShown]);
         }
       }
 
@@ -893,7 +950,11 @@
         renderAll();
       });
 
-      renderRankScalingRows();
+      if (i18n) {
+        i18n.bindLanguageSwitchers(document);
+        i18n.onChange(() => renderAll());
+      }
+
       renderAll();
     })();
   </script>

@@ -217,8 +217,9 @@ function computeBuildEffectiveDps(opts = {}) {
       : hasMeleeWeapon || (s.gunShotConsumeEnPct > 0 && hasNonMissileGun)
         ? 80
         : 85;
+  const tr = NS.tr || ((ja) => ja);
   if (!s.bloodMagic && ((s.energyRatioGunDmgMorePer20Pct > 0 && hasGunWeapon) || (s.gunShotConsumeEnPct > 0 && hasNonMissileGun))) {
-    assumptions.push(`現在EN想定 ${assumedEnRatioPct}%`);
+    assumptions.push(tr('現在EN想定 {0}%', 'Assumed EN {0}%', [assumedEnRatioPct]));
   }
 
   // チャージ獲得源判定（実プロパティ名で正確に判定）
@@ -242,9 +243,9 @@ function computeBuildEffectiveDps(opts = {}) {
     canGainIron || (s.chargeSyncKeystone && hasAnyChargeSource) ? maxIron * 0.8 : 0;
   const totalEffCharges = effMasterCharges + effChampCharges + effIronCharges;
 
-  if (effMasterCharges >= 0.4) assumptions.push(`達人チャージ ≈${effMasterCharges.toFixed(1)}`);
-  if (effChampCharges >= 0.4) assumptions.push(`覇者チャージ ≈${effChampCharges.toFixed(1)}`);
-  if (effIronCharges >= 0.4) assumptions.push(`鉄人チャージ ≈${effIronCharges.toFixed(1)}`);
+  if (effMasterCharges >= 0.4) assumptions.push(tr('達人チャージ ≈{0}', 'Master Charge ≈{0}', [effMasterCharges.toFixed(1)]));
+  if (effChampCharges >= 0.4) assumptions.push(tr('覇者チャージ ≈{0}', 'Champion Charge ≈{0}', [effChampCharges.toFixed(1)]));
+  if (effIronCharges >= 0.4) assumptions.push(tr('鉄人チャージ ≈{0}', 'Iron Charge ≈{0}', [effIronCharges.toFixed(1)]));
 
   // チャージ由来グローバル補正
   const champSpeedMoreMult = 1 + (effChampCharges * (s.championChargeSpeedMorePct || 0)) / 100;
@@ -273,7 +274,7 @@ function computeBuildEffectiveDps(opts = {}) {
   const dodgeCd = Math.max(0.24, (pCfg.dodgeCooldown || 0.65) / dodgeCdEff);
   const galeUptime = s.evadeGrantsGale ? Math.min(0.88, 0.75 + Math.max(0, (0.65 - dodgeCd) * 0.35)) : 0;
   const galeSpdMult = 1 + 0.5 * galeUptime;
-  if (galeUptime > 0) assumptions.push(`疾風 (${Math.round(galeUptime * 100)}%)`);
+  if (galeUptime > 0) assumptions.push(tr('疾風 ({0}%)', 'Gale ({0}%)', [Math.round(galeUptime * 100)]));
 
   // 心の傷（CL-62-06：攻撃ヒットで獲得、1層につき全ダメ+4%上昇＆HP1%自傷、HP40%未満で喪失 → ゆるめ平均）
   let mentalScarStacks = 0;
@@ -285,12 +286,12 @@ function computeBuildEffectiveDps(opts = {}) {
       (s.ironChargeRegenPctPerSec || 0) * effIronCharges;
     const mitigationFactor = 1 / Math.max(0.22, 1 - effDrPct / 100);
     mentalScarStacks = Math.max(4, Math.min(22, Math.round(sustainPctPerSec * mitigationFactor * 0.72)));
-    assumptions.push(`心の傷 ≈${mentalScarStacks}層 (+${mentalScarStacks * (s.mentalScarDmgMorePerStack || 4)}%)`);
+    assumptions.push(tr('心の傷 ≈{0}層 (+{1}%)', 'Mental Scar ≈{0} (+{1}%)', [mentalScarStacks, mentalScarStacks * (s.mentalScarDmgMorePerStack || 4)]));
   }
 
   // 復讐者（SM-76：ヒット被弾時4秒クリ+30%上昇 → ゆるめに40%稼働想定）
   const avengerUptime = s.avengerOnHitCritMorePct > 0 ? 0.4 : 0;
-  if (avengerUptime > 0) assumptions.push(`復讐者 (${Math.round(avengerUptime * 100)}%)`);
+  if (avengerUptime > 0) assumptions.push(tr('復讐者 ({0}%)', 'Avenger ({0}%)', [Math.round(avengerUptime * 100)]));
 
   // 焼却者（SM-69：熱武器連続照射1秒ごとに+1スタック → ゆるめ維持平均）
   let incineratorStacks = 0;
@@ -299,7 +300,7 @@ function computeBuildEffectiveDps(opts = {}) {
       ? maxHp * 0.32 + lifeRegenSec * 4.5
       : maxEn + (enRegenBase + chargeEnRegenSec) * 4.0;
     incineratorStacks = Math.max(3, Math.min(11, Math.round(enBudget / 42)));
-    assumptions.push(`焼却者 ≈${incineratorStacks}層`);
+    assumptions.push(tr('焼却者 ≈{0}層', 'Incinerator ≈{0}', [incineratorStacks]));
   }
 
   // 決定論的クリティカル算出（playerの残留ランタイム状態に依存しない純粋計算）
@@ -401,7 +402,7 @@ function computeBuildEffectiveDps(opts = {}) {
         hitsPerSec = (1 / (spec.tickInterval || 0.1)) * (1 + extraProj);
       } else if (isMelee) {
         const cyc = s.chargeNovaMelee
-          ? 1.35
+          ? Math.max(0.28, 1.44 / totalSpd + Math.max(0.18, 0.25 / totalSpd))
           : s.breakAssaultMelee
             ? 1.15
             : s.boomerangSaber
@@ -521,7 +522,7 @@ function computeBuildEffectiveDps(opts = {}) {
   const estEmCritsPerSec = est.emCritsSec;
   const estThermalActive = hasHeatWeapon || Boolean(s.allDamageSpawnsHeatArea || s.repairFullHpHeatAreaPct > 0);
 
-  if (triggerHappyStacks > 0) assumptions.push(`トリガーハッピー ≈${triggerHappyStacks}層`);
+  if (triggerHappyStacks > 0) assumptions.push(tr('トリガーハッピー ≈{0}層', 'Trigger Happy ≈{0}', [triggerHappyStacks]));
 
   // SM-173 過負荷変換（クリ発生時4秒 全ダメ＆体幹+20%上昇）：クリ発生可能ならゆるめ最低0.65〜ポアソン
   const overloadUptime =
@@ -529,7 +530,7 @@ function computeBuildEffectiveDps(opts = {}) {
       ? Math.max(0.65, 1 - Math.exp(-estCritsPerSec * (s.overloadDuration || 4.0)))
       : 0;
   const overloadDmgMult = 1 + ((s.overloadMorePct || 20) / 100) * overloadUptime;
-  if (overloadUptime > 0) assumptions.push(`過負荷 (${Math.round(overloadUptime * 100)}%)`);
+  if (overloadUptime > 0) assumptions.push(tr('過負荷 ({0}%)', 'Overload ({0}%)', [Math.round(overloadUptime * 100)]));
 
   // CL-85 属性クリティカル無名バフ（物理・電磁・爆破）
   const physCritUptime =
@@ -540,9 +541,9 @@ function computeBuildEffectiveDps(opts = {}) {
     (s.emCritPostureMorePct > 0 || s.emCritEnRegenPct > 0) && estEmCritsPerSec > 0
       ? Math.max(0.55, 1 - Math.exp(-estEmCritsPerSec * (s.emCritDuration || 4.0)))
       : 0;
-  if (physCritUptime > 0) assumptions.push(`超質量徹甲破断 (${Math.round(physCritUptime * 100)}%)`);
-  if (emCritUptime > 0) assumptions.push(`磁気パルス回生 (${Math.round(emCritUptime * 100)}%)`);
-  if (expCritUptime > 0) assumptions.push(`星震ブラスト拡散 (${Math.round(expCritUptime * 100)}%)`);
+  if (physCritUptime > 0) assumptions.push(tr('超質量徹甲破断 ({0}%)', 'Hyper-Mass Breacher ({0}%)', [Math.round(physCritUptime * 100)]));
+  if (emCritUptime > 0) assumptions.push(tr('磁気パルス回生 ({0}%)', 'Magnetic Pulse Regen ({0}%)', [Math.round(emCritUptime * 100)]));
+  if (expCritUptime > 0) assumptions.push(tr('星震ブラスト拡散 ({0}%)', 'Starquake Blast ({0}%)', [Math.round(expCritUptime * 100)]));
 
   // SM-82 / SM-91 / SM-92: 2秒間クリ未発生 / 2秒以内クリ発生の無名バフ
   const noRecentCritProb = estCritsPerSec > 0 ? Math.exp(-estCritsPerSec * (s.noRecentCritWindow || 2.0)) : 1.0;
@@ -550,25 +551,22 @@ function computeBuildEffectiveDps(opts = {}) {
   const noRecentCritMultMore =
     s.noRecentCritMultMorePct > 0 ? 1 + (s.noRecentCritMultMorePct / 100) * noRecentCritProb : 1;
   if (s.noRecentCritMultMorePct > 0 && noRecentCritProb >= 0.08) {
-    assumptions.push(`重力収束臨界 (${Math.round(noRecentCritProb * 100)}%)`);
+    assumptions.push(tr('重力収束臨界 ({0}%)', 'Gravity Focus Crit ({0}%)', [Math.round(noRecentCritProb * 100)]));
   }
 
   // 対ボス防御（基礎ダメージ軽減40% → 腐食除算 → 貫通減算）
   const bossBaseDr = 40;
-  const corrChance = Math.min(1, Math.max(0, (s.corrosionChancePct || 0) / 100));
-  const corrUptime =
-    corrChance > 0 && estTotalHitsPerSec > 0
-      ? Math.max(0.5, 1 - Math.exp(-estTotalHitsPerSec * corrChance * 4.5))
-      : 0;
-  const effBossDrAfterCorr = bossBaseDr * (1 - 0.5 * corrUptime);
+  const corrPct = Math.min(100, Math.max(0, s.corrosionPct || 0));
+  const corrActive = corrPct > 0 && estTotalHitsPerSec > 0;
+  const effBossDrAfterCorr = corrActive ? bossBaseDr * (1 - corrPct / 100) : bossBaseDr;
   const totalPenPct =
     (s.damageReductionPenPct || 0) +
     (s.physCritPenPct || 0) * physCritUptime +
     perChargePenPct;
   const finalBossDrPct = effBossDrAfterCorr - totalPenPct;
   const enemyDmgMult = Math.max(0.15, 1 - finalBossDrPct / 100);
-  if (corrUptime > 0) assumptions.push(`腐食 (${Math.round(corrUptime * 100)}%)`);
-  if (totalPenPct >= 0.5) assumptions.push(`軽減貫通 ${totalPenPct.toFixed(1)}%`);
+  if (corrActive) assumptions.push(tr('腐食 -{0}%', 'Corrosion -{0}%', [Math.round(corrPct)]));
+  if (totalPenPct >= 0.5) assumptions.push(tr('軽減貫通 {0}%', 'DR Pen {0}%', [totalPenPct.toFixed(1)]));
 
   // 状態異常蓄積効率・確率・閾値低下（CL-54 / SM-136 / CL-63-06 反映）
   const ailChanceMult = evalB(1, s.ailmentChanceMult, 0.1);
@@ -587,7 +585,7 @@ function computeBuildEffectiveDps(opts = {}) {
   if (s.traumaBuildWhileActive && traumaUptime > 0.05) traumaUptime = Math.min(0.98, traumaUptime * 1.25 + 0.12);
   const traumaBonusPct = 50 * evalB(1, s.traumaEffect, 0.2);
   const traumaDmgMult = 1 + (traumaBonusPct / 100) * traumaUptime;
-  if (traumaUptime >= 0.1) assumptions.push(`外傷 (${Math.round(traumaUptime * 100)}%)`);
+  if (traumaUptime >= 0.1) assumptions.push(tr('外傷 ({0}%)', 'Trauma ({0}%)', [Math.round(traumaUptime * 100)]));
 
   // 帯磁（電磁ダメージ・パリィ帯磁・全ヒット帯磁で付与、敵体幹被ダメ+50%×帯磁効果）
   const magnetHitsSec = s.allHitsBuildMagnet ? estTotalHitsPerSec : estEmHitsPerSec;
@@ -600,7 +598,7 @@ function computeBuildEffectiveDps(opts = {}) {
   if (s.magnetBuildWhileActive && magnetUptime > 0.05) magnetUptime = Math.min(0.98, magnetUptime * 1.25 + 0.12);
   const magnetPostureBonusPct = 50 * evalB(1, s.magnetEffect, 0.2);
   const magnetPostureMult = 1 + (magnetPostureBonusPct / 100) * magnetUptime;
-  if (magnetUptime >= 0.1) assumptions.push(`帯磁 (${Math.round(magnetUptime * 100)}%)`);
+  if (magnetUptime >= 0.1) assumptions.push(tr('帯磁 ({0}%)', 'Magnetized ({0}%)', [Math.round(magnetUptime * 100)]));
 
   // 余波（敵HP依存のため固定DPSから除外し別枠情報のみ算出。ただしアドレナリン等のトリガー判定には使用）
   const afterHitsSec = s.allHitsBuildAftershock ? estTotalHitsPerSec : estExpHitsPerSec;
@@ -622,12 +620,12 @@ function computeBuildEffectiveDps(opts = {}) {
       ? Math.max(0.6, 1 - Math.exp(-totalAilProcRate * (s.onAilmentAllDamageDuration || 4.0)))
       : 0;
   const adrenalineMult = 1 + ((s.onAilmentAllDamageMorePct || 0) / 100) * adrenalineUptime;
-  if (adrenalineUptime > 0) assumptions.push(`アドレナリン (${Math.round(adrenalineUptime * 100)}%)`);
+  if (adrenalineUptime > 0) assumptions.push(tr('アドレナリン ({0}%)', 'Adrenaline ({0}%)', [Math.round(adrenalineUptime * 100)]));
 
   // 融解（メルトダウンMOD）
   const meltdownPct = Math.max(w1Mod.meltdownVulnPct || 0, w2Mod.meltdownVulnPct || 0);
   const meltdownMult = estThermalActive && meltdownPct > 0 ? 1 + meltdownPct / 100 : 1;
-  if (meltdownMult > 1) assumptions.push(`融解 (+${meltdownPct}%)`);
+  if (meltdownMult > 1) assumptions.push(tr('融解 (+{0}%)', 'Meltdown (+{0}%)', [meltdownPct]));
 
   // 状態異常中ダメージ上昇バケット（ailmentTargetDamageMore）
   const anyAilUptime = Math.max(traumaUptime, magnetUptime, estThermalActive ? 0.9 : 0);
@@ -640,7 +638,7 @@ function computeBuildEffectiveDps(opts = {}) {
   // SM-108 亀裂（ヒット毎1スタック、個別3秒持続、最大20層、1層につき被体幹+2%上昇）
   const fissureStacks = s.fissureOnHitEnabled ? Math.min(20, Math.round(estTotalHitsPerSec * 3.0)) : 0;
   const fissurePostureMult = 1 + fissureStacks * 0.02;
-  if (fissureStacks > 0) assumptions.push(`亀裂 ≈${fissureStacks}層`);
+  if (fissureStacks > 0) assumptions.push(tr('亀裂 ≈{0}層', 'Fissure ≈{0}', [fissureStacks]));
 
   // SM-93 構造脆弱性破砕 / SM-186 熱軟化 / SM-98 逆境衝撃（体幹ダメ上昇系無名バフ）
   const avgEnemyAilments = traumaUptime + magnetUptime;
@@ -829,15 +827,16 @@ function computeBuildEffectiveDps(opts = {}) {
         Math.max(0.1, m.energyCostMore || 1) *
         meleeFreeFactor;
       if (s.chargeNovaMelee) {
-        const novaCycle = 1.3;
-        const novaDmg = dmgWithCrit * 3.1;
+        const novaCycle = Math.max(0.28, 1.44 / totalSpd + Math.max(0.18, 0.25 / totalSpd));
+        const novaDmg = dmgWithCrit * 6.8;
         rawDps = novaDmg / novaCycle;
         if (s.chargeNovaLeavesHeatArea) {
-          const novaHeat = (novaDmg * (s.chargeNovaHeatDpsRatio || 0.5) * (s.chargeNovaHeatDuration || 2.0)) / novaCycle;
+          const novaHeatModMult = (m.thermalDamageMore || 1) * (m.heatSpeedMore || 1);
+          const novaHeat = (novaDmg * (s.chargeNovaHeatDpsRatio || 0.5) * novaHeatModMult * (s.chargeNovaHeatDuration || 2.0)) / novaCycle;
           rawDps += novaHeat;
           totalHeatDpsRaw += novaHeat;
         }
-        postureDps = (effPosture * 2.2) / novaCycle;
+        postureDps = (effPosture * 2.6) / novaCycle;
       } else if (s.breakAssaultMelee) {
         const aps = (1 / (spec.baseCycleTime || 0.295)) * Math.max(0.2, totalSpd * 0.25);
         rawDps = dmgWithCrit * 3.8 * aps;
@@ -986,7 +985,7 @@ function computeBuildEffectiveDps(opts = {}) {
   const breakUptime = Math.max(0.1, Math.min(0.45, breakDur / breakCycleTime));
   const avgBreakBonusMult = (isMeleeW = false, modBreakMore = 1) =>
     1 + breakUptime * (computeDeterministicBreakMult(isMeleeW) * modBreakMore - 1);
-  if (breakUptime >= 0.12) assumptions.push(`ブレイク稼働 (${Math.round(breakUptime * 100)}%)`);
+  if (breakUptime >= 0.12) assumptions.push(tr('ブレイク稼働 ({0}%)', 'Break Uptime ({0}%)', [Math.round(breakUptime * 100)]));
 
   // CL-06-04 ブレイク即死ライン（ブレイク中HP X%以下即死）
   const executeFactor =
@@ -1005,17 +1004,19 @@ function computeBuildEffectiveDps(opts = {}) {
   if (s.dodgeSpawnsMirage) {
     const mirageDps = (weapon1Dps + weapon2Dps) * 0.4 * 1.6;
     extraDps += mirageDps;
-    assumptions.push('ミラージュ (≈1.6体)');
+    assumptions.push(tr('ミラージュ (≈1.6体)', 'Mirage (≈1.6)'));
   }
-  // 灼熱の星 全ヒット熱エリア（元ダメージ80%DPSの熱エリアを2秒発生）
+  // 灼熱の星 全ヒット熱エリア（元ダメージ80%DPSの熱エリアを2秒発生・発生源武器の熱系MOD乗算）
   if (s.allDamageSpawnsHeatArea) {
-    const baseHitDps = weapon1Dps + weapon2Dps;
+    const w1HeatMod = (w1Mod.thermalDamageMore || 1) * (w1Mod.heatSpeedMore || 1);
+    const w2HeatMod = (w2Mod.thermalDamageMore || 1) * (w2Mod.heatSpeedMore || 1);
+    const baseHitDps = weapon1Dps * w1HeatMod + weapon2Dps * w2HeatMod;
     const thermalMult = evalB(1, s.damageTypes ? s.damageTypes.thermal : null, 0.2);
     const rampMult = s.heatRampUpEnabled ? 1 + Math.min(s.heatRampMaxPct || 250, 7.5 * (s.heatRampPerSecPct || 25)) / 100 : 1;
     const blackbodyDps = baseHitDps * (s.allDamageHeatDpsRatio || 0.8) * Math.min(2.6, 0.65 * thermalMult * rampMult);
     extraDps += blackbodyDps;
     totalHeatDpsRaw += blackbodyDps;
-    assumptions.push('黒体熱エリア');
+    assumptions.push(tr('黒体熱エリア', 'Blackbody Heat Area'));
   }
   // 再生の星 リペア大型熱エリア（リペア秒間回復量の350%）
   if (s.repairFullHpHeatAreaPct > 0) {
@@ -1025,13 +1026,13 @@ function computeBuildEffectiveDps(opts = {}) {
     const repairHeatDps = repairHotSec * (s.repairFullHpHeatAreaPct / 100) * thermalMult * enemyDmgMult * 0.8;
     extraDps += repairHeatDps;
     totalHeatDpsRaw += repairHeatDps;
-    assumptions.push('リペア熱エリア');
+    assumptions.push(tr('リペア熱エリア', 'Repair Heat Area'));
   }
   // SM-191 臨界熱暴走デトネイト（ブレイク時、現在熱ダメージ2秒分を爆発ダメージ）
   if (s.breakHeatDetonateSec > 0 && totalHeatDpsRaw > 1) {
     const breaksPerSec = 1 / Math.max(3.5, breakCycleTime);
     extraDps += totalHeatDpsRaw * s.breakHeatDetonateSec * enemyDmgMult * breaksPerSec;
-    assumptions.push('臨界熱暴走デトネイト');
+    assumptions.push(tr('臨界熱暴走デトネイト', 'Thermal Detonation'));
   }
 
   const totalDps = Math.max(0, weapon1Dps + weapon2Dps + extraDps);
@@ -1101,13 +1102,14 @@ function computeWeaponDisplayStats(spec, skillStats = null, modStats = null) {
   const modSpdMult = (m.attackSpeedMore || 1) * (spec.localSpeedMult || 1);
   const totalSpdMult = Math.max(0.2, allSpdMult * specSpdMult * modSpdMult);
 
+  const tr = NS.tr || ((ja) => ja);
   let baseAps = 0;
   let effAps = 0;
-  let apsSuffix = '回/秒';
+  let apsSuffix = tr('回/秒', '/s');
   if (isHeat) {
     baseAps = 1 / (spec.tickInterval || 0.1);
     effAps = baseAps * modSpdMult;
-    apsSuffix = '判定/秒(持続)';
+    apsSuffix = tr('判定/秒(持続)', ' ticks/s (DoT)');
     effDamage *= modSpdMult;
   } else if (isMelee) {
     baseAps = 1 / (spec.baseCycleTime || 0.295);
@@ -1121,11 +1123,11 @@ function computeWeaponDisplayStats(spec, skillStats = null, modStats = null) {
     const effMag = Math.max(1, Math.round(evalB(baseMag, s?.magazineSize, 1) * (m.magazineMore || 1)));
     baseAps = baseMag / baseReload;
     effAps = effMag / Math.max(0.15, effReload / Math.max(1, totalSpdMult * 0.5 + 0.5));
-    apsSuffix = '発/秒(斉射)';
+    apsSuffix = tr('発/秒(斉射)', '/s (Salvo)');
   } else {
     baseAps = 1 / (spec.fireInterval || 0.5);
     effAps = baseAps * totalSpdMult;
-    apsSuffix = spec.id === 'rifle' ? '発/秒' : '回/秒';
+    apsSuffix = spec.id === 'rifle' ? tr('発/秒', ' rds/s') : tr('回/秒', '/s');
   }
 
   // マガジン数
@@ -1152,40 +1154,40 @@ function computeWeaponDisplayStats(spec, skillStats = null, modStats = null) {
     const effRange = Math.round((spec.range || 460) * (s && s.allAttackArea ? evalB(1, s.allAttackArea, 0.3) : 1) * heatAreaMult * modRangeMult);
     const effWidth = Math.round((spec.width || 34) * allAreaMult * heatAreaMult * (m.heatWidthMore || 1));
     rangeText = `${effRange} px`;
-    areaText = `熱エリア幅 ${effWidth} px`;
-    if (m.heatDecayBonusSec > 0) areaText += ` / 効果時間+${m.heatDecayBonusSec.toFixed(1)}秒`;
-    if (m.meltdownVulnPct > 0) areaText += ` / 融解+${m.meltdownVulnPct}%`;
+    areaText = tr('熱エリア幅 {0} px', 'Heat Width {0} px', [effWidth]);
+    if (m.heatDecayBonusSec > 0) areaText += tr(' / 効果時間+{0}秒', ' / Dur +{0}s', [m.heatDecayBonusSec.toFixed(1)]);
+    if (m.meltdownVulnPct > 0) areaText += tr(' / 融解+{0}%', ' / Meltdown +{0}%', [m.meltdownVulnPct]);
   } else if (isMelee) {
     const effRange = Math.round(evalB(spec.range, s?.meleeRange, 40) * (s && s.allAttackArea ? evalB(1, s.allAttackArea, 0.3) : 1) * modRangeMult);
     const effArc = Math.min(340, Math.round(evalB(spec.arcDeg, s?.meleeArc, 30) * allAreaMult));
     rangeText = `${effRange} px`;
-    areaText = `近接攻撃角度 ${effArc}°`;
+    areaText = tr('近接攻撃角度 {0}°', 'Melee Arc {0}°', [effArc]);
   } else if (spec.id === 'rifle') {
     const effBulletSpeed = Math.round(
       evalB(spec.bulletSpeed, s?.rifleBulletSpeed, 300) * (m.bulletSpeedMore || 1)
     );
     const gunRangeMult = evalB(1, s?.gunRange, 0.3) * modRangeMult;
     rangeText = `${Math.round(effBulletSpeed * spec.bulletLifetime * gunRangeMult)} px`;
-    areaText = `弾速 ${effBulletSpeed} px/秒`;
+    areaText = tr('弾速 {0} px/秒', 'Proj Speed {0} px/s', [effBulletSpeed]);
   } else if (spec.id === 'missile_pod') {
     const effLock = Math.round(evalB(spec.lockRange, s?.gunRange, 150) * modRangeMult);
     const effBlast = Math.round(evalB(spec.blastRadius, s?.gunArea, 20) * allAreaMult);
-    rangeText = `ロック ${effLock} px`;
-    areaText = `爆風半径 ${effBlast} px`;
+    rangeText = tr('ロック {0} px', 'Lock {0} px', [effLock]);
+    areaText = tr('爆風半径 {0} px', 'Blast Radius {0} px', [effBlast]);
   } else if (spec.id === 'pulse_emitter') {
     const gunAreaMult = evalB(1, s?.gunArea, 0.3);
     const pulseAreaMult = evalB(1, s?.pulseArea, 0.3);
     const effRad = Math.round(spec.radius * gunAreaMult * pulseAreaMult * allAreaMult);
-    rangeText = `半径 ${effRad} px`;
-    areaText = `全周囲 360°`;
+    rangeText = tr('半径 {0} px', 'Radius {0} px', [effRad]);
+    areaText = tr(`全周囲 360°`, `360° Nova`);
   }
 
   // MOD特殊特性を areaText に追記
   const modTags = [];
-  if (m.extraProjectiles > 0) modTags.push(`マルチ+${m.extraProjectiles}`);
-  if (m.splitCount > 0) modTags.push(`スプリットx${m.splitCount}`);
-  if (m.pierce) modTags.push('貫通');
-  if (m.ailmentChanceAddPct > 0) modTags.push(`異常+${m.ailmentChanceAddPct}%`);
+  if (m.extraProjectiles > 0) modTags.push(tr('マルチ+{0}', 'Multi +{0}', [m.extraProjectiles]));
+  if (m.splitCount > 0) modTags.push(tr('スプリットx{0}', 'Split x{0}', [m.splitCount]));
+  if (m.pierce) modTags.push(tr('貫通', 'Pierce'));
+  if (m.ailmentChanceAddPct > 0) modTags.push(tr('異常+{0}%', 'Ailment +{0}%', [m.ailmentChanceAddPct]));
   if (modTags.length > 0) {
     areaText += ` [${modTags.join(' / ')}]`;
   }
@@ -1201,9 +1203,9 @@ function computeWeaponDisplayStats(spec, skillStats = null, modStats = null) {
         ? evalB(evalB(baseEnergy * localHeatCostMult, s?.heatEnergyCost, 0), s?.energyCost, 0)
         : evalB(evalB(baseEnergy, s?.meleeEnergyCost, 1), s?.energyCost, 0)) * modCostMult
     : null;
-  const energyUnit = isHeat ? '/秒' : '';
-  const damageUnit = isHeat ? '/秒' : '';
-  const postureUnit = isHeat ? '/秒' : '';
+  const energyUnit = isHeat ? tr('/秒', '/s') : '';
+  const damageUnit = isHeat ? tr('/秒', '/s') : '';
+  const postureUnit = isHeat ? tr('/秒', '/s') : '';
 
   // 実戦ベース単体実効DPS（クリ・対ボス軽減・貫通・腐食・バフ維持可否・ヒット数込み）
   const soloBuild = computeBuildEffectiveDps({
@@ -1216,10 +1218,22 @@ function computeWeaponDisplayStats(spec, skillStats = null, modStats = null) {
   const effDps = isMelee || isHeat ? soloBuild.weapon1Dps : soloBuild.weapon2Dps;
   const effPostureDps = soloBuild.postureDps;
 
+  // ベースクリティカル確率（熱武器は通常0%、熱核臨界取得時は5%、ピンポイントMODで加算）
+  const rawBaseCrit = isHeat
+    ? s && s.heatCanCrit
+      ? s.heatBaseCritChancePct || 5
+      : 0
+    : spec.critChance ?? 6;
+  const effBaseCrit = isHeat && !(s && s.heatCanCrit)
+    ? 0
+    : rawBaseCrit + (m.baseCritChanceAddPct || 0);
+
   return {
     baseDamage,
     effDamage,
     damageUnit,
+    baseCritChance: rawBaseCrit,
+    effBaseCritChance: effBaseCrit,
     basePosture,
     effPosture,
     postureUnit,
@@ -1320,10 +1334,10 @@ class ProgressionManager {
     return () => this.listeners.delete(fn);
   }
 
-  _emit() {
+  _emit(reason = 'all') {
     for (const fn of this.listeners) {
       try {
-        fn(this);
+        fn(this, reason);
       } catch (err) {
         console.error(err);
       }
@@ -1389,7 +1403,11 @@ class ProgressionManager {
     }
   }
 
-  _save() {
+  _flushSave() {
+    if (this._saveTimer) {
+      clearTimeout(this._saveTimer);
+      this._saveTimer = null;
+    }
     try {
       localStorage.setItem(
         PROG_SAVE_KEY,
@@ -1409,6 +1427,25 @@ class ProgressionManager {
     } catch {
       // ignore
     }
+  }
+
+  flushSave() {
+    if (this._saveTimer) this._flushSave();
+  }
+
+  _save(immediate = false) {
+    if (immediate || typeof setTimeout !== 'function') {
+      this._flushSave();
+      return;
+    }
+    if (!this._unloadHookBound && typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+      this._unloadHookBound = true;
+      window.addEventListener('beforeunload', () => {
+        if (this._saveTimer) this._flushSave();
+      });
+    }
+    if (this._saveTimer) clearTimeout(this._saveTimer);
+    this._saveTimer = setTimeout(() => this._flushSave(), 250);
   }
 
   setDifficulty(diff) {
@@ -1454,7 +1491,7 @@ class ProgressionManager {
     if (add <= 0) return;
     this.money += add;
     this._save();
-    this._emit();
+    this._emit('currency');
   }
 
   spendMoney(amount) {
@@ -1493,7 +1530,7 @@ class ProgressionManager {
     }
 
     this._save();
-    this._emit();
+    this._emit(levelsGained > 0 ? 'levelup' : 'xp');
     return {
       levelsGained,
       newLevel: this.level,
@@ -1512,7 +1549,7 @@ class ProgressionManager {
     this.money -= item.price;
     this.ownedEquipment.add(id);
     this._save();
-    this._emit();
+    this._emit(levelsGained > 0 ? 'levelup' : 'xp');
     return { ok: true, item };
   }
 
@@ -1521,7 +1558,7 @@ class ProgressionManager {
     if (!this.ownedEquipment.has(equipId)) return { ok: false, reason: 'not_owned' };
     this.equippedMainWeapon = equipId;
     this._save();
-    this._emit();
+    this._emit(levelsGained > 0 ? 'levelup' : 'xp');
     return { ok: true, item: MAIN_WEAPON_CATALOG[equipId] };
   }
 
@@ -1536,7 +1573,7 @@ class ProgressionManager {
     if (!this.ownedEquipment.has(id)) return { ok: false, reason: 'not_owned' };
     this.equippedSubWeapon = id;
     this._save();
-    this._emit();
+    this._emit(levelsGained > 0 ? 'levelup' : 'xp');
     return { ok: true, item: EQUIPMENT_CATALOG[id] };
   }
 
@@ -1551,7 +1588,7 @@ class ProgressionManager {
     if (!this.ownedEquipment.has(id)) return { ok: false, reason: 'not_owned' };
     this.equippedSubWeapon2 = id;
     this._save();
-    this._emit();
+    this._emit(levelsGained > 0 ? 'levelup' : 'xp');
     return { ok: true, item: EQUIPMENT_CATALOG[id] };
   }
 
@@ -1596,14 +1633,15 @@ class ProgressionManager {
     this.clearedMissions.add(id);
 
     const unlockedFacilities = [];
-    if (!prevTree && this.isSkillTreeUnlocked()) unlockedFacilities.push('SKILL TREE（スキルツリー）');
-    if (!prevGarage && this.isGarageUnlocked()) unlockedFacilities.push('GARAGE ＆ MOD装着');
-    if (!prevShop && this.isShopUnlocked()) unlockedFacilities.push('SHOP（新武器種購入）');
+    const tr = NS.tr || ((ja) => ja);
+    if (!prevTree && this.isSkillTreeUnlocked()) unlockedFacilities.push(tr('SKILL TREE（スキルツリー）', 'SKILL TREE'));
+    if (!prevGarage && this.isGarageUnlocked()) unlockedFacilities.push(tr('GARAGE ＆ MOD装着', 'GARAGE & MOD BAY'));
+    if (!prevShop && this.isShopUnlocked()) unlockedFacilities.push(tr('SHOP（新武器種購入）', 'SHOP (New Weapons)'));
     const newHighest = this.getHighestUnlockedMission();
     const unlockedMission = newHighest > prevHighest ? newHighest : null;
 
     this._save();
-    this._emit();
+    this._emit(levelsGained > 0 ? 'levelup' : 'xp');
     return { newlyCleared, unlockedFacilities, unlockedMission };
   }
 

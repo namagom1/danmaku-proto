@@ -406,6 +406,7 @@
         <h1 class="title">GLOSSARY // 用語集</h1>
       </div>
       <nav class="nav-links">
+        <select data-lang-select class="nav-btn" style="border-color:#38d9ff;color:#93e4ff;cursor:pointer;background:#13223a;"></select>
         <a class="nav-btn primary" href="./index.html">ゲーム本体へ戻る</a>
         <a class="nav-btn" href="./affixes.html" style="border-color:#c084fc;color:#f3e8ff;">装備・キー補正一覧</a>
         <a class="nav-btn" href="./editor.html">スキルツリーエディタ</a>
@@ -450,6 +451,7 @@
               <th>スロット / カテゴリ</th>
               <th>ダメージタイプ</th>
               <th>基礎ダメージ</th>
+              <th>ベースクリティカル確率</th>
               <th>体幹ダメージ</th>
               <th>秒間攻撃速度</th>
               <th>マガジン / 消費</th>
@@ -490,7 +492,32 @@
     </section>
   </div>
 
-  <!-- ゲームデータ本体と用語集データを読み込み -->
+  <!-- 多言語基盤とゲームデータ本体・用語集データを読み込み -->
+  <script src="./src/i18n.js"></script>
+  <script src="./src/data/locales/en_ui.js"></script>
+  <script src="./src/data/locales/en_systems.js"></script>
+  <script src="./src/data/locales/en_skilltree.js"></script>
+  <script src="./src/data/locales/en_glossary.js"></script>
+  <script src="./src/data/locales/zh-CN_ui.js"></script>
+  <script src="./src/data/locales/zh-CN_systems.js"></script>
+  <script src="./src/data/locales/zh-CN_skilltree.js"></script>
+  <script src="./src/data/locales/zh-CN_glossary.js"></script>
+  <script src="./src/data/locales/zh-TW_ui.js"></script>
+  <script src="./src/data/locales/zh-TW_systems.js"></script>
+  <script src="./src/data/locales/zh-TW_skilltree.js"></script>
+  <script src="./src/data/locales/zh-TW_glossary.js"></script>
+  <script src="./src/data/locales/ko_ui.js"></script>
+  <script src="./src/data/locales/ko_systems.js"></script>
+  <script src="./src/data/locales/ko_skilltree.js"></script>
+  <script src="./src/data/locales/ko_glossary.js"></script>
+  <script src="./src/data/locales/de_ui.js"></script>
+  <script src="./src/data/locales/de_systems.js"></script>
+  <script src="./src/data/locales/de_skilltree.js"></script>
+  <script src="./src/data/locales/de_glossary.js"></script>
+  <script src="./src/data/locales/fr_ui.js"></script>
+  <script src="./src/data/locales/fr_systems.js"></script>
+  <script src="./src/data/locales/fr_skilltree.js"></script>
+  <script src="./src/data/locales/fr_glossary.js"></script>
   <script src="./src/data/skillTreeData.js"></script>
   <script src="./src/skillSystem.js"></script>
   <script src="./src/modSystem.js"></script>
@@ -500,9 +527,9 @@
     (function () {
       'use strict';
       const NS = window.DanmakuProto || {};
+      const i18n = NS.i18n;
       const entries = NS.GLOSSARY_ENTRIES || [];
       const categories = NS.GLOSSARY_CATEGORIES || [];
-      const catLabelMap = Object.fromEntries(categories.map((c) => [c.id, c.label]));
 
       const noteEl = document.getElementById('maintenance-note-text');
       const searchEl = document.getElementById('glossary-search');
@@ -513,12 +540,9 @@
       const modTbody = document.getElementById('mod-sync-tbody');
       const keystoneGrid = document.getElementById('keystone-sync-grid');
 
-      if (noteEl) {
-        noteEl.textContent = NS.GLOSSARY_MAINTENANCE_NOTE || '';
-      }
-
       let activeCategory = 'all';
       let query = '';
+      let cachedTree = NS.EMBEDDED_SKILL_TREE;
 
       function esc(str) {
         return String(str ?? '')
@@ -528,12 +552,40 @@
           .replace(/"/g, '&quot;');
       }
 
+      function getGlossLoc() {
+        return i18n ? i18n.getSection('glossary') : null;
+      }
+
+      function getCatLabel(catId, fallback) {
+        const g = getGlossLoc();
+        return (g && g.categories && g.categories[catId]) || fallback;
+      }
+
+      function getLocalizedEntry(e) {
+        const g = getGlossLoc();
+        const ov = g && g.entries && g.entries[e.id];
+        if (!ov) return e;
+        return {
+          ...e,
+          term: ov.term || e.term,
+          summary: ov.summary || e.summary,
+          details: Array.isArray(ov.details) ? ov.details : e.details,
+          tags: Array.isArray(ov.tags) ? ov.tags : e.tags,
+        };
+      }
+
+      function renderMaintenanceNote() {
+        if (!noteEl) return;
+        const g = getGlossLoc();
+        noteEl.textContent = (g && g.maintenanceNote) || NS.GLOSSARY_MAINTENANCE_NOTE || '';
+      }
+
       function renderTabs() {
         tabsEl.innerHTML = categories
           .map(
             (c) => `
               <button type="button" class="cat-tab ${c.id === activeCategory ? 'active' : ''}" data-cat="${esc(c.id)}">
-                ${esc(c.label)}
+                ${esc(getCatLabel(c.id, c.label))}
               </button>
             `
           )
@@ -554,26 +606,35 @@
           .split(/[\s　]+/)
           .filter(Boolean);
 
-        const filtered = entries.filter((e) => {
+        const localizedList = entries.map(getLocalizedEntry);
+        const filtered = localizedList.filter((e, idx) => {
           if (activeCategory !== 'all' && e.category !== activeCategory) return false;
           if (terms.length === 0) return true;
+          const orig = entries[idx];
           const hay = [
             e.term,
             e.en,
             e.summary,
             ...(e.details || []),
             ...(e.tags || []),
-            catLabelMap[e.category] || '',
+            orig.term,
+            ...(orig.tags || []),
+            getCatLabel(e.category, e.category),
           ]
             .join(' ')
             .toLowerCase();
           return terms.every((t) => hay.includes(t));
         });
 
-        countEl.textContent = `${filtered.length} / ${entries.length} 件表示`;
+        const tr = NS.tr || ((ja) => ja);
+        countEl.textContent = tr('{0} / {1} 件表示', 'Showing {0} / {1}', [filtered.length, entries.length]);
 
         if (filtered.length === 0) {
-          gridEl.innerHTML = '<div class="empty-msg">該当する用語が見つかりませんでした。検索条件を変更してください。</div>';
+          const emptyMsg = tr(
+            '該当する用語が見つかりませんでした。検索条件を変更してください。',
+            'No matching terms found. Try adjusting your search query.'
+          );
+          gridEl.innerHTML = `<div class="empty-msg">${esc(emptyMsg)}</div>`;
           return;
         }
 
@@ -586,7 +647,7 @@
                   <h2 class="term-title">${esc(e.term)}</h2>
                   <div class="term-en">${esc(e.en || '')}</div>
                 </div>
-                <span class="term-cat-badge">${esc(catLabelMap[e.category] || e.category)}</span>
+                <span class="term-cat-badge">${esc(getCatLabel(e.category, e.category))}</span>
               </div>
               <p class="term-summary">${esc(e.summary)}</p>
               ${
@@ -620,28 +681,34 @@
       function renderSyncedWeapons() {
         const allWeapons = [...(NS.MAIN_WEAPON_LIST || []), ...(NS.EQUIPMENT_LIST || [])];
         if (!weaponTbody || allWeapons.length === 0) return;
+        const tr = NS.tr || ((ja) => ja);
 
         weaponTbody.innerHTML = allWeapons
           .map((w) => {
             const ws = NS.computeWeaponDisplayStats ? NS.computeWeaponDisplayStats(w, null) : null;
+            const wName = i18n ? i18n.getWeaponField(w.id, 'name', w.name) : w.name;
+            const wCat = i18n ? i18n.getWeaponField(w.id, 'categoryLabel', w.categoryLabel) : w.categoryLabel;
+            const wDmgType = i18n ? i18n.getWeaponField(w.id, 'damageTypeLabel', w.damageTypeLabel) : w.damageTypeLabel;
             const dmgTxt = ws ? `${ws.baseDamage.toFixed(1)}${ws.damageUnit || ''}` : `${w.damage}`;
+            const critTxt = w.isHeatWeapon ? tr('0% (通常不可)', '0% (No Crit)') : `${w.critChance ?? 6}%`;
             const posTxt =
               ws && ws.basePosture > 0 ? `${ws.basePosture.toFixed(1)}${ws.postureUnit || ''}` : '—';
             const apsTxt = ws ? `${ws.baseAps.toFixed(2)} ${ws.apsSuffix}` : '—';
             const magTxt =
               ws && ws.baseMag !== null
-                ? `${ws.baseMag} 発`
+                ? tr('{0} 発', '{0} rds', [ws.baseMag])
                 : ws && ws.baseEnergy !== null
                   ? `EN ${ws.baseEnergy}${ws.energyUnit || ''}`
                   : '—';
-            const relTxt = ws && ws.baseReload !== null ? `${ws.baseReload.toFixed(2)} 秒` : '—';
+            const relTxt = ws && ws.baseReload !== null ? tr('{0} 秒', '{0}s', [ws.baseReload.toFixed(2)]) : '—';
             const rangeTxt = ws ? `${ws.rangeText} / ${ws.areaText}` : '—';
             return `
               <tr>
-                <td><strong>${esc(w.name)}</strong></td>
-                <td>${esc(w.categoryLabel)}</td>
-                <td>${esc(w.damageTypeLabel)}</td>
+                <td><strong>${esc(wName)}</strong></td>
+                <td>${esc(wCat)}</td>
+                <td>${esc(wDmgType)}</td>
                 <td>${esc(dmgTxt)}</td>
+                <td>${esc(critTxt)}</td>
                 <td>${esc(posTxt)}</td>
                 <td>${esc(apsTxt)}</td>
                 <td>${esc(magTxt)}</td>
@@ -656,55 +723,85 @@
       function renderSyncedMods() {
         const list = NS.MOD_LIST || [];
         if (!modTbody || list.length === 0) return;
+        const tr = NS.tr || ((ja) => ja);
         modTbody.innerHTML = list
           .map((m) => {
-            const sizeTxt = m.minCells && m.maxCells ? `${m.minCells}〜${m.maxCells} マス (S/M/L)` : `${m.cells} マス`;
-            const nameDisp = m.sizeLabels ? `${m.name} S / M / L` : m.name;
+            const mName = i18n ? i18n.getModField(m.id, 'name', m.name) : m.name;
+            const mSummary = i18n ? i18n.getModField(m.id, 'summary', m.summary) : m.summary;
+            const sizeTxt = m.minCells && m.maxCells
+              ? tr('{0}〜{1} マス (S/M/L)', '{0}–{1} cells (S/M/L)', [m.minCells, m.maxCells])
+              : tr('{0} マス', '{0} cells', [m.cells]);
+            const nameDisp = m.sizeLabels ? `${mName} S / M / L` : mName;
             return `
               <tr>
                 <td><strong style="color:${esc(m.color || '#e4f0ff')};">${esc(nameDisp)}</strong> <span style="opacity:0.6;font-size:11px;">(${esc(m.en)})</span></td>
                 <td>${esc(sizeTxt)}</td>
-                <td style="white-space:normal;">${esc(m.summary)}</td>
+                <td style="white-space:normal;">${esc(mSummary)}</td>
               </tr>
             `;
           })
           .join('');
       }
 
-      async function renderSyncedKeystones() {
+      function renderSyncedKeystones() {
         if (!keystoneGrid) return;
-        let tree = NS.EMBEDDED_SKILL_TREE;
-        try {
-          if (window.location.protocol !== 'file:') {
-            const res = await fetch('./src/data/skillTree.json', { cache: 'no-store' });
-            if (res.ok) tree = await res.json();
-          }
-        } catch {
-          // fallback to embedded
-        }
+        const tree = cachedTree;
         const keystones = (tree && Array.isArray(tree.nodes) ? tree.nodes : []).filter(
           (n) => n.type === 'keystone' && (n.merit || '').trim()
         );
         if (keystones.length === 0) {
-          keystoneGrid.innerHTML = '<div class="empty-msg">現在設定済みのキーストーンはありません。</div>';
+          const msg = (NS.tr || ((ja) => ja))(
+            '現在設定済みのキーストーンはありません。',
+            'No configured keystones found.'
+          );
+          keystoneGrid.innerHTML = `<div class="empty-msg">${esc(msg)}</div>`;
           return;
         }
         keystoneGrid.innerHTML = keystones
-          .map(
-            (k) => `
+          .map((k) => {
+            const kName = i18n ? i18n.getSkillNodeName(k) : (k.name || 'キーストーン');
+            const kMerit = i18n ? i18n.getSkillNodeMerit(k) : (k.merit || '');
+            const themeFallback = (NS.SKILL_THEMES && NS.SKILL_THEMES[k.theme]?.label) || k.theme;
+            const themeLabel = i18n ? i18n.getSkillThemeLabel(k.theme, themeFallback) : themeFallback;
+            return `
               <article class="term-card accent-gold">
                 <div class="term-head">
                   <div>
-                    <h2 class="term-title">${esc(k.name || 'キーストーン')}</h2>
+                    <h2 class="term-title">${esc(kName || 'Keystone')}</h2>
                     <div class="term-en">KEYSTONE</div>
                   </div>
-                  <span class="term-cat-badge">${esc((NS.SKILL_THEMES && NS.SKILL_THEMES[k.theme]?.label) || k.theme)}</span>
+                  <span class="term-cat-badge">${esc(themeLabel)}</span>
                 </div>
-                <p class="term-summary">${esc(k.merit).replace(/\n/g, '<br>')}</p>
+                <p class="term-summary">${esc(kMerit).replace(/\n/g, '<br>')}</p>
               </article>
-            `
-          )
+            `;
+          })
           .join('');
+      }
+
+      async function loadTreeAndRenderKeystones() {
+        try {
+          if (window.location.protocol !== 'file:') {
+            const res = await fetch('./src/data/skillTree.json', { cache: 'no-store' });
+            if (res.ok) cachedTree = await res.json();
+          }
+        } catch {
+          // fallback to embedded
+        }
+        renderSyncedKeystones();
+      }
+
+      function renderAllGlossary() {
+        if (i18n) {
+          document.title = (NS.tr || ((ja) => ja))('GLOSSARY // 用語集 - UNDELIVERED 2232', 'GLOSSARY - UNDELIVERED 2232');
+          i18n.applyDom(document);
+        }
+        renderMaintenanceNote();
+        renderTabs();
+        renderEntries();
+        renderSyncedWeapons();
+        renderSyncedMods();
+        renderSyncedKeystones();
       }
 
       searchEl?.addEventListener('input', () => {
@@ -712,11 +809,13 @@
         renderEntries();
       });
 
-      renderTabs();
-      renderEntries();
-      renderSyncedWeapons();
-      renderSyncedMods();
-      renderSyncedKeystones();
+      if (i18n) {
+        i18n.bindLanguageSwitchers(document);
+        i18n.onChange(() => renderAllGlossary());
+      }
+
+      renderAllGlossary();
+      loadTreeAndRenderKeystones();
     })();
   </script>
 </body>

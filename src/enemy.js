@@ -104,10 +104,9 @@ function hasAnyAilment(entity) {
 
 const ENEMY_BASE_DR_BOSS = 40; // ボス基礎ダメージ軽減率 40%
 const ENEMY_BASE_DR_MOB = 0; // 雑魚基礎ダメージ軽減率 0%
-const CORROSION_DR_DIVISOR = 2; // 腐食：敵ダメージ軽減率を1/2に除算
 const CORROSION_DURATION = 4.0; // 腐食の持続時間（秒）
 
-function getEffectiveEnemyDrPct(entity, isBossFallback = false) {
+function getEffectiveEnemyDrPct(entity, isBossFallback = false, isHit = false) {
   const diff = getDiffScale();
   const baseDr =
     typeof entity?.baseDamageReductionPct === 'number'
@@ -118,14 +117,20 @@ function getEffectiveEnemyDrPct(entity, isBossFallback = false) {
   const keyBonusDr = diff && diff.enemyDrAddPct ? diff.enemyDrAddPct : 0;
   let dr = Math.min(90, baseDr + keyBonusDr);
 
-  // 1. 腐食（除算）：貫通より先に適用して有利に軽減率を削る（正の値のみ除算）
+  const s = getSkillStats();
+  // 1. 腐食（除算）：貫通より先に適用して有利に軽減率を削る（正の値のみ、腐食%分を割合減少）
   const corrTimer = entity && entity.ailments ? entity.ailments.corrosionTimer || 0 : 0;
-  if (corrTimer > 0 && dr > 0) {
-    dr = dr / CORROSION_DR_DIVISOR;
+  const activeCorrPct =
+    corrTimer > 0
+      ? Math.max(0, Math.min(100, Number(entity.ailments.corrosionPct) || Number(s?.corrosionPct) || 0))
+      : 0;
+  const hitCorrPct = isHit && s && s.corrosionPct > 0 ? Math.min(100, s.corrosionPct) : 0;
+  const effCorrPct = Math.max(activeCorrPct, hitCorrPct);
+  if (effCorrPct > 0 && dr > 0) {
+    dr = dr * (1 - effCorrPct / 100);
   }
 
   // 2. 貫通（減算）：腐食の後に減算（0を下回る＝マイナス軽減による被ダメージ上昇も可能）
-  const s = getSkillStats();
   const rt = typeof NS.getPlayerRuntimeCombatState === 'function' ? NS.getPlayerRuntimeCombatState() : null;
   let penPct = (s && s.damageReductionPenPct) || 0;
   if (rt && rt.physCritPenTimer > 0 && s && s.physCritPenPct > 0) {
@@ -140,13 +145,13 @@ function getEffectiveEnemyDrPct(entity, isBossFallback = false) {
   return Math.max(-100, Math.min(90, dr));
 }
 
-function applyEnemyDamageReduction(entity, dmg, isBossFallback = false) {
+function applyEnemyDamageReduction(entity, dmg, isBossFallback = false, isHit = false) {
   if (!(dmg > 0)) return 0;
-  const effDr = getEffectiveEnemyDrPct(entity, isBossFallback);
+  const effDr = getEffectiveEnemyDrPct(entity, isBossFallback, isHit);
   return Math.max(0, dmg * (1 - effDr / 100));
 }
 
-function applyAilmentBonusToDamage(entity, dmg) {
+function applyAilmentBonusToDamage(entity, dmg, isHit = true) {
   let out = dmg;
   const a = entity && entity.ailments;
   // 外傷：ライフへのダメージが20%（外傷効果でスケール）上昇
@@ -162,7 +167,7 @@ function applyAilmentBonusToDamage(entity, dmg) {
   if (hasAnyAilment(entity) && s && s.ailmentTargetDamageMore) {
     out *= Math.max(0.1, 1 + s.ailmentTargetDamageMore.inc / 100) * s.ailmentTargetDamageMore.more;
   }
-  return applyEnemyDamageReduction(entity, out, false);
+  return applyEnemyDamageReduction(entity, out, false, isHit);
 }
 
 /**
@@ -185,7 +190,7 @@ function applySmoothDotDamage(entity, rawDamage, postureChip = 0, effects = null
       : MOB_CONFIG.saberStunDamageMult;
     mult = getEffectiveBreakMultiplier(baseMult, false);
   }
-  const finalDamage = applyAilmentBonusToDamage(entity, rawDamage * mult);
+  const finalDamage = applyAilmentBonusToDamage(entity, rawDamage * mult, false);
   entity.hp = Math.max(0, entity.hp - finalDamage);
 
   let broke = false;
@@ -204,7 +209,7 @@ function applySmoothDotDamage(entity, rawDamage, postureChip = 0, effects = null
     if (effects) {
       if (entity.kind === 'destructible_target') {
         effects.playEnemyBreak(entity.x, entity.y, false);
-        effects.spawnFloatingText(entity.x, entity.y - entity.radius - 20, 'TARGET DESTROYED!', '#ffe066', 1.3, 0.9);
+        effects.spawnFloatingText(entity.x, entity.y - entity.radius - 20, 'TARGET DESTROYED', '#ffe066', 1.3, 0.9);
       } else {
         effects.playMobDefeat(entity.x, entity.y, '#ff9f43');
       }
@@ -213,7 +218,7 @@ function applySmoothDotDamage(entity, rawDamage, postureChip = 0, effects = null
     entity.alive = false;
     if (effects) {
       effects.playEnemyBreak(entity.x, entity.y, true);
-      effects.spawnFloatingText(entity.x, entity.y - 40, `${entity.bossName} DOWN!`, entity.unitColor, 1.3, 0.9);
+      effects.spawnFloatingText(entity.x, entity.y - 40, `${entity.bossName} DOWN`, entity.unitColor, 1.3, 0.9);
     }
   }
 
@@ -229,7 +234,7 @@ function tryBreakExecute(entity, effects) {
     effects.spawnFloatingText(
       entity.x,
       entity.y - entity.radius - 36,
-      'EXECUTE!!',
+      'EXECUTE',
       '#ff4757',
       1.55,
       0.95
@@ -609,11 +614,12 @@ class Enemy {
       this.uberPhantomSlash = null;
       this.posture = Math.max(0, this.posture - totalPostureDmg * 0.45);
       if (effects) {
-        effects.spawnFloatingText(this.x, this.y - this.radius - 44, 'PHANTOM INTERRUPT!', '#6ef7ff', 1.05, 0.65);
+        effects.spawnFloatingText(this.x, this.y - this.radius - 44, 'PHANTOM INTERRUPT', '#6ef7ff', 1.05, 0.65);
       }
     }
     if (ratioPosture > 0 && effects) {
-      effects.spawnFloatingText(this.x, this.y - this.radius - 26, `体幹 -${Math.round(ratioPosture * postureMult)}`, '#ffe066', 0.95, 0.55);
+      const pLbl = NS.tr ? NS.tr('体幹', 'POSTURE') : '体幹';
+      effects.spawnFloatingText(this.x, this.y - this.radius - 26, `${pLbl} -${Math.round(ratioPosture * postureMult)}`, '#ffe066', 0.95, 0.55);
     }
 
     // 弾かれた軽いノックバック
@@ -1868,7 +1874,7 @@ class MobShooter {
       this.state = 'stunned';
       this.isBroken = true;
       this.timer = getEffectiveBreakDuration(MOB_CONFIG.saberParryStun);
-      effects.spawnFloatingText(this.x, this.y - 24, 'BREAK!', '#ffe066', 1.05, 0.6);
+      effects.spawnFloatingText(this.x, this.y - 24, 'BREAK', '#ffe066', 1.05, 0.6);
       effects.spawnRing(this.x, this.y, this.radius, this.radius + 28, '#ffe066', 3, 0.24);
       notifyEnemyBroken(this);
       if (tryBreakExecute(this, effects)) {
@@ -2123,7 +2129,7 @@ class MobSaber {
     const pushAngle = Math.atan2(this.y - playerY, this.x - playerX);
     this.x += Math.cos(pushAngle) * 28;
     this.y += Math.sin(pushAngle) * 28;
-    effects.spawnFloatingText(this.x, this.y - 26, 'BREAK!', '#ffe066', 1.1, 0.65);
+    effects.spawnFloatingText(this.x, this.y - 26, 'BREAK', '#ffe066', 1.1, 0.65);
     effects.spawnRing(this.x, this.y, this.radius, this.radius + 32, '#ffe066', 3, 0.24);
     notifyEnemyBroken(this);
     if (tryBreakExecute(this, effects)) {
@@ -2142,7 +2148,7 @@ class MobSaber {
       this.state = 'stunned';
       this.isBroken = true;
       this.timer = getEffectiveBreakDuration(MOB_CONFIG.saberParryStun);
-      effects.spawnFloatingText(this.x, this.y - 26, 'BREAK!', '#ffe066', 1.1, 0.65);
+      effects.spawnFloatingText(this.x, this.y - 26, 'BREAK', '#ffe066', 1.1, 0.65);
       effects.spawnRing(this.x, this.y, this.radius, this.radius + 32, '#ffe066', 3, 0.24);
       notifyEnemyBroken(this);
       if (tryBreakExecute(this, effects)) {
@@ -2310,7 +2316,7 @@ class MobSaber {
       ctx.font = '900 11px "Segoe UI", system-ui, sans-serif';
       ctx.textAlign = 'center';
       ctx.fillStyle = '#ffe066';
-      ctx.fillText('BREAK!', 0, -this.radius - 18);
+      ctx.fillText('BREAK', 0, -this.radius - 18);
     }
 
     let drawAngle = this.angle;
@@ -2586,7 +2592,8 @@ class MissileMan {
     this.postureRegenDelayTimer = MISSILE_MAN_CONFIG.postureRegenDelay;
     this.parryStaggerTimer = 0.16;
     if (ratioPosture > 0 && effects) {
-      effects.spawnFloatingText(this.x, this.y - this.radius - 26, `体幹 -${Math.round(ratioPosture * postureMult)}`, '#ffe066', 0.95, 0.55);
+      const pLbl = NS.tr ? NS.tr('体幹', 'POSTURE') : '体幹';
+      effects.spawnFloatingText(this.x, this.y - this.radius - 26, `${pLbl} -${Math.round(ratioPosture * postureMult)}`, '#ffe066', 0.95, 0.55);
     }
 
     // ダッシュ斬りを弾かれたら突進を止めて硬直へ
@@ -3374,8 +3381,7 @@ class MissileMan {
         ctx.strokeStyle = `rgba(96, 165, 250, ${a * 1.9})`;
         ctx.lineWidth = 1.6;
         ctx.setLineDash([6, 6]);
-        ctx.beginPath();
-        ctx.arc(sm.x, sm.y, sm.radius, 0, Math.PI * 2);
+        NS.traceDodecagon(ctx, sm.x, sm.y, sm.radius);
         ctx.stroke();
         ctx.fill();
         ctx.setLineDash([]);
@@ -3387,14 +3393,12 @@ class MissileMan {
         ctx.fillStyle = `rgba(255, 77, 90, ${0.12 + p * 0.18})`;
         ctx.strokeStyle = bm.timer < 0.22 ? '#ffe066' : '#ff6b4a';
         ctx.lineWidth = bm.timer < 0.22 ? 3.5 : 2;
-        ctx.beginPath();
-        ctx.arc(bm.x, bm.y, bm.radius, 0, Math.PI * 2);
+        NS.traceDodecagon(ctx, bm.x, bm.y, bm.radius);
         ctx.fill();
         ctx.stroke();
         ctx.strokeStyle = '#ffe066';
         ctx.lineWidth = 2;
-        ctx.beginPath();
-        ctx.arc(bm.x, bm.y, Math.max(4, bm.radius * (1 - p)), 0, Math.PI * 2);
+        NS.traceDodecagon(ctx, bm.x, bm.y, Math.max(4, bm.radius * (1 - p)));
         ctx.stroke();
         ctx.beginPath();
         ctx.moveTo(bm.x - 10, bm.y);
@@ -3757,7 +3761,7 @@ class MobMissile {
       this.state = 'stunned';
       this.isBroken = true;
       this.timer = getEffectiveBreakDuration(MOB_CONFIG.saberParryStun);
-      effects.spawnFloatingText(this.x, this.y - 26, 'BREAK!', '#ffe066', 1.1, 0.65);
+      effects.spawnFloatingText(this.x, this.y - 26, 'BREAK', '#ffe066', 1.1, 0.65);
       effects.spawnRing(this.x, this.y, this.radius, this.radius + 32, '#ffe066', 3, 0.24);
       notifyEnemyBroken(this);
       if (tryBreakExecute(this, effects)) {
@@ -3951,7 +3955,7 @@ class MobMissile {
       ctx.font = '900 11px "Segoe UI", system-ui, sans-serif';
       ctx.textAlign = 'center';
       ctx.fillStyle = '#ffe066';
-      ctx.fillText('BREAK!', 0, -this.radius - 18);
+      ctx.fillText('BREAK', 0, -this.radius - 18);
     }
 
     ctx.rotate(this.angle);
@@ -4028,7 +4032,7 @@ class DestructibleTarget {
     if (this.hp <= 0) {
       this.alive = false;
       effects.playEnemyBreak(this.x, this.y, false);
-      effects.spawnFloatingText(this.x, this.y - this.radius - 20, 'TARGET DESTROYED!', '#ffe066', 1.3, 0.9);
+      effects.spawnFloatingText(this.x, this.y - this.radius - 20, 'TARGET DESTROYED', '#ffe066', 1.3, 0.9);
       return { defeated: true, isStunCrit: false, executed: false, finalDamage };
     }
     return { defeated: false, isStunCrit: false, executed: false, finalDamage };
@@ -4045,7 +4049,7 @@ class DestructibleTarget {
     if (this.hp <= 0) {
       this.alive = false;
       effects.playEnemyBreak(this.x, this.y, false);
-      effects.spawnFloatingText(this.x, this.y - this.radius - 20, 'TARGET DESTROYED!', '#ffe066', 1.3, 0.9);
+      effects.spawnFloatingText(this.x, this.y - this.radius - 20, 'TARGET DESTROYED', '#ffe066', 1.3, 0.9);
       return { defeated: true, isStunCrit: false, executed: false, finalDamage };
     }
     return { defeated: false, isStunCrit: false, executed: false, finalDamage };
@@ -4250,7 +4254,8 @@ class TrainingDummy {
     const res = this.applyPostureDamage(baseParryPosture + ratioPosture, effects, true);
     if (ratioPosture > 0 && effects) {
       const mult = getPostureDamageMultiplier(true, this);
-      effects.spawnFloatingText(this.x, this.y - this.radius - 26, `体幹 -${Math.round(ratioPosture * mult)}`, '#ffe066', 0.95, 0.55);
+      const pLbl = NS.tr ? NS.tr('体幹', 'POSTURE') : '体幹';
+      effects.spawnFloatingText(this.x, this.y - this.radius - 26, `${pLbl} -${Math.round(ratioPosture * mult)}`, '#ffe066', 0.95, 0.55);
     }
     return { broke: res.broke, executed: false };
   }
@@ -4295,7 +4300,7 @@ class TrainingDummy {
     const mult = this.isBroken
       ? getEffectiveBreakMultiplier(ENEMY_CONFIG.breakDamageMultiplier, false)
       : 1;
-    const finalDamage = applyAilmentBonusToDamage(this, rawDamage * mult);
+    const finalDamage = applyAilmentBonusToDamage(this, rawDamage * mult, false);
     this._recordLifeDamage(finalDamage);
     let broke = false;
     if (postureChip > 0 && !this.isBroken) {
@@ -4439,7 +4444,7 @@ class TrainingDummy {
     ctx.textAlign = 'center';
     ctx.fillStyle = this.isBroken ? '#ffe066' : '#8cfaff';
     ctx.fillText(
-      this.isBroken ? 'DUMMY [POSTURE BREAK!!]' : `TRAINING DUMMY (${this.attackEnabled ? '攻撃ON' : '攻撃OFF'})`,
+      this.isBroken ? 'DUMMY [POSTURE BREAK!!]' : `TRAINING DUMMY (${this.attackEnabled ? (NS.tr ? NS.tr('攻撃ON', 'ATK ON') : '攻撃ON') : (NS.tr ? NS.tr('攻撃OFF', 'ATK OFF') : '攻撃OFF')})`,
       0,
       -this.radius - 16
     );
@@ -4967,30 +4972,27 @@ class ErrorElite {
     ctx.save();
     ctx.translate(this.x, this.y);
 
-    // 大規模パルス溜め予兆リング（範囲225pxを明確に表示）
+    // 大規模パルス溜め予兆リング（12角形・範囲225px）
     if (this.state === 'charge') {
       const p = 1 - Math.max(0, this.timer) / this.chargeDuration;
       ctx.save();
       ctx.globalCompositeOperation = 'lighter';
       ctx.fillStyle = `rgba(255, 59, 92, ${0.06 + p * 0.14})`;
-      ctx.beginPath();
-      ctx.arc(0, 0, this.pulseRadius, 0, Math.PI * 2);
+      NS.traceDodecagon(ctx, 0, 0, this.pulseRadius);
       ctx.fill();
 
       // 外縁固定リング
       ctx.strokeStyle = `rgba(255, 71, 87, ${0.42 + p * 0.48})`;
       ctx.lineWidth = 2.4;
       ctx.setLineDash([12, 8]);
-      ctx.beginPath();
-      ctx.arc(0, 0, this.pulseRadius, 0, Math.PI * 2);
+      NS.traceDodecagon(ctx, 0, 0, this.pulseRadius);
       ctx.stroke();
       ctx.setLineDash([]);
 
-      // 広がっていくチャージ進捗リング（外縁に到達で発動！）
+      // 広がっていくチャージ進捗リング（外縁に到達で発動）
       ctx.strokeStyle = `rgba(255, 224, 102, ${0.55 + p * 0.42})`;
       ctx.lineWidth = 3.2;
-      ctx.beginPath();
-      ctx.arc(0, 0, Math.max(12, this.pulseRadius * p), 0, Math.PI * 2);
+      NS.traceDodecagon(ctx, 0, 0, Math.max(12, this.pulseRadius * p));
       ctx.stroke();
       ctx.restore();
     }
@@ -5089,7 +5091,6 @@ NS.enemyHelpers = {
   applySmoothDotDamage,
   ENEMY_BASE_DR_BOSS,
   ENEMY_BASE_DR_MOB,
-  CORROSION_DR_DIVISOR,
   CORROSION_DURATION,
   getEffectiveEnemyDrPct,
   applyEnemyDamageReduction,

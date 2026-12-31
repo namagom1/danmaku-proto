@@ -1,6 +1,20 @@
 (function (NS) {
 'use strict';
 
+// 共通12角形パス描画ヘルパー（パルス・爆破・衝撃波用）
+function traceDodecagon(ctx, x, y, r, rot = Math.PI / 12) {
+  ctx.beginPath();
+  for (let k = 0; k < 12; k++) {
+    const a = rot + (k / 12) * Math.PI * 2;
+    const px = x + Math.cos(a) * r;
+    const py = y + Math.sin(a) * r;
+    if (k === 0) ctx.moveTo(px, py);
+    else ctx.lineTo(px, py);
+  }
+  ctx.closePath();
+}
+NS.traceDodecagon = traceDodecagon;
+
 // ============================================================
 // エフェクト・画面揺れ・簡易シンセSE 設定定数
 // ============================================================
@@ -27,13 +41,15 @@ const EFFECT_CONFIG = {
   hitSparkCount: 12,
   breakSparkCount: 40,
 
-  // 簡易シンセSE (Web Audio API)
+  // オーディオ基本ゲイン設計（BGMは -14 LUFS 基準を想定し、十分な音量を保ちつつSEが抜けるバランスに調整）
   audioEnabled: true,
-  masterVolume: 0.22,
+  masterVolume: 0.3,  // シンセSE・フォールバックBGMの基準ゲイン
+  seFileGain: 0.6,    // ファイルSEの基準ゲイン（全体を抑えつつ-14 LUFS BGMの上で抜ける音圧）
+  bgmFileGain: 0.44,  // ファイルBGM（-14 LUFS基準）のバス基準ゲイン（デフォルト70%でSEより約-5.4dB下）
   maxConcurrentVoices: 14, // 同時発音ボイス数上限（爆音・音割れ防止）
 
   // 視認性オプション
-  allyEffectAlpha: 1.0, // 0.25 〜 1.0（自機・味方エフェクト透明度）
+  allyEffectAlpha: 1.0, // 0.0 〜 1.0（自機・味方エフェクト透明度）
   highContrastBullets: false, // 敵弾の高コントラスト縁取り強調
   damageNumberMode: 'all', // 'all' | 'crit' | 'off'
   reduceFlash: false, // 画面フラッシュ軽減
@@ -77,7 +93,7 @@ const BGM_TRACK_CATALOG = {
 const SE_BASE_PATH = './assets/audio/se/';
 const SE_EXT_CANDIDATES = ['ogg', 'mp3'];
 const SE_ASSET_CATALOG = {
-  // 戦闘アクション（32種）
+  // 戦闘アクション（31種）
   se_parry_melee: { file: 'se_parry_melee', gain: 0.95, impact: true, pitchJitter: 0.03 },
   se_parry_bullet: { file: 'se_parry_bullet', gain: 0.85, impact: true, pitchJitter: 0.04 },
   se_parry_missile: { file: 'se_parry_missile', gain: 0.92, impact: true, pitchJitter: 0.03 },
@@ -97,7 +113,6 @@ const SE_ASSET_CATALOG = {
   se_pulse_wave: { file: 'se_pulse_wave', gain: 0.8, impact: false, pitchJitter: 0.04 },
   se_beam_loop: { file: 'se_beam_loop', gain: 0.62, impact: false, pitchJitter: 0, loop: true },
   se_hit_enemy: { file: 'se_hit_enemy', gain: 0.68, impact: false, pitchJitter: 0.06 },
-  se_hit_crit: { file: 'se_hit_crit', gain: 0.86, impact: false, pitchJitter: 0.04 },
   se_hit_player: { file: 'se_hit_player', gain: 0.92, impact: true, pitchJitter: 0.03 },
   se_mob_defeat: { file: 'se_mob_defeat', gain: 0.76, impact: false, pitchJitter: 0.06 },
   se_boss_blast: { file: 'se_boss_blast', gain: 0.88, impact: true, pitchJitter: 0.05 },
@@ -106,7 +121,7 @@ const SE_ASSET_CATALOG = {
   se_boss_land: { file: 'se_boss_land', gain: 0.94, impact: true, pitchJitter: 0 },
   se_phase_shift: { file: 'se_phase_shift', gain: 0.95, impact: true, pitchJitter: 0 },
   se_overdrive_on: { file: 'se_overdrive_on', gain: 0.94, impact: true, pitchJitter: 0 },
-  se_enemy_beep: { file: 'se_enemy_beep', gain: 0.86, impact: true, pitchJitter: 0.02 },
+  se_enemy_beep: { file: 'se_enemy_beep', gain: 0.68, impact: true, pitchJitter: 0.02 },
   se_enemy_warp: { file: 'se_enemy_warp', gain: 0.84, impact: false, pitchJitter: 0.04 },
   se_anomaly_warn: { file: 'se_anomaly_warn', gain: 0.9, impact: true, pitchJitter: 0 },
   se_unique_drop: { file: 'se_unique_drop', gain: 0.96, impact: true, pitchJitter: 0 },
@@ -153,6 +168,8 @@ class SynthAudio {
     this._beamLoopGain = null;
     this._beamLoopHoldTimer = 0;
     this._phaseShiftAssetPlayedAt = -999;
+    this._hitSeMode = 'normal';
+    this._nextHitIsCrit = false;
     this._pausedByVisibility = false;
     this.channelState = new Map();
     this.voiceEnds = [];
@@ -175,14 +192,27 @@ class SynthAudio {
     }
   }
 
+  _sliderToGain(v) {
+    const clamped = Math.max(0, Math.min(1, Number(v) || 0));
+    if (clamped <= 0.001) return 0;
+    // 聴覚特性に沿ったカーブ（50%で約-10dB＝体感半分の音量・全域で滑らかに調整可能）
+    return Math.pow(clamped, 1.6);
+  }
+
+  _getTargetMasterGain() {
+    if (!this.enabled) return 0;
+    return this._sliderToGain(this.masterVol);
+  }
+
   _getSfxBaseGain() {
     if (!this.enabled || !this.sfxEnabled) return 0;
-    return Math.max(0, Math.min(1.5, this.sfxVol));
+    return this._sliderToGain(this.sfxVol);
   }
 
   _getTargetFileBgmGain() {
     if (!this.enabled || !this.bgmEnabled || this.bgmVol <= 0.001) return 0.0001;
-    return Math.max(0.0001, Math.min(1.5, this.bgmVol));
+    const trim = EFFECT_CONFIG.bgmFileGain || 0.44;
+    return Math.max(0.0001, this._sliderToGain(this.bgmVol) * trim);
   }
 
   _getOrCreateBgmEntry(key) {
@@ -354,7 +384,7 @@ class SynthAudio {
     const now = this.ctx.currentTime;
     try {
       if (this.masterGainNode) {
-        this.masterGainNode.gain.setTargetAtTime(this.enabled ? Math.max(0, Math.min(1.5, this.masterVol)) : 0, now, 0.02);
+        this.masterGainNode.gain.setTargetAtTime(this._getTargetMasterGain(), now, 0.02);
       }
       const sfxBase = this._getSfxBaseGain();
       if (this.sfxGain) {
@@ -410,9 +440,9 @@ class SynthAudio {
         return;
       }
       this.ctx = new AudioCtx();
-      // マスターバスにコンプレッサー（リミッター）を挟み、同時再生時の爆音・音割れを物理的に防止
+      // マスターバスに安全リミッターを挟み、通常再生を潰さず同時再生時の音割れのみを防止
       const masterGain = this.ctx.createGain();
-      masterGain.gain.value = this.enabled ? this.masterVol : 0;
+      masterGain.gain.value = this._getTargetMasterGain();
 
       // 通常SEバス（パリィ・ブレイク時の瞬間ダッキング対象）
       const sfxGain = this.ctx.createGain();
@@ -449,11 +479,11 @@ class SynthAudio {
 
       if (typeof this.ctx.createDynamicsCompressor === 'function') {
         const comp = this.ctx.createDynamicsCompressor();
-        comp.threshold.value = -14;
-        comp.knee.value = 10;
+        comp.threshold.value = -3;
+        comp.knee.value = 4;
         comp.ratio.value = 12;
-        comp.attack.value = 0.002;
-        comp.release.value = 0.12;
+        comp.attack.value = 0.003;
+        comp.release.value = 0.1;
         masterGain.connect(comp);
         comp.connect(this.ctx.destination);
       } else {
@@ -498,19 +528,19 @@ class SynthAudio {
     try {
       if (this.sfxGain) {
         const base = this._getSfxBaseGain();
-        if (base > 0.001) {
+        if (base > 0.0002) {
           const g = this.sfxGain.gain;
           g.cancelScheduledValues(now);
-          g.setValueAtTime(Math.max(0.01, g.value), now);
-          g.linearRampToValueAtTime(base * depth, now + 0.008);
-          g.setValueAtTime(base * depth, now + 0.008 + holdSec);
+          g.setValueAtTime(Math.max(0.0001, g.value), now);
+          g.linearRampToValueAtTime(Math.max(0.0001, base * depth), now + 0.008);
+          g.setValueAtTime(Math.max(0.0001, base * depth), now + 0.008 + holdSec);
           g.linearRampToValueAtTime(base, now + 0.008 + holdSec + recoverSec);
         }
       }
       if (this.bgmFileGain && this.bgmMode !== 'silent') {
         const fg = this.bgmFileGain.gain;
         const targetFile = this._getTargetFileBgmGain();
-        if (targetFile > 0.001) {
+        if (targetFile > 0.0002) {
           fg.cancelScheduledValues(now);
           fg.setValueAtTime(Math.max(0.0001, fg.value), now);
           fg.linearRampToValueAtTime(Math.max(0.0001, targetFile * Math.max(0.15, depth * 0.8)), now + 0.008);
@@ -550,7 +580,7 @@ class SynthAudio {
   _getTargetBgmGain() {
     const synthMode = this._getActiveSynthBgmMode();
     if (!synthMode) return 0.0001;
-    const v = Math.max(0, Math.min(1.5, this.bgmVol));
+    const v = this._sliderToGain(this.bgmVol);
     if (synthMode === 'mobs') return 0.42 * v;
     if (synthMode === 'boss') return 0.62 * v;
     return 0.78 * v; // boss_phase2
@@ -663,12 +693,26 @@ class SynthAudio {
 
       const g = this.ctx.createGain();
       const gainScale = Number.isFinite(opts.gainScale) ? opts.gainScale : 1;
-      const vol = Math.max(0.0005, (def.gain || 0.8) * gainScale * EFFECT_CONFIG.masterVolume * congestionScale);
+      const seBase = EFFECT_CONFIG.seFileGain || EFFECT_CONFIG.masterVolume;
+      const vol = Math.max(0.0005, (def.gain || 0.8) * gainScale * seBase * congestionScale);
       g.gain.setValueAtTime(vol, now);
 
       const useImpact = opts.impact !== undefined ? Boolean(opts.impact) : Boolean(def.impact);
       const dest = (useImpact && this.impactGain) ? this.impactGain : (this.outputNode || this.ctx.destination);
-      src.connect(g);
+      let node = src;
+      if (Array.isArray(opts.eq) && opts.eq.length > 0 && typeof this.ctx.createBiquadFilter === 'function') {
+        for (const band of opts.eq) {
+          if (!band || !band.type) continue;
+          const f = this.ctx.createBiquadFilter();
+          f.type = band.type;
+          if (Number.isFinite(band.freq)) f.frequency.setValueAtTime(band.freq, now);
+          if (Number.isFinite(band.Q)) f.Q.setValueAtTime(band.Q, now);
+          if (Number.isFinite(band.gain)) f.gain.setValueAtTime(band.gain, now);
+          node.connect(f);
+          node = f;
+        }
+      }
+      node.connect(g);
       g.connect(dest);
       src.start(now);
       return true;
@@ -682,10 +726,11 @@ class SynthAudio {
     const entry = this.seCache.get('se_beam_loop');
     if (!entry || entry.status !== 'ready' || !entry.audioBuffer) return false;
     this._beamLoopHoldTimer = 0.16;
+    const seBase = EFFECT_CONFIG.seFileGain || EFFECT_CONFIG.masterVolume;
     if (this._beamLoopSource && this._beamLoopGain) {
       try {
         const now = this.ctx.currentTime;
-        const target = Math.max(0.001, (entry.def.gain || 0.62) * EFFECT_CONFIG.masterVolume);
+        const target = Math.max(0.001, (entry.def.gain || 0.62) * seBase);
         this._beamLoopGain.gain.setTargetAtTime(target, now, 0.025);
       } catch {
         // ignore
@@ -698,7 +743,7 @@ class SynthAudio {
       src.buffer = entry.audioBuffer;
       src.loop = true;
       const g = this.ctx.createGain();
-      const target = Math.max(0.001, (entry.def.gain || 0.62) * EFFECT_CONFIG.masterVolume);
+      const target = Math.max(0.001, (entry.def.gain || 0.62) * seBase);
       g.gain.setValueAtTime(0.0001, now);
       g.gain.linearRampToValueAtTime(target, now + 0.045);
       src.connect(g);
@@ -1223,12 +1268,68 @@ class SynthAudio {
     this._noise(0.14, 0.36, isHeavy ? 1100 : 1600, 'bandpass');
   }
 
+  setHitSeMode(mode = 'normal') {
+    this._hitSeMode = mode || 'normal';
+  }
+
+  markNextHitCrit(flag = true) {
+    this._nextHitIsCrit = Boolean(flag);
+  }
+
   playHitEnemy(isBreakCrit, postureReach = 0) {
+    const isCrit = this._nextHitIsCrit;
+    this._nextHitIsCrit = false;
+
+    if (this._hitSeMode === 'tornado') {
+      // 竜巻の多段ヒットは専用チャンネルで発音間隔を広げ、音量も抑えて耳疲れを防止
+      if (!this._acquireChannel('tornadoHit', 0.18, 1, 0.1)) return;
+      if (this._playSeAsset('se_hit_enemy', { gainScale: isBreakCrit ? 0.36 : 0.28, rate: isBreakCrit ? 0.84 : 1.08 })) {
+        return;
+      }
+      this._tone('triangle', 380, 170, 0.06, isBreakCrit ? 0.2 : 0.15);
+      this._noise(0.04, 0.12, 2200, 'bandpass');
+      return;
+    }
     if (!this._acquireChannel('hitEnemy', 0.055, 2, 0.12)) return;
     if (isBreakCrit) {
-      if (this._playSeAsset('se_hit_crit')) return;
+      // ブレイク時ヒット（クリティカル有無に関わらず常にブレイク音）：強ドンシャリEQ＋サブ低音＆ハイアタック
+      const played = this._playSeAsset('se_hit_enemy', {
+        rate: 0.76,
+        gainScale: 1.38,
+        pitchJitter: 0.03,
+        eq: [
+          { type: 'lowshelf', freq: 140, gain: 13 },
+          { type: 'peaking', freq: 850, Q: 0.7, gain: -15 },
+          { type: 'highshelf', freq: 2800, gain: 14 },
+        ],
+      });
+      if (played) {
+        // 「ドン」の芯（超低音ドロップ）＋「シャリ」の金属エッジ（極短高域アタック）を重ねる
+        this._tone('sine', 125, 38, 0.12, 0.72);
+        this._noise(0.042, 0.36, 4800, 'highpass');
+        return;
+      }
       this._tone('square', 520, 180, 0.12, 0.65);
       this._tone('triangle', 1120, 760, 0.16, 0.55);
+    } else if (isCrit) {
+      // 非ブレイク時のクリティカルヒット：通常とブレイクの中間のドンシャリEQ＆控えめレイヤー
+      const played = this._playSeAsset('se_hit_enemy', {
+        rate: 0.88,
+        gainScale: 1.18,
+        pitchJitter: 0.04,
+        eq: [
+          { type: 'lowshelf', freq: 150, gain: 7 },
+          { type: 'peaking', freq: 850, Q: 0.75, gain: -8 },
+          { type: 'highshelf', freq: 2900, gain: 8 },
+        ],
+      });
+      if (played) {
+        this._tone('sine', 135, 50, 0.085, 0.36);
+        this._noise(0.03, 0.2, 5000, 'highpass');
+        return;
+      }
+      this._tone('triangle', 440, 160, 0.1, 0.58);
+      this._tone('sine', 1480, 1080, 0.12, 0.36);
     } else {
       const reachRate = postureReach > 0.01 ? 1 + Math.min(1, postureReach) * 0.16 : 1;
       if (this._playSeAsset('se_hit_enemy', { rate: reachRate })) return;
@@ -2033,7 +2134,7 @@ class EffectManager {
       length: 12,
       width: 2.5,
     });
-    this.spawnFloatingText(x, y - 28, 'PARRY!', '#6ef7ff', 1.25, 0.7);
+    this.spawnFloatingText(x, y - 28, 'PARRY', '#6ef7ff', 1.25, 0.7);
     this.audio.playParryMelee();
   }
 
@@ -2054,7 +2155,7 @@ class EffectManager {
       length: 14,
       width: 2.5,
     });
-    this.spawnFloatingText(x, y - 22, 'DEFLECT!', '#8cfaff', 1.0, 0.55);
+    this.spawnFloatingText(x, y - 22, 'DEFLECT', '#8cfaff', 1.0, 0.55);
     this.audio.playParryBullet();
   }
 
@@ -2117,7 +2218,7 @@ class EffectManager {
       length: 14,
       width: 3,
     });
-    this.spawnFloatingText(x, y - 30, 'GUARD BREAK!', '#ff7052', 1.15, 0.85);
+    this.spawnFloatingText(x, y - 30, 'GUARD BREAK', '#ff7052', 1.15, 0.85);
     this.audio.playGuardBreak();
   }
 
@@ -2146,7 +2247,7 @@ class EffectManager {
         length: 20,
         width: 3.5,
       });
-      this.spawnFloatingText(x, y - 42, 'BREAK!!', '#ffe066', 1.5, 1.0);
+      this.spawnFloatingText(x, y - 42, 'BREAK', '#ffe066', 1.5, 1.0);
     } else {
       this.addShake(Math.max(4, EFFECT_CONFIG.shakeEnemyBreak * 0.52));
       this.addFlash('#ffe066', 0.14, 0.14);
@@ -2163,7 +2264,7 @@ class EffectManager {
         length: 14,
         width: 2.6,
       });
-      this.spawnFloatingText(x, y - 34, 'BREAK!', '#ffe066', 1.2, 0.78);
+      this.spawnFloatingText(x, y - 34, 'BREAK', '#ffe066', 1.2, 0.78);
     }
     this.audio.playEnemyBreak(Boolean(isBoss));
   }
@@ -2176,7 +2277,7 @@ class EffectManager {
   /**
    * 黄金ユニークドロップ柱演出（天まで貫く光の柱＋魔法陣＋上昇粒子＋専用SE）
    */
-  spawnUniqueDropPillar(x, y, label = '★ UNIQUE DROP !!') {
+  spawnUniqueDropPillar(x, y, label = '★ UNIQUE DROP') {
     this.dropPillars.push({
       x,
       y,
@@ -2424,19 +2525,56 @@ class EffectManager {
   }
 
   playMobDefeat(x, y, color = '#ff5e7e') {
-    this.addShake(5.5);
-    this.spawnRing(x, y, 8, 64, color, 3.5, 0.22);
-    this.spawnSparks(x, y, 18, {
-      color,
-      secondaryColor: '#ffe066',
-      speedMin: 120,
-      speedMax: 420,
-      spread: Math.PI * 2,
-      lifeMin: 0.14,
-      lifeMax: 0.34,
-      length: 12,
-      width: 2.6,
-    });
+    const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    if (!this._mobDefeatBurstUntil || now > this._mobDefeatBurstUntil) {
+      this._mobDefeatBurstCount = 0;
+      this._mobDefeatBurstUntil = now + 55;
+    }
+    this._mobDefeatBurstCount += 1;
+    const burstIdx = this._mobDefeatBurstCount;
+
+    if (burstIdx <= 4) {
+      this.addShake(5.5);
+      this.spawnRing(x, y, 8, 64, color, 3.5, 0.22);
+      this.spawnSparks(x, y, 18, {
+        color,
+        secondaryColor: '#ffe066',
+        speedMin: 120,
+        speedMax: 420,
+        spread: Math.PI * 2,
+        lifeMin: 0.14,
+        lifeMax: 0.34,
+        length: 12,
+        width: 2.6,
+      });
+    } else if (burstIdx <= 10) {
+      if (burstIdx % 2 === 1) {
+        this.spawnRing(x, y, 8, 56, color, 3.0, 0.18);
+      }
+      this.spawnSparks(x, y, 6, {
+        color,
+        secondaryColor: '#ffe066',
+        speedMin: 120,
+        speedMax: 380,
+        spread: Math.PI * 2,
+        lifeMin: 0.12,
+        lifeMax: 0.26,
+        length: 11,
+        width: 2.4,
+      });
+    } else {
+      this.spawnSparks(x, y, 2, {
+        color,
+        secondaryColor: '#ffe066',
+        speedMin: 120,
+        speedMax: 340,
+        spread: Math.PI * 2,
+        lifeMin: 0.1,
+        lifeMax: 0.22,
+        length: 10,
+        width: 2.2,
+      });
+    }
     this.audio.playMobDefeat();
   }
 
@@ -2475,7 +2613,7 @@ class EffectManager {
       width: 3,
     });
     if (chainDepth === 0) {
-      this.spawnFloatingText(x, y - 26, 'CHAIN!!', '#ffb347', 1.2, 0.65);
+      this.spawnFloatingText(x, y - 26, 'CHAIN', '#ffb347', 1.2, 0.65);
     } else if (chainDepth >= 2 && chainDepth % 2 === 0) {
       this.spawnFloatingText(x, y - 24, `x${chainDepth + 1}`, '#ffe066', 1.05, 0.45);
     }
@@ -2864,7 +3002,8 @@ class EffectManager {
   }
 
   drawWorld(ctx) {
-    const allyAlpha = Math.max(0.2, Math.min(1, Number(EFFECT_CONFIG.allyEffectAlpha) || 1));
+    const rawAlly = Number(EFFECT_CONFIG.allyEffectAlpha);
+    const allyAlpha = Number.isFinite(rawAlly) ? Math.max(0, Math.min(1, rawAlly)) : 1;
     ctx.save();
     ctx.globalAlpha = allyAlpha;
     // 回避残像（トップダウン人型シルエット）
@@ -2957,18 +3096,17 @@ class EffectManager {
       ctx.restore();
     }
 
-    // 煙・火球プルーム（ボス爆散煙＆炎）
+    // 煙・火球プルーム（ボス爆散煙＆炎・12角形）
     if (this.plumes.length > 0) {
       for (const pl of this.plumes) {
         const p = 1 - pl.life / pl.maxLife;
         const ease = 1 - Math.pow(1 - p, 2.4);
         const rad = pl.startR + (pl.endR - pl.startR) * ease;
-        // 外側の黒煙リング
+        // 外側の黒煙12角形
         ctx.save();
         ctx.globalAlpha = Math.max(0, (1 - p) * 0.58) * allyAlpha;
         ctx.fillStyle = '#14171f';
-        ctx.beginPath();
-        ctx.arc(pl.x, pl.y, rad, 0, Math.PI * 2);
+        traceDodecagon(ctx, pl.x, pl.y, rad);
         ctx.fill();
         ctx.restore();
 
@@ -2983,8 +3121,7 @@ class EffectManager {
           grad.addColorStop(0.45, pl.coreColor);
           grad.addColorStop(1, 'rgba(255, 68, 24, 0)');
           ctx.fillStyle = grad;
-          ctx.beginPath();
-          ctx.arc(pl.x, pl.y, rad * 0.78, 0, Math.PI * 2);
+          traceDodecagon(ctx, pl.x, pl.y, rad * 0.78);
           ctx.fill();
           ctx.restore();
         }
@@ -3075,7 +3212,7 @@ class EffectManager {
       ctx.restore();
     }
 
-    // 衝撃波リング（鋭角八角形ショックウェーブ）
+    // 衝撃波リング（12角形ショックウェーブ・パルス・爆破）
     if (this.rings.length > 0) {
       ctx.save();
       ctx.globalCompositeOperation = 'lighter';
@@ -3087,15 +3224,7 @@ class EffectManager {
         ctx.globalAlpha = Math.max(0, 1 - p) * allyAlpha;
         ctx.strokeStyle = r.color;
         ctx.lineWidth = Math.max(1, r.lineWidth * (1 - p * 0.7));
-        ctx.beginPath();
-        for (let k = 0; k < 8; k++) {
-          const a = Math.PI / 8 + (k / 8) * Math.PI * 2;
-          const px = r.x + Math.cos(a) * rad;
-          const py = r.y + Math.sin(a) * rad;
-          if (k === 0) ctx.moveTo(px, py);
-          else ctx.lineTo(px, py);
-        }
-        ctx.closePath();
+        traceDodecagon(ctx, r.x, r.y, rad);
         ctx.stroke();
       }
       ctx.restore();

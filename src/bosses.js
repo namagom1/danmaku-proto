@@ -272,7 +272,8 @@ class BaseBoss {
     this.posture = Math.max(0, this.posture - (baseParryPosture + ratioPosture) * postureMult);
     this.postureRegenDelayTimer = 3.5;
     if (ratioPosture > 0 && effects) {
-      effects.spawnFloatingText(this.x, this.y - this.radius - 26, `体幹 -${Math.round(ratioPosture * postureMult)}`, '#ffe066', 0.95, 0.55);
+      const pLbl = NS.tr ? NS.tr('体幹', 'POSTURE') : '体幹';
+      effects.spawnFloatingText(this.x, this.y - this.radius - 26, `${pLbl} -${Math.round(ratioPosture * postureMult)}`, '#ffe066', 0.95, 0.55);
     }
 
     const away = Math.atan2(this.y - playerY, this.x - playerX);
@@ -837,7 +838,7 @@ class HeaterBoss extends BaseBoss {
 
   drawTelegraph(ctx) {
     if (this.isUber) {
-      // 灼熱マグマ床
+      // 灼熱マグマ床（12角形）
       for (const mz of this.uberMagmaZones) {
         const a = Math.min(1, mz.timer / 0.8);
         ctx.save();
@@ -845,25 +846,23 @@ class HeaterBoss extends BaseBoss {
         ctx.fillStyle = `rgba(255, 72, 24, ${0.22 * a})`;
         ctx.strokeStyle = `rgba(255, 196, 61, ${0.65 * a})`;
         ctx.lineWidth = 2;
-        ctx.beginPath();
-        ctx.arc(mz.x, mz.y, mz.radius, 0, Math.PI * 2);
+        NS.traceDodecagon(ctx, mz.x, mz.y, mz.radius);
         ctx.fill();
         ctx.stroke();
         ctx.restore();
       }
-      // サーマル・ノヴァ二重熱波リング
+      // サーマル・ノヴァ二重熱波リング（12角形）
       for (const nr of this.uberNovaRings) {
         ctx.save();
         ctx.globalCompositeOperation = 'lighter';
+        ctx.lineJoin = 'miter';
         ctx.strokeStyle = nr.color;
         ctx.lineWidth = 10;
-        ctx.beginPath();
-        ctx.arc(nr.x, nr.y, nr.radius, 0, Math.PI * 2);
+        NS.traceDodecagon(ctx, nr.x, nr.y, nr.radius);
         ctx.stroke();
         ctx.strokeStyle = '#ffffff';
         ctx.lineWidth = 3;
-        ctx.beginPath();
-        ctx.arc(nr.x, nr.y, nr.radius, 0, Math.PI * 2);
+        NS.traceDodecagon(ctx, nr.x, nr.y, nr.radius);
         ctx.stroke();
         ctx.restore();
       }
@@ -873,8 +872,7 @@ class HeaterBoss extends BaseBoss {
         ctx.globalCompositeOperation = 'lighter';
         ctx.strokeStyle = '#ffe066';
         ctx.lineWidth = 3 + p * 4;
-        ctx.beginPath();
-        ctx.arc(this.x, this.y, this.radius + 16 + (1 - p) * 90, 0, Math.PI * 2);
+        NS.traceDodecagon(ctx, this.x, this.y, this.radius + 16 + (1 - p) * 90);
         ctx.stroke();
         ctx.restore();
       }
@@ -1027,7 +1025,7 @@ class SteelBoss extends BaseBoss {
           this.parryStaggerTimer = 0.5;
           if (effects) {
             effects.spawnRing(this.x, this.y, 14, 110, '#6ef7ff', 5, 0.28);
-            effects.spawnFloatingText(this.x, this.y - this.radius - 36, 'BACKSTAB BREAK!!', '#6ef7ff', 1.2, 0.72);
+            effects.spawnFloatingText(this.x, this.y - this.radius - 36, 'BACKSTAB BREAK', '#6ef7ff', 1.2, 0.72);
           }
           return super.takeDamage(rawDamage * 1.4, postureDamage + this.maxPosture * 0.14, effects, isMelee);
         } else {
@@ -1042,7 +1040,7 @@ class SteelBoss extends BaseBoss {
           this.attackHitResolved = false;
           if (effects) {
             effects.spawnRing(this.x, this.y, 10, 95, '#ff4d5a', 5, 0.24);
-            effects.spawnFloatingText(this.x, this.y - this.radius - 36, 'COUNTER SLASH!!', '#ffe066', 1.15, 0.6);
+            effects.spawnFloatingText(this.x, this.y - this.radius - 36, 'COUNTER SLASH', '#ffe066', 1.15, 0.6);
           }
           return super.takeDamage(rawDamage * 0.35, postureDamage * 0.25, effects, isMelee);
         }
@@ -1060,7 +1058,7 @@ class SteelBoss extends BaseBoss {
       this.state = 'neutral';
       this.stateTimer = 1.05;
       if (effects) {
-        effects.spawnFloatingText(this.x, this.y - this.radius - 42, 'COUNTER PARRY!!', '#ffe066', 1.25, 0.75);
+        effects.spawnFloatingText(this.x, this.y - this.radius - 42, 'COUNTER PARRY', '#ffe066', 1.25, 0.75);
       }
     }
     return res;
@@ -1092,7 +1090,7 @@ class SteelBoss extends BaseBoss {
     effects.spawnFloatingText(
       player.x,
       player.y - 46,
-      this.isUber ? 'FIVE SWORDS SURROUND!' : 'TWIN SWORDS SUMMON!',
+      this.isUber ? 'FIVE SWORDS SURROUND' : 'TWIN SWORDS SUMMON',
       '#cbd5e1',
       0.95,
       0.65
@@ -1604,7 +1602,7 @@ class TwinUnit extends BaseBoss {
     if (this.hp <= 0) {
       this.alive = false;
       effects.playEnemyBreak(this.x, this.y, true);
-      effects.spawnFloatingText(this.x, this.y - 40, `${this.bossName} DOWN!`, this.unitColor, 1.3, 0.9);
+      effects.spawnFloatingText(this.x, this.y - 40, `${this.bossName} DOWN`, this.unitColor, 1.3, 0.9);
     }
     return res;
   }
@@ -1615,7 +1613,7 @@ class TwinUnit extends BaseBoss {
     if (this.hp <= 0) {
       this.alive = false;
       effects.playEnemyBreak(this.x, this.y, true);
-      effects.spawnFloatingText(this.x, this.y - 40, `${this.bossName} DOWN!`, this.unitColor, 1.3, 0.9);
+      effects.spawnFloatingText(this.x, this.y - 40, `${this.bossName} DOWN`, this.unitColor, 1.3, 0.9);
     }
     return res;
   }
@@ -2049,7 +2047,7 @@ class TwinBossController {
     effects.spawnFloatingText(
       player.x,
       player.y - 60,
-      this.isUber ? 'MIRROR SCISSORS CROSS!!' : 'TWIN CROSS DASH!!',
+      this.isUber ? 'MIRROR SCISSORS CROSS' : 'TWIN CROSS DASH',
       '#ffe066',
       1.35,
       1.0
@@ -2072,7 +2070,7 @@ class TwinBossController {
       ph.isUber = true;
       this.phantomUnit = ph;
     }
-    effects.spawnFloatingText(arenaW * 0.5, arenaH * 0.25, 'SYNCHRO LASER CAGE!!', '#38d9ff', 1.25, 0.85);
+    effects.spawnFloatingText(arenaW * 0.5, arenaH * 0.25, 'SYNCHRO LASER CAGE', '#38d9ff', 1.25, 0.85);
   }
 
   update(dt, player, arenaW, arenaH, bullets, effects) {
@@ -2305,7 +2303,7 @@ class TwinBossController {
           if (this.isUber && !this._uberCrossFired && p1 >= 0.45) {
             this._uberCrossFired = true;
             if (this.uberSyncBroken) {
-              effects.spawnFloatingText(this.uberCrossX, this.uberCrossY - 30, 'SYNC BROKEN!!', '#6ef7ff', 1.25, 0.8);
+              effects.spawnFloatingText(this.uberCrossX, this.uberCrossY - 30, 'SYNC BROKEN', '#6ef7ff', 1.25, 0.8);
               if (actors[1].alive && !actors[1].isPhantom) {
                 actors[1].applyPostureDamage(actors[1].maxPosture * 0.14, effects);
               }
@@ -2593,7 +2591,7 @@ class CompressorBoss extends BaseBoss {
    * 敵（ボス）や他のパルスマインへ瞬時に跳ね返ってダメージ＆マイン即時誘爆！
    */
   _triggerPulseParryArc(startX, startY, player, effects) {
-    effects.spawnFloatingText(startX, startY - 36, 'ARC REFLECT!!', '#5cf2ff', 1.25, 0.8);
+    effects.spawnFloatingText(startX, startY - 36, 'ARC REFLECT', '#5cf2ff', 1.25, 0.8);
     let curX = startX;
     let curY = startY;
     const hitSet = new Set();
@@ -2703,7 +2701,7 @@ class CompressorBoss extends BaseBoss {
         const gy = clamp(arenaH * 0.5 + (Math.random() - 0.5) * 180, 150, arenaH - 150);
         this.uberGravityCore = { x: gx, y: gy, timer: 1.75, maxTimer: 1.75, radius: 285 };
         effects.spawnRing(gx, gy, 10, 90, '#a855f7', 4, 0.3);
-        effects.spawnFloatingText(gx, gy - 30, 'GRAVITY CORE!', '#c084fc', 1.1, 0.7);
+        effects.spawnFloatingText(gx, gy - 30, 'GRAVITY CORE', '#c084fc', 1.1, 0.7);
       }
       if (this.uberGravityCore) {
         const gc = this.uberGravityCore;
@@ -2894,19 +2892,16 @@ class CompressorBoss extends BaseBoss {
         ctx.fillStyle = `rgba(168, 85, 247, ${0.1 + p * 0.14})`;
         ctx.strokeStyle = `rgba(192, 132, 252, ${0.55 + p * 0.35})`;
         ctx.lineWidth = 2.5;
-        ctx.beginPath();
-        ctx.arc(gc.x, gc.y, gc.radius, 0, Math.PI * 2);
+        NS.traceDodecagon(ctx, gc.x, gc.y, gc.radius);
         ctx.fill();
         ctx.stroke();
         const pullR = gc.radius * (1 - ((performance.now() * 0.0014) % 1));
         ctx.strokeStyle = 'rgba(233, 213, 255, 0.65)';
         ctx.lineWidth = 2;
-        ctx.beginPath();
-        ctx.arc(gc.x, gc.y, Math.max(10, pullR), 0, Math.PI * 2);
+        NS.traceDodecagon(ctx, gc.x, gc.y, Math.max(10, pullR));
         ctx.stroke();
         ctx.fillStyle = '#e9d5ff';
-        ctx.beginPath();
-        ctx.arc(gc.x, gc.y, 10 + p * 8, 0, Math.PI * 2);
+        NS.traceDodecagon(ctx, gc.x, gc.y, 10 + p * 8);
         ctx.fill();
         ctx.restore();
       }
@@ -2928,37 +2923,35 @@ class CompressorBoss extends BaseBoss {
         }
       }
     }
-    // 広がる電磁パルス波描画（中程度の射程・外縁ガイド付き）
+    // 広がる電磁パルス波描画（12角形・外縁ガイド付き）
     for (const p of this.expandingPulses) {
       const maxR = p.maxRadius || 270;
       const fade = clamp((maxR - p.radius) / 55, 0, 1);
       ctx.save();
       ctx.globalCompositeOperation = 'lighter';
+      ctx.lineJoin = 'miter';
       ctx.globalAlpha = 0.25 * fade;
       ctx.strokeStyle = '#22d3ee';
       ctx.lineWidth = 1.6;
       ctx.setLineDash([7, 7]);
-      ctx.beginPath();
-      ctx.arc(p.x, p.y, maxR, 0, Math.PI * 2);
+      NS.traceDodecagon(ctx, p.x, p.y, maxR);
       ctx.stroke();
       ctx.setLineDash([]);
 
       ctx.globalAlpha = 0.9 * fade;
       ctx.strokeStyle = 'rgba(34, 211, 238, 0.85)';
       ctx.lineWidth = 8.5;
-      ctx.beginPath();
-      ctx.arc(p.x, p.y, p.radius, 0, Math.PI * 2);
+      NS.traceDodecagon(ctx, p.x, p.y, p.radius);
       ctx.stroke();
 
       ctx.strokeStyle = '#ffffff';
       ctx.lineWidth = 2.6;
-      ctx.beginPath();
-      ctx.arc(p.x, p.y, p.radius, 0, Math.PI * 2);
+      NS.traceDodecagon(ctx, p.x, p.y, p.radius);
       ctx.stroke();
       ctx.restore();
     }
 
-    // パルスマインのセンサー範囲・起爆カウントダウン描画
+    // パルスマインのセンサー範囲・起爆カウントダウン描画（12角形）
     for (const m of this.mines) {
       if (!m.alive) continue;
       const rem = m.triggered ? m.fuse : 5.0 - m.age;
@@ -2968,7 +2961,7 @@ class CompressorBoss extends BaseBoss {
       ctx.save();
       ctx.translate(m.x, m.y);
 
-      // センサー範囲リング
+      // センサー範囲リング（12角形）
       ctx.fillStyle = imminent
         ? 'rgba(255, 224, 102, 0.24)'
         : m.triggered
@@ -2976,18 +2969,16 @@ class CompressorBoss extends BaseBoss {
           : 'rgba(34, 211, 238, 0.07)';
       ctx.strokeStyle = imminent ? '#ffe066' : m.triggered ? '#c084fc' : 'rgba(34, 211, 238, 0.55)';
       ctx.lineWidth = imminent ? 3.5 : 2;
-      ctx.beginPath();
-      ctx.arc(0, 0, m.triggerRadius, 0, Math.PI * 2);
+      NS.traceDodecagon(ctx, 0, 0, m.triggerRadius);
       ctx.fill();
       ctx.stroke();
 
-      // 収縮タイマーリング（起爆タイミングの視覚ガイド）
+      // 収縮タイマーリング（起爆タイミングの視覚ガイド・12角形）
       const totalT = m.triggered ? (m.ringTotal || 1.0) : 5.0;
       const prog = clamp(1 - rem / totalT, 0, 1);
       ctx.strokeStyle = m.triggered ? '#ffe066' : '#22d3ee';
       ctx.lineWidth = 2.5;
-      ctx.beginPath();
-      ctx.arc(0, 0, m.triggerRadius * (1 - prog * 0.88), 0, Math.PI * 2);
+      NS.traceDodecagon(ctx, 0, 0, m.triggerRadius * (1 - prog * 0.88));
       ctx.stroke();
 
       // マイン本体（メカニカルクランプ付き）
@@ -3137,7 +3128,7 @@ class ShootingStarBoss extends BaseBoss {
       this.phaseTimer = 4.2;
       if (effects) {
         effects.spawnRing(this.x, this.y, 18, 160, '#ffe066', 6, 0.35);
-        effects.spawnFloatingText(this.x, this.y - this.radius - 42, 'OVERHEAT!! (4.2s)', '#ffe066', 1.35, 0.9);
+        effects.spawnFloatingText(this.x, this.y - this.radius - 42, 'OVERHEAT (4.2s)', '#ffe066', 1.35, 0.9);
       }
     }
     return res;
@@ -3162,7 +3153,7 @@ class ShootingStarBoss extends BaseBoss {
       [corners[i], corners[j]] = [corners[j], corners[i]];
     }
     this._uberMeteorTargets = corners;
-    effects.spawnFloatingText(this.x, this.y - this.radius - 36, 'METEOR APOCALYPSE!!', '#fef08a', 1.35, 0.9);
+    effects.spawnFloatingText(this.x, this.y - this.radius - 36, 'METEOR APOCALYPSE', '#fef08a', 1.35, 0.9);
   }
 
   _startNextMain1Pattern(player) {
@@ -3226,7 +3217,7 @@ class ShootingStarBoss extends BaseBoss {
               maxLife: 0.3,
             });
             this.takeDamage(58, 22, effects, false);
-            effects.spawnFloatingText(player.x, player.y - 34, 'ARC COUNTER!', '#5cf2ff', 1.15, 0.7);
+            effects.spawnFloatingText(player.x, player.y - 34, 'ARC COUNTER', '#5cf2ff', 1.15, 0.7);
           } else if (res.outcome === 'guard') {
             effects.playGuardBlock(res.contactX, res.contactY, res.attackAngle, true);
           } else if (res.outcome === 'hit') {
@@ -3621,7 +3612,7 @@ class ShootingStarBoss extends BaseBoss {
               length: 20,
               width: 3.5,
             });
-            effects.spawnFloatingText(this.x, this.y - this.radius - 32, 'SPIN FINISHER!!', '#ffe066', 1.4, 0.85);
+            effects.spawnFloatingText(this.x, this.y - this.radius - 32, 'SPIN FINISHER', '#ffe066', 1.4, 0.85);
           } else {
             effects.playEnemySwing(this.x, this.y, this.attackAngle, (145 * Math.PI) / 180, 248, this.swingDir, false);
           }
@@ -3696,28 +3687,26 @@ class ShootingStarBoss extends BaseBoss {
         ctx.fillStyle = glint ? 'rgba(255, 224, 102, 0.36)' : 'rgba(255, 77, 90, 0.2)';
         ctx.strokeStyle = glint ? '#ffe066' : '#fef08a';
         ctx.lineWidth = glint ? 6 : 3.5;
-        ctx.beginPath();
-        ctx.arc(0, 0, 280, 0, Math.PI * 2);
+        NS.traceDodecagon(ctx, 0, 0, 280);
         ctx.fill();
         ctx.stroke();
         ctx.restore();
       }
     }
 
-    // 拡大パルス波描画（UBERプリズム時は紅・蒼・琥珀の3色対応）
+    // 拡大パルス波描画（12角形・UBERプリズム時は紅・蒼・琥珀の3色対応）
     for (const p of this.expandingPulses) {
       ctx.save();
       ctx.globalCompositeOperation = 'lighter';
+      ctx.lineJoin = 'miter';
       ctx.strokeStyle = p.color || 'rgba(56, 217, 255, 0.8)';
       ctx.lineWidth = 10;
-      ctx.beginPath();
-      ctx.arc(p.x, p.y, p.radius, 0, Math.PI * 2);
+      NS.traceDodecagon(ctx, p.x, p.y, p.radius);
       ctx.stroke();
 
       ctx.strokeStyle = '#ffffff';
       ctx.lineWidth = 3;
-      ctx.beginPath();
-      ctx.arc(p.x, p.y, p.radius, 0, Math.PI * 2);
+      NS.traceDodecagon(ctx, p.x, p.y, p.radius);
       ctx.stroke();
       ctx.restore();
     }
@@ -3743,8 +3732,7 @@ class ShootingStarBoss extends BaseBoss {
         ctx.fillStyle = glint ? 'rgba(255, 224, 102, 0.34)' : 'rgba(255, 59, 107, 0.2)';
         ctx.strokeStyle = glint ? '#ffe066' : '#ff3b6b';
         ctx.lineWidth = glint ? 6 : 3.5;
-        ctx.beginPath();
-        ctx.arc(0, 0, 285, 0, Math.PI * 2);
+        NS.traceDodecagon(ctx, 0, 0, 285);
         ctx.fill();
         ctx.stroke();
       } else {
@@ -3762,7 +3750,7 @@ class ShootingStarBoss extends BaseBoss {
       ctx.restore();
     }
 
-    // 回転斬りフィニッシュの派手な残光リング
+    // 回転斬りフィニッシュの派手な残光リング（12角形）
     if (this.spinSlashFxTimer > 0) {
       const t = this.spinSlashFxTimer / 0.38;
       ctx.save();
@@ -3771,8 +3759,7 @@ class ShootingStarBoss extends BaseBoss {
       ctx.globalAlpha = t;
       ctx.strokeStyle = '#ffe066';
       ctx.lineWidth = 18 * t;
-      ctx.beginPath();
-      ctx.arc(0, 0, 278, 0, Math.PI * 2);
+      NS.traceDodecagon(ctx, 0, 0, 278);
       ctx.stroke();
       ctx.restore();
     }

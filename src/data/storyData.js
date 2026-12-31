@@ -1150,13 +1150,12 @@ const HT09_COMBAT_SUBTITLES = {
 // 基地画面の環境ティッカー（無人軌道兵器廠 ARSENAL-2232 の途方もない時間＆宙域ログ）
 // ============================================================
 const BASE_AMBIENT_TICKERS = [
-  '[MEMO] 09番の肩装甲に落書きした奴、あとで申告しろ。整備班長 タニモト（4,812,904日前）',
+  // ---- 施設・システム・宙域ログ ----
   '[SYS] 軌道輸送艦 到着予定：未定（前回更新より 4,811,203日経過）',
   '[NAV] ARSENAL-2232 現在位置：旧補給航路より +482.6 AU 漂流中（周辺航行体ゼロ）',
   '[LOG] 整備ドックB 自動給茶機#09：茶葉残量ゼロ・熱湯保温中（最終補充 4,811,891日前）',
   '[BAY] 第22出荷ドック誘導灯：外宇宙へ正常点滅中（最終発着 4,811,240日前）',
   '[RADAR] ARSENAL-2232 外周 500,000km圏内：生体反応ゼロ。静穏。',
-  '[MEMO] 増設パッチで3行目を焼いた奴、弁償は給料から引くからな。整備班長 タニモト（4,812,102日前）',
   '[LOG] 格納庫照明 #882,410 自動交換完了。前回入室記録：******日前。',
   '[SYS] 基準暦カウンタ上限接近。一部旧世代ログは「******日前」として丸め表示されます。',
   '[COMM] 母星出荷サーバーへ定時PING送信。応答なし（連続失敗 1,154,688,720回）',
@@ -1165,6 +1164,35 @@ const BASE_AMBIENT_TICKERS = [
   '[PWR] 独立核融合炉 第3バンク：残余燃料 74.2%。想定稼働残存期間：約11,200年。',
   '[HT-09] 全11区画の試験官コンディション良好。適格者選定プロトコル継続中。',
   '[DEEP] 外周アンテナが深宇宙方向より旧規格ビーコンを傍受（発信時刻：******日前）',
+
+  // ---- ARSENAL-2232 にいた人間たちの記録・感情・日常 ----
+  '[MEMO] 09番の肩装甲に落書きした奴、あとで申告しろ。整備班長 タニモト（4,812,904日前）',
+  '[MEMO] 増設パッチで3行目を焼いた奴、弁償は給料から引くからな。整備班長 タニモト（4,812,102日前）',
+  '[MEMO] 食堂の塩を勝手に冷却剤へ混ぜたのは誰だ。味がしないだろ。整備班長 タニモト（4,812,740日前）',
+  '[DIARY] 初めて自分の機体が合格印をもらった。徹夜で磨いた装甲が眩しくて、少し泣きそうになった。整備員 モリタ（4,813,088日前）',
+  '[DIARY] 給茶機の緑茶が出がらしになって3日目。それでも温かい湯が飲めるだけマシだと班長は笑っていた。整備員 モリタ（4,812,860日前）',
+  '[DIARY] 次の輸送艦が来たら、手紙を母星へ送れるだろうか。封筒だけもう5通たまってしまった。整備員 モリタ（4,812,410日前）',
+  '[MAIL] 駆動のケイへ。昨日言い過ぎた。昼にドックBで合成ラーメンおごるから顔を出せ。演算部門 レン（4,813,411日前）',
+  '[MEMO] レンの組んだ照準アルゴリズム、悔しいが完璧だ。あとは俺たちの脚が追いつけば勝てる。駆動部門 ケイ（4,813,395日前）',
+  '[LOG] 徹夜3日目のケイが作業台で寝落ちしていたので、毛布だけ掛けておいた。こいつら頑固すぎる。演算部門 レン（4,812,990日前）',
+  '[LOG] 17番の炉心テストで手袋が焦げた。でも熱波の波形は美しい。これが戦場で誰かを守ってくれればいい。循環部門 サトウ（4,813,180日前）',
+  '[MEMO] 循環区画の室温が36度を超えた。もう夏休みってことにしてくれないか。循環部門 サトウ（4,812,622日前）',
+  '[DIARY] 熱いものは冷めるのが当たり前なのに、17番の炉心だけは冷めようとしない。少し羨ましい。循環部門 サトウ（4,812,215日前）',
+  '[INV] 補給艦は今月も来なかった。保存食はまだ山ほどあるが、コーヒー豆はあと2缶。誰にもまだ言っていない。資材管理 ミナセ（4,812,350日前）',
+  '[DIARY] 出荷リストの末尾に「未配達」の文字が増えていく。私たちが作っているものは、本当にもう必要とされているのか。資材管理 ミナセ（4,812,004日前）',
+  '[MEMO] 最後の1缶のコーヒー、当直室に置いておきます。最後まで残る誰かが飲んでください。資材管理 ミナセ（4,811,310日前）',
+  '[COMM] 今日も母星中継局から返事はない。雑音の中に人の声が混じった気がして、3時間もヘッドセットを外せなかった。通信管制 カガワ（4,811,780日前）',
+  '[COMM] 隣の軌道廠2231の定期信号が昨夜から止まった。故障であってくれと祈るしかできない。通信管制 カガワ（4,811,540日前）',
+  '[LOG] 受信機は電源を入れたままにしておく。万が一、誰かがこちらを呼んだときに誰もいないのは寂しすぎるから。通信管制 カガワ（4,811,295日前）',
+  '[QA] 88番の最終試験ログを3回見直した。誤計測ではない。俺たちは本当に途方もない機体を作ってしまった。品質検査官 ハヤセ（4,812,188日前）',
+  '[QA] 誰も取りに来ない出荷ドックに合格印を押し続けるのは、正直もう気が滅入る。それでも基準だけは下げない。品質検査官 ハヤセ（4,811,612日前）',
+  '[MED] 整備班の湿布と鎮痛剤が底をつきそうだ。みんな無理を隠しすぎている。せめてあと1時間だけ寝てくれ。医務担当 イシカワ（4,812,530日前）',
+  '[MED] 避難名簿の人数を数え直した。どうしても1人だけ足りない。誰が炉心室に残るつもりなのか、みんな薄々気づいていた。医務担当 イシカワ（4,811,218日前）',
+  '[DRAFT] 避難シャトルの光が見えなくなるまで、ずっと観測窓に張り付いていた。これでよかったはずだ。最終当直技師（4,811,203日前）',
+  '[DRAFT] 無人の格納庫は思ったより静かだ。自動給茶機だけが「おつかれさまです」と喋ってくれて、少し救われた。最終当直技師（4,811,202日前）',
+  '[DRAFT] 機体たちはまだ生きている。いつか誰かが目覚めたとき、せめてここに人がいた痕跡くらいは残しておきたい。最終当直技師（4,811,200日前）',
+  '[MEMO] 工具は元の場所へ戻しておいたぞ。次に来る奴が迷わないようにしろよ。整備班長 タニモト（4,811,882日前）',
+  '[DIARY] 避難前に09番の肩だけもう一度拭いてきた。達者でな、俺の最初の機体。整備員 モリタ（4,811,212日前）',
 ];
 
 // ============================================================
@@ -1237,6 +1265,10 @@ const KEY_PREDECESSOR_NAMES = [
 
 function getMissionKeyFlavor(keyObj) {
   if (!keyObj) return null;
+  const st = NS.i18n && !NS.i18n.isJa() ? NS.i18n.getSection('story') : null;
+  if (st && st.missionKeyFlavorTemplates && typeof st.missionKeyFlavorTemplates.format === 'function') {
+    return st.missionKeyFlavorTemplates.format(keyObj);
+  }
   const seedStr = String(keyObj.uid || '') + ':' + (keyObj.missionId || 1) + ':' + (keyObj.rank || 1);
   let hash = 0;
   for (let i = 0; i < seedStr.length; i++) {
@@ -1293,9 +1325,89 @@ const PROTOCOL_ARCHIVE_META = [
   { id: 'PROTO-SM-173', refType: 'keystone', refId: 'SM-173', code: 'KEYSTONE // SM-173', title: '禁断回路：過負荷変換', unlockHint: 'キーストーン「過負荷変換」を取得', body: [KEYSTONE_FLAVORS['SM-173'], 'クリティカル倍率を100%へ固定する代わりに、発生をトリガーとして全ダメージと体幹削りを安定増幅する実戦向けアルゴリズム。'] },
 ];
 
+function getStoryLoc() {
+  return NS.i18n && !NS.i18n.isJa() ? NS.i18n.getSection('story') : null;
+}
+
+function getStoryCommEvent(id) {
+  const base = STORY_COMM_EVENTS[id];
+  if (!base) return null;
+  const loc = getStoryLoc()?.commEvents?.[id];
+  return loc ? { ...base, ...loc } : base;
+}
+
+function getArchiveCategories() {
+  const loc = getStoryLoc()?.archiveCategories;
+  if (!loc) return ARCHIVE_CATEGORIES;
+  return ARCHIVE_CATEGORIES.map((c) => ({ ...c, label: loc[c.id] || c.label }));
+}
+
+function getBossBattleLines(missionId, isUber = false) {
+  const baseMap = isUber ? UBER_BOSS_BATTLE_LINES : BOSS_BATTLE_LINES;
+  const base = baseMap[missionId] || baseMap[String(missionId)];
+  if (!base) return null;
+  const st = getStoryLoc();
+  const locMap = isUber ? st?.uberBossBattleLines : st?.bossBattleLines;
+  const loc = locMap && (locMap[missionId] || locMap[String(missionId)]);
+  return loc ? { ...base, ...loc } : base;
+}
+
+function getHt09CombatSubtitles() {
+  const loc = getStoryLoc()?.ht09CombatSubtitles;
+  return loc ? { ...HT09_COMBAT_SUBTITLES, ...loc } : HT09_COMBAT_SUBTITLES;
+}
+
+function getBaseAmbientTickers() {
+  const loc = getStoryLoc()?.baseAmbientTickers;
+  return Array.isArray(loc) && loc.length > 0 ? loc : BASE_AMBIENT_TICKERS;
+}
+
+function getCinematicLog(id) {
+  const base = CINEMATIC_LOGS[id];
+  if (!base) return null;
+  const loc = getStoryLoc()?.cinematicLogs?.[id];
+  return loc ? { ...base, ...loc } : base;
+}
+
+function getStaffCredits() {
+  const loc = getStoryLoc()?.staffCredits;
+  return loc ? { ...STAFF_CREDITS, ...loc } : STAFF_CREDITS;
+}
+
+function getStargazerDisplayCode(clusterId) {
+  const base = STARGAZER_DISPLAY_CODES[clusterId];
+  if (!base) return null;
+  const loc = getStoryLoc()?.stargazerDisplayCodes?.[clusterId];
+  return loc ? { ...base, ...loc } : base;
+}
+
+function getStargazerFlavor(clusterId) {
+  return getStoryLoc()?.stargazerFlavors?.[clusterId] || STARGAZER_FLAVORS[clusterId] || '';
+}
+
+function getKeystoneFlavor(nodeId) {
+  return getStoryLoc()?.keystoneFlavors?.[nodeId] || KEYSTONE_FLAVORS[nodeId] || '';
+}
+
+function getItemBaseFlavor(baseId) {
+  return getStoryLoc()?.itemBaseFlavors?.[baseId] || ITEM_BASE_FLAVORS[baseId] || '';
+}
+
+function getPatchFlavor(patchId) {
+  return getStoryLoc()?.patchFlavors?.[patchId] || PATCH_FLAVORS[patchId] || '';
+}
+
+function getModFlavor(modId) {
+  return getStoryLoc()?.modFlavors?.[modId] || MOD_FLAVORS[modId] || '';
+}
+
 function getAllArchiveEntries() {
+  const st = getStoryLoc();
+  const tpl = st?.archiveEntryTemplates || null;
   const list = [];
-  for (const l of ARCHIVE_LOGS) {
+  for (const rawL of ARCHIVE_LOGS) {
+    const ov = st?.archiveLogs?.[rawL.id];
+    const l = ov ? { ...rawL, ...ov } : rawL;
     list.push({
       id: l.id,
       category: 'main',
@@ -1309,7 +1421,7 @@ function getAllArchiveEntries() {
     });
   }
   // 起動アナウンス + 各ボスの開戦通信＆撃破通信を時系列順に格納
-  const bootEv = STORY_COMM_EVENTS.intro_boot;
+  const bootEv = getStoryCommEvent('intro_boot');
   if (bootEv) {
     list.push({
       id: `COMM-${bootEv.id}`,
@@ -1318,14 +1430,14 @@ function getAllArchiveEntries() {
       code: bootEv.speaker,
       title: bootEv.archiveTitle || bootEv.speaker,
       date: bootEv.archiveDate || 'COMM LOG',
-      unlockHint: bootEv.unlockHint || '初回起動',
+      unlockHint: bootEv.unlockHint || (st ? 'Initial Boot' : '初回起動'),
       body: bootEv.lines || [],
       accent: bootEv.accent || '#4ce8ff',
     });
   }
   for (const mId of [2, 3, 5, 6, 8, 10, 11]) {
-    const bl = BOSS_BATTLE_LINES[mId];
-    const clr = STORY_COMM_EVENTS[`boss_clear_${mId}`];
+    const bl = getBossBattleLines(mId, false);
+    const clr = getStoryCommEvent(`boss_clear_${mId}`);
     if (!bl && !clr) continue;
     const bossName = (bl && bl.name) || (clr && clr.archiveTitle) || `M${mId}`;
     list.push({
@@ -1336,9 +1448,11 @@ function getAllArchiveEntries() {
       commEventId: clr ? clr.id : `boss_clear_${mId}`,
       category: 'comm',
       code: (bl && bl.speaker) || (clr && clr.speaker) || `EXAMINER // M${mId}`,
-      title: `試験官通信：${bossName}`,
+      title: tpl?.bossCommTitle ? tpl.bossCommTitle(bossName) : `試験官通信：${bossName}`,
       date: (bl && bl.archiveDate) || (clr && clr.archiveDate) || `EXAMINER // M${mId}`,
-      unlockHint: `M${mId} ボス「${bossName}」と交戦 ／ 撃破で討伐後記録も復号`,
+      unlockHint: tpl?.bossCommUnlockHint
+        ? tpl.bossCommUnlockHint(mId, bossName)
+        : `M${mId} ボス「${bossName}」と交戦 ／ 撃破で討伐後記録も復号`,
       enterLines: (bl && bl.enter) || [],
       battleLinePools: bl
         ? {
@@ -1353,11 +1467,15 @@ function getAllArchiveEntries() {
         : null,
       clearSpeaker: (clr && clr.speaker) || (bl && bl.speaker) || '',
       clearLines: (clr && clr.lines) || [],
-      clearHint: `M${mId} ボス「${bossName}」を撃破すると討伐後通信が復号されます`,
+      clearHint: tpl?.bossCommClearHint
+        ? tpl.bossCommClearHint(mId, bossName)
+        : `M${mId} ボス「${bossName}」を撃破すると討伐後通信が復号されます`,
       accent: (clr && clr.accent) || (bl && bl.accent) || '#5cf2ff',
     });
   }
-  for (const sc of ARCHIVE_SCRAP_LOGS) {
+  for (const rawSc of ARCHIVE_SCRAP_LOGS) {
+    const ov = st?.archiveScrapLogs?.[rawSc.id];
+    const sc = ov ? { ...rawSc, ...ov } : rawSc;
     list.push({
       id: sc.id,
       category: 'scrap',
@@ -1371,7 +1489,9 @@ function getAllArchiveEntries() {
       accent: '#fbbf24',
     });
   }
-  for (const p of PROTOCOL_ARCHIVE_META) {
+  for (const rawP of PROTOCOL_ARCHIVE_META) {
+    const ov = st?.protocolArchiveMeta?.[rawP.id];
+    const p = ov ? { ...rawP, ...ov } : rawP;
     list.push({
       id: p.id,
       displayId: p.displayId || p.id,
@@ -1390,7 +1510,7 @@ function getAllArchiveEntries() {
     list.push(ex);
   }
   for (const mId of [2, 3, 5, 6, 8, 10, 11]) {
-    const ubl = UBER_BOSS_BATTLE_LINES[mId];
+    const ubl = getBossBattleLines(mId, true);
     if (!ubl) continue;
     list.push({
       id: `UBER-boss_${mId}`,
@@ -1402,9 +1522,9 @@ function getAllArchiveEntries() {
       commEventId: `uber_boss_clear_${mId}`,
       category: 'uber',
       code: ubl.speaker || `UBER // M${mId}`,
-      title: `UBER記録：${ubl.name}`,
+      title: tpl?.uberCommTitle ? tpl.uberCommTitle(ubl.name) : `UBER記録：${ubl.name}`,
       date: ubl.archiveDate || `UBER // M${mId}`,
-      unlockHint: ubl.unlockHint || `M${mId} UBERボスと交戦 ／ 撃破で討伐後記録を復号`,
+      unlockHint: ubl.unlockHint || (st ? `Engage M${mId} UBER Boss / Defeat to decrypt post-battle record` : `M${mId} UBERボスと交戦 ／ 撃破で討伐後記録を復号`),
       enterLines: ubl.enter || [],
       battleLinePools: {
         enter: ubl.enter || [],
@@ -1417,32 +1537,42 @@ function getAllArchiveEntries() {
       },
       clearSpeaker: ubl.speaker || '',
       clearLines: ubl.clearLines || [],
-      clearHint: `M${mId} UBERボス「${ubl.name}」を撃破すると討伐後通信が復号されます`,
+      clearHint: tpl?.uberCommClearHint
+        ? tpl.uberCommClearHint(mId, ubl.name)
+        : `M${mId} UBERボス「${ubl.name}」を撃破すると討伐後通信が復号されます`,
       accent: ubl.accent || '#c084fc',
     });
   }
   if (Array.isArray(NS.UNIQUE_EQUIPMENT_LIST)) {
     for (const u of NS.UNIQUE_EQUIPMENT_LIST) {
+      const uName = NS.i18n ? NS.i18n.getUniqueField(u.id, 'name', u.name) : u.name;
+      const uCatLbl = NS.i18n ? NS.i18n.getUniqueField(u.id, 'categoryLabel', u.categoryLabel) : u.categoryLabel;
+      const uFlavor = NS.i18n ? NS.i18n.getUniqueField(u.id, 'flavor', u.flavor || '') : (u.flavor || '');
       const modLines = (u.uniqueModDefs || []).map((d) => {
+        const minTxt = typeof NS.formatUniqueMod === 'function'
+          ? NS.formatUniqueMod({ id: d.id, value: d.min }, u.id)
+          : d.fmt(d.min);
         const rangeTxt =
           d.min === d.max
-            ? d.fmt(d.min)
-            : `${d.fmt(d.min)}（ロール範囲: ${d.min}〜${d.max}）`;
+            ? minTxt
+            : tpl?.uniqueRollRange
+              ? tpl.uniqueRollRange(minTxt, d.min, d.max)
+              : `${minTxt}（ロール範囲: ${d.min}〜${d.max}）`;
         return `🔒 ${rangeTxt}`;
       });
       list.push({
         id: `UNIQ-${u.id}`,
-        displayId: u.categoryLabel || 'UNIQUE',
+        displayId: uCatLbl || 'UNIQUE',
         category: 'unique',
         code: `UNIQUE ARCHIVE // ${u.category.toUpperCase()}`,
-        title: `★ ${u.name}`,
+        title: `★ ${uName}`,
         date: 'UBER DROP',
-        unlockHint: 'UBERボス撃破（ランダム確定ドロップ）で獲得',
+        unlockHint: tpl?.uniqueUnlockHint || 'UBERボス撃破（ランダム確定ドロップ）で獲得',
         body: [
-          `【固有ユニーク補正】`,
+          tpl?.uniqueModHeader || `【固有ユニーク補正】`,
           ...modLines,
-          `【記録断片】`,
-          u.flavor || '',
+          tpl?.uniqueFlavorHeader || `【記録断片】`,
+          uFlavor,
         ],
         accent: '#fbbf24',
       });
@@ -1471,4 +1601,17 @@ NS.STARGAZER_FLAVORS = STARGAZER_FLAVORS;
 NS.KEYSTONE_FLAVORS = KEYSTONE_FLAVORS;
 NS.CINEMATIC_LOGS = CINEMATIC_LOGS;
 NS.STAFF_CREDITS = STAFF_CREDITS;
+NS.getStoryCommEvent = getStoryCommEvent;
+NS.getArchiveCategories = getArchiveCategories;
+NS.getBossBattleLines = getBossBattleLines;
+NS.getHt09CombatSubtitles = getHt09CombatSubtitles;
+NS.getBaseAmbientTickers = getBaseAmbientTickers;
+NS.getCinematicLog = getCinematicLog;
+NS.getStaffCredits = getStaffCredits;
+NS.getStargazerDisplayCode = getStargazerDisplayCode;
+NS.getStargazerFlavor = getStargazerFlavor;
+NS.getKeystoneFlavor = getKeystoneFlavor;
+NS.getItemBaseFlavor = getItemBaseFlavor;
+NS.getPatchFlavor = getPatchFlavor;
+NS.getModFlavor = getModFlavor;
 })(window.DanmakuProto = window.DanmakuProto || {});

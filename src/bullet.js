@@ -4,6 +4,11 @@
 // ============================================================
 // 弾丸（敵弾・反射弾）設定定数
 // ============================================================
+function getAllyEffectAlpha() {
+  const raw = Number(NS.EFFECT_CONFIG && NS.EFFECT_CONFIG.allyEffectAlpha);
+  return Number.isFinite(raw) ? Math.max(0, Math.min(1, raw)) : 1;
+}
+
 const BULLET_CONFIG = {
   radius: 9,
   reflectedRadius: 10,
@@ -53,6 +58,8 @@ function circleIntersects(ax, ay, ar, bx, by, br) {
  * 線分 (x1, y1)-(x2, y2) と円 (cx, cy, r) の交差判定（高速弾のすり抜け防止）
  */
 function segmentCircleIntersects(x1, y1, x2, y2, cx, cy, r) {
+  if (cx < (x1 < x2 ? x1 : x2) - r || cx > (x1 > x2 ? x1 : x2) + r) return false;
+  if (cy < (y1 < y2 ? y1 : y2) - r || cy > (y1 > y2 ? y1 : y2) + r) return false;
   const dx = x2 - x1;
   const dy = y2 - y1;
   const lenSq = dx * dx + dy * dy;
@@ -298,7 +305,7 @@ class Bullet {
       ctx.fill();
     } else {
       // 反射弾：シアン＆白の鋭利なスピア型角張りレーザーボルト
-      const allyAlpha = Math.max(0.2, Math.min(1, Number(NS.EFFECT_CONFIG?.allyEffectAlpha) || 1));
+      const allyAlpha = getAllyEffectAlpha();
       ctx.globalAlpha *= allyAlpha;
       ctx.globalCompositeOperation = 'lighter';
       ctx.lineCap = 'butt';
@@ -499,17 +506,24 @@ class Missile {
     ctx.translate(this.x, this.y);
     ctx.rotate(this.angle);
 
-    // 誘爆直前は白金に激しく光る（角型ダイヤ）
+    // 誘爆直前は白金に激しく光る（12角形爆破フラッシュ）
     if (this.detonating) {
       ctx.globalCompositeOperation = 'lighter';
       const dr = this.radius * 2.5;
       ctx.fillStyle = 'rgba(255, 224, 102, 0.8)';
-      ctx.beginPath();
-      ctx.moveTo(dr, 0);
-      ctx.lineTo(0, -dr);
-      ctx.lineTo(-dr, 0);
-      ctx.lineTo(0, dr);
-      ctx.closePath();
+      if (NS.traceDodecagon) {
+        NS.traceDodecagon(ctx, 0, 0, dr);
+      } else {
+        ctx.beginPath();
+        for (let k = 0; k < 12; k++) {
+          const a = Math.PI / 12 + (k / 12) * Math.PI * 2;
+          const px = Math.cos(a) * dr;
+          const py = Math.sin(a) * dr;
+          if (k === 0) ctx.moveTo(px, py);
+          else ctx.lineTo(px, py);
+        }
+        ctx.closePath();
+      }
       ctx.fill();
     } else if (this.isUberCore) {
       // UBERコアミサイル：黄金の六角カウントダウン枠
@@ -684,7 +698,7 @@ class PlayerGunBullet {
   draw(ctx) {
     if (!this.alive) return;
     ctx.save();
-    const allyAlpha = Math.max(0.2, Math.min(1, Number(NS.EFFECT_CONFIG?.allyEffectAlpha) || 1));
+    const allyAlpha = getAllyEffectAlpha();
     ctx.globalAlpha *= allyAlpha;
     ctx.globalCompositeOperation = 'lighter';
     if (this.isGold && !this.isSplitChild && !this.isShrapnel) {
@@ -856,7 +870,7 @@ class PlayerMissile {
   draw(ctx) {
     if (!this.alive) return;
     ctx.save();
-    const allyAlpha = Math.max(0.2, Math.min(1, Number(NS.EFFECT_CONFIG?.allyEffectAlpha) || 1));
+    const allyAlpha = getAllyEffectAlpha();
     ctx.globalAlpha *= allyAlpha;
     const scale = this.isSubMissile ? 0.65 : 1;
     if (this.trail.length > 1) {
@@ -968,7 +982,7 @@ class LightWaveProjectile {
     ctx.translate(this.originX, this.originY);
     ctx.rotate(this.angle);
     ctx.globalCompositeOperation = 'lighter';
-    const allyAlpha = Math.max(0.2, Math.min(1, Number(NS.EFFECT_CONFIG?.allyEffectAlpha) || 1));
+    const allyAlpha = getAllyEffectAlpha();
     ctx.globalAlpha = 0.88 * Math.min(1, fade * 2.4) * allyAlpha;
 
     // 外側シアン（ユニーク時は黄金）多角形ファセット光波（角張った斬撃波）
@@ -1066,7 +1080,7 @@ class BoomerangSaberProjectile {
   draw(ctx) {
     if (!this.alive) return;
     ctx.save();
-    const allyAlpha = Math.max(0.2, Math.min(1, Number(NS.EFFECT_CONFIG?.allyEffectAlpha) || 1));
+    const allyAlpha = getAllyEffectAlpha();
     ctx.globalAlpha *= allyAlpha;
     ctx.translate(this.x, this.y);
     ctx.rotate(this.spinAngle);
@@ -1143,7 +1157,9 @@ class TornadoHazard {
 
   draw(ctx) {
     if (!this.alive) return;
-    const alpha = Math.min(1, this.life / 0.45);
+    const allyAlpha = getAllyEffectAlpha();
+    if (allyAlpha <= 0.001) return;
+    const alpha = Math.min(1, this.life / 0.45) * allyAlpha;
     ctx.save();
     ctx.translate(this.x, this.y);
     ctx.globalAlpha = alpha;
@@ -1161,11 +1177,11 @@ class TornadoHazard {
       ctx.closePath();
     };
     ctx.fillStyle = this.isGold ? 'rgba(251, 191, 36, 0.14)' : 'rgba(56, 217, 255, 0.12)';
-    tracePoly(this.radius, 8, this.spin * 0.4);
+    tracePoly(this.radius, 12, this.spin * 0.4);
     ctx.fill();
 
     ctx.fillStyle = this.isGold ? 'rgba(253, 224, 71, 0.22)' : 'rgba(110, 247, 255, 0.18)';
-    tracePoly(this.radius * 0.54, 6, -this.spin * 0.65);
+    tracePoly(this.radius * 0.54, 12, -this.spin * 0.65);
     ctx.fill();
 
     // 多重回転ポリゴン・サイクロンフレーム

@@ -337,11 +337,19 @@ function rollKeyModPair(rank, allowPatchMod = true) {
 
 function formatKeyDownside(d) {
   const def = KEY_DOWNSIDE_POOL.find((x) => x.id === d.id);
+  if (NS.i18n && !NS.i18n.isJa()) {
+    const loc = NS.i18n.formatKeyDownText(d.id, d.value, def ? def.fmt : null);
+    if (loc) return loc;
+  }
   return def ? def.fmt(d.value) : `${d.id} +${d.value}%`;
 }
 
 function formatKeyUpside(u) {
   const def = KEY_UPSIDE_POOL.find((x) => x.id === u.id);
+  if (NS.i18n && !NS.i18n.isJa()) {
+    const loc = NS.i18n.formatKeyUpText(u.id, u.value, def ? def.fmt : null);
+    if (loc) return loc;
+  }
   return def ? def.fmt(u.value) : `${u.id} +${u.value}%`;
 }
 
@@ -631,7 +639,7 @@ const UNIQUE_EQUIPMENT_CATALOG = {
     baseId: 'missile_pod',
     goldPart: 'missile',
     uniqueModDefs: [
-      { id: 'freeAmmoChancePctUnique', min: 20, max: 30, decimals: 0, fmt: (v) => `${v}%の確率で弾薬を消費しない` },
+      { id: 'freeAmmoChancePctUnique', min: 20, max: 30, decimals: 0, fmt: (v) => `${v}%の確率で弾丸を消費しない` },
     ],
     flavor:
       '「分子再構成ユニットが排莢と同時に弾頭を複製する。補給艦が途絶えて四百万日、弾薬庫2232の弾倉が一度も空にならない理由の、ほんの小さな欠片。」',
@@ -968,6 +976,10 @@ function formatUniqueMod(uMod, uniqueId = null) {
       }
     }
   }
+  if (NS.i18n && !NS.i18n.isJa()) {
+    const loc = NS.i18n.formatUniqueModText(uniqueId, uMod.id, uMod.value, mDef ? mDef.fmt : null);
+    if (loc) return loc;
+  }
   return mDef && typeof mDef.fmt === 'function' ? mDef.fmt(uMod.value) : `${uMod.id}: ${uMod.value}`;
 }
 
@@ -993,7 +1005,7 @@ function rollUniqueModValue(mDef, forceMax = false) {
 // ・T5(最低) 〜 T1(最高) の5ティア分割（下限を最大値の約30%へ底上げし序盤でも実用的に）
 // ============================================================
 function makeTiers(minVal, maxVal, decimals = 0) {
-  // 下限を最大値の約30%に底上げした上で均等に5分割: index 0 -> T5, index 4 -> T1
+  // 下限を最大値の約30%に底上げした上で均等に5分割: index 0 -> T5, index 4 -> T1, さらに T0（最大1.5倍・Rank XIV以降限定）を追加
   const tiers = [];
   const pow = Math.pow(10, decimals);
   const roundD = (n) => Math.round(n * pow) / pow;
@@ -1007,6 +1019,9 @@ function makeTiers(minVal, maxVal, decimals = 0) {
     if (lo > hi) lo = hi;
     tiers.push({ tier: tierNum, min: lo, max: hi });
   }
+  const t0Lo = roundD(maxVal + unitStep);
+  const t0Hi = Math.max(t0Lo, roundD(maxVal * 1.5));
+  tiers.push({ tier: 0, min: t0Lo, max: t0Hi });
   return tiers;
 }
 
@@ -1025,6 +1040,7 @@ const EQUIP_AFFIX_POOL = [
       { tier: 3, min: 88, max: 111 },
       { tier: 2, min: 112, max: 135 },
       { tier: 1, min: 136, max: 160 },
+      { tier: 0, min: 161, max: 240 },
     ],
     weight: 18,
     fmt: (v) => `ベース攻撃力 +${v}%`,
@@ -1044,7 +1060,7 @@ const EQUIP_AFFIX_POOL = [
   // ---- スキルツリー由来ステータス（全5スロット共通） ----
   { id: 'maxHp', label: '最大ライフ', target: { bucket: 'maxHp', kind: 'inc' }, unit: '%', tiers: makeTiers(1, 20), weight: 12, fmt: (v) => `最大ライフ${v}%増加` },
   { id: 'maxEnergy', label: '最大エネルギー', target: { bucket: 'maxEnergy', kind: 'inc' }, unit: '%', tiers: makeTiers(1, 20), weight: 10, fmt: (v) => `最大エネルギー${v}%増加` },
-  { id: 'energyRegen', label: 'エネルギー回復効率', target: { bucket: 'energyRegen', kind: 'inc' }, unit: '%', tiers: makeTiers(1, 30), weight: 11, fmt: (v) => `エネルギー回復効率${v}%増加` },
+  { id: 'energyRegen', label: 'エネルギー回復量', target: { bucket: 'energyRegen', kind: 'inc' }, unit: '%', tiers: makeTiers(1, 30), weight: 11, fmt: (v) => `エネルギー回復量${v}%増加` },
   { id: 'allDamage', label: 'すべてのダメージ', target: { bucket: 'allDamage', kind: 'inc' }, unit: '%', tiers: makeTiers(1, 20), weight: 10, fmt: (v) => `すべてのダメージ${v}%増加` },
   { id: 'meleeDamage', label: '近接ダメージ', target: { bucket: 'meleeDamage', kind: 'inc' }, unit: '%', tiers: makeTiers(1, 15), weight: 9, fmt: (v) => `近接ダメージ${v}%増加` },
   { id: 'gunDamage', label: '機銃ダメージ', target: { bucket: 'gunDamage', kind: 'inc' }, unit: '%', tiers: makeTiers(1, 20), weight: 9, fmt: (v) => `機銃ダメージ${v}%増加` },
@@ -1066,7 +1082,7 @@ const EQUIP_AFFIX_POOL = [
   { id: 'allProjectileSpeed', label: 'すべての弾速', target: { bucket: 'allProjectileSpeed', kind: 'inc' }, unit: '%', tiers: makeTiers(1, 20), weight: 8, fmt: (v) => `すべての弾速${v}%増加` },
   { id: 'magazineSize', label: 'マガジンサイズ', target: { bucket: 'magazineSize', kind: 'inc' }, unit: '%', tiers: makeTiers(1, 20), weight: 8, fmt: (v) => `マガジンサイズ${v}%増加` },
   { id: 'reloadSpeed', label: 'リロード速度', target: { bucket: 'reloadSpeed', kind: 'inc' }, unit: '%', tiers: makeTiers(1, 20), weight: 8, fmt: (v) => `リロード速度${v}%増加` },
-  { id: 'freeAmmoChancePct', label: '弾薬無消費確率', target: { prop: 'freeAmmoChancePct' }, unit: '%', tiers: makeTiers(1, 10), weight: 7, fmt: (v) => `${v}%の確率で弾薬を消費しない` },
+  { id: 'freeAmmoChancePct', label: '弾丸無消費確率', target: { prop: 'freeAmmoChancePct' }, unit: '%', tiers: makeTiers(1, 10), weight: 7, fmt: (v) => `${v}%の確率で弾丸を消費しない` },
   { id: 'instantReloadChancePct', label: '即時リロード確率', target: { prop: 'instantReloadChancePct' }, unit: '%', tiers: makeTiers(1, 10), weight: 7, fmt: (v) => `${v}%の確率でリロードが即時完了する` },
   { id: 'postureDamage', label: '体幹ダメージ', target: { bucket: 'postureDamage', kind: 'inc' }, unit: '%', tiers: makeTiers(1, 15), weight: 10, fmt: (v) => `体幹ダメージ${v}%増加` },
   { id: 'breakDamageMult', label: '対ブレイク倍率', target: { bucket: 'breakDamageMult', kind: 'inc' }, unit: '%', tiers: makeTiers(1, 10), weight: 9, fmt: (v) => `対ブレイク倍率${v}%増加` },
@@ -1141,6 +1157,10 @@ function isAffixAllowedForEquipment(affixDef, baseId, slot) {
 function formatEquipAffix(affix) {
   const def = EQUIP_AFFIX_MAP[affix.id];
   if (!def) return `${affix.id}: ${affix.value}`;
+  if (NS.i18n && !NS.i18n.isJa()) {
+    const loc = NS.i18n.formatAffixText(affix.id, affix.value, def.fmt);
+    if (loc) return loc;
+  }
   return def.fmt(affix.value);
 }
 
@@ -1165,11 +1185,19 @@ function rollEquipAffixCount(rank, sixAffixMult = 1) {
 }
 
 /**
- * 装備アフィックスのティアロール（5〜1、1が最高）
+ * 装備アフィックスのティアロール（5〜1、さらに Rank XIV 以降は低確率で T0）
  * ・ランクIでもT4/T3が現実的に混ざり、ランクXVIではT1が非常に高い
+ * ・allowT0=false（追加パッチ等）では T0 は出現しない
  */
-function rollEquipAffixTier(rank, highTierBonusPct = 0) {
+function rollEquipAffixTier(rank, highTierBonusPct = 0, opts = {}) {
   const r = Math.max(1, Math.min(MAX_KEY_RANK, Math.floor(rank) || 1));
+  const allowT0 = opts.allowT0 !== false;
+  if (allowT0 && r >= 14) {
+    // Rank XIV: 1.5% / Rank XV: 3.0% / Rank XVI: 5.0%（高ティア率ボーナスで微増）
+    const baseT0 = r === 14 ? 0.015 : r === 15 ? 0.03 : 0.05;
+    const t0Chance = Math.min(0.12, baseT0 * (1 + Math.max(0, highTierBonusPct) / 200));
+    if (Math.random() < t0Chance) return 0;
+  }
   const effectiveR = Math.min(MAX_KEY_RANK, r + (highTierBonusPct / 100) * 2.5);
   const t = (effectiveR - 1) / (MAX_KEY_RANK - 1); // 0..1
   // 中心値が 4.65 -> 1.0 に推移
@@ -1237,7 +1265,7 @@ const PATCH_CATALOG = {
     weight: 28,
     needsAffix: true,
     weaponOnly: false,
-    desc: '選択した補正のティアを維持したまま、別の種類の補正に変更する（確定成功）。',
+    desc: '選択した補正のティアを維持したまま、別の種類の補正に変更する。',
   },
   adjust: {
     id: 'adjust',
@@ -1248,7 +1276,7 @@ const PATCH_CATALOG = {
     weight: 28,
     needsAffix: true,
     weaponOnly: false,
-    desc: '選択した補正のティアと種類を維持したまま、数値ロールを再抽選する（確定成功）。',
+    desc: '選択した補正のティアと種類を維持したまま、数値ロールを再抽選する。',
   },
   improve: {
     id: 'improve',
@@ -1259,7 +1287,7 @@ const PATCH_CATALOG = {
     weight: 18,
     needsAffix: true,
     weaponOnly: false,
-    desc: '選択した補正のティアを1段階上昇させる（低ティアほど成功しやすく、T1昇格は低確率）。',
+    desc: '確率で選択した補正のティアを1段階上昇させる。低ティアほど成功しやすい。ティア1まで上昇させることができる。',
   },
   add: {
     id: 'add',
@@ -1270,7 +1298,7 @@ const PATCH_CATALOG = {
     weight: 15,
     needsAffix: false,
     weaponOnly: false,
-    desc: '装備の補正数を+1する（最大6個。補正数が少ないほど成功しやすく、6個目は低確率）。',
+    desc: '確率で装備の補正を1つ増やす。補正が少ないほど成功しやすい。最大6つまで増やすことができる。',
   },
   expand: {
     id: 'expand',
@@ -1281,7 +1309,7 @@ const PATCH_CATALOG = {
     weight: 11,
     needsAffix: false,
     weaponOnly: true,
-    desc: '低確率で武器のMOD装備枠を1枠増やす（3行目の増やしたい箇所を選択。2枠目以降は確率低下・最大3×4＝12枠）。',
+    desc: '確率で武器のMOD装備枠を1枠増やす。枠が少ないほど成功しやすい。最大12枠まで増やすことができる。',
   },
 };
 
@@ -1486,7 +1514,7 @@ const MILESTONE_DEFS = [
     rank: 16,
     title: 'ランク XVI 全制覇（M1〜M11）',
     shortLabel: 'RANK XVI',
-    unlocks: ['★ M12 エンドレスモード「無限試験」解放', '★ 武器強化上限 完全解放（+6以上無制限！）', '永続: 装備ドロップ率 +25%'],
+    unlocks: ['M12 エンドレスモード「無限試験」解放', '武器強化上限 完全解放（+6以上無制限）', '永続: 装備ドロップ率 +25%'],
     rewardSummary: 'M12 無限試験解放 / 武器強化上限撤廃（無制限） / 永続: 装備ドロップ率 +25%',
     effects: { enhanceCap: Infinity, equipDropPct: 25, unlockEndless: true },
     oneTime: { gold: 0, sp: 0, stargazer: 0 },
@@ -1507,6 +1535,17 @@ class EndgameManager {
     this.insertedUberKeysByMission = {};
     this.keyTutorialSeen = false;
     this.patchTutorialSeen = false;
+    this.onboardingGuides = {
+      skillTree: false,
+      mod: false,
+      shop: false,
+      missionKey: false,
+      shopEnhance: false,
+      stargazer: false,
+      patchTerminal: false,
+      shopIrregular: false,
+    };
+    this.skillTreeStartGuideDone = false;
 
     // 装備品インベントリ（5スロット）
     this.equipment = [];
@@ -1552,7 +1591,8 @@ class EndgameManager {
     this.combatRecords = this._createDefaultCombatRecords();
 
     // ルールベース・アイテムフィルター（装備・ミッションキー・MOD自動売却＆保護）
-    this.itemFilter = { enabled: false, nextRuleNum: 1, rules: [] };
+    this.itemFilter = this._createDefaultItemFilter();
+    this.autoProtectUnique = true;
 
     this.listeners = new Set();
     this._load();
@@ -1595,6 +1635,8 @@ class EndgameManager {
           insertedUberKeysByMission: this.insertedUberKeysByMission,
           keyTutorialSeen: this.keyTutorialSeen,
           patchTutorialSeen: this.patchTutorialSeen,
+          onboardingGuides: { ...this.onboardingGuides },
+          skillTreeStartGuideDone: this.skillTreeStartGuideDone,
           equipment: this.equipment,
           equippedSlots: this.equippedSlots,
           rankCleared: rcObj,
@@ -1666,6 +1708,21 @@ class EndgameManager {
       }
       if (typeof d.keyTutorialSeen === 'boolean') this.keyTutorialSeen = d.keyTutorialSeen;
       if (typeof d.patchTutorialSeen === 'boolean') this.patchTutorialSeen = d.patchTutorialSeen;
+      if (d.onboardingGuides && typeof d.onboardingGuides === 'object') {
+        this.onboardingGuides = {
+          skillTree: Boolean(d.onboardingGuides.skillTree),
+          mod: Boolean(d.onboardingGuides.mod),
+          shop: Boolean(d.onboardingGuides.shop),
+          missionKey: Boolean(d.onboardingGuides.missionKey),
+          shopEnhance: Boolean(d.onboardingGuides.shopEnhance),
+          stargazer: Boolean(d.onboardingGuides.stargazer),
+          patchTerminal: Boolean(d.onboardingGuides.patchTerminal),
+          shopIrregular: Boolean(d.onboardingGuides.shopIrregular),
+        };
+      }
+      if (typeof d.skillTreeStartGuideDone === 'boolean') {
+        this.skillTreeStartGuideDone = d.skillTreeStartGuideDone;
+      }
       if (Array.isArray(d.equipment)) {
         this.equipment = d.equipment;
         // ユニーク固有補正のバランス調整時に既存所持品の数値を新レンジへ自動クランプ
@@ -1879,6 +1936,37 @@ class EndgameManager {
     return changed;
   }
 
+  hasOnboardingGuide(key) {
+    return Boolean(this.onboardingGuides && this.onboardingGuides[key]);
+  }
+
+  setOnboardingGuide(key, active) {
+    if (!this.onboardingGuides || !(key in this.onboardingGuides)) return false;
+    const next = Boolean(active);
+    if (this.onboardingGuides[key] === next) return false;
+    this.onboardingGuides[key] = next;
+    this._save();
+    this._emit();
+    return true;
+  }
+
+  markSkillTreeStartGuideDone() {
+    let changed = false;
+    if (!this.skillTreeStartGuideDone) {
+      this.skillTreeStartGuideDone = true;
+      changed = true;
+    }
+    if (this.onboardingGuides && this.onboardingGuides.skillTree) {
+      this.onboardingGuides.skillTree = false;
+      changed = true;
+    }
+    if (changed) {
+      this._save();
+      this._emit();
+    }
+    return changed;
+  }
+
   resetAllData() {
     this.nextKeyUid = 1;
     this.nextEquipUid = 1;
@@ -1887,6 +1975,17 @@ class EndgameManager {
     this.insertedUberKeysByMission = {};
     this.keyTutorialSeen = false;
     this.patchTutorialSeen = false;
+    this.onboardingGuides = {
+      skillTree: false,
+      mod: false,
+      shop: false,
+      missionKey: false,
+      shopEnhance: false,
+      stargazer: false,
+      patchTerminal: false,
+      shopIrregular: false,
+    };
+    this.skillTreeStartGuideDone = false;
     this.equipment = [];
     this.equippedSlots = { weapon1: null, weapon2: null, wing: null, booster: null, core: null };
     this.rankCleared = {};
@@ -1907,8 +2006,10 @@ class EndgameManager {
     this.discoveredUniqueIds.clear();
     this.seenMilestoneCinematics.clear();
     this.combatRecords = this._createDefaultCombatRecords();
+    this.itemFilter = this._createDefaultItemFilter();
     try {
       localStorage.removeItem(ENDGAME_SAVE_KEY);
+      localStorage.removeItem(ITEM_FILTER_SAVE_KEY);
     } catch {
       // ignore
     }
@@ -1926,6 +2027,31 @@ class EndgameManager {
     return null;
   }
 
+  getUniqueBadgeLabel(item) {
+    if (!item || !item.isUnique) return '';
+    const isNonJa = Boolean(NS.i18n && !NS.i18n.isJa());
+    const uDef = item.uniqueId ? UNIQUE_EQUIPMENT_CATALOG[item.uniqueId] : null;
+    if (uDef && uDef.categoryLabel) {
+      if (isNonJa) {
+        const catLoc = NS.i18n.getUniqueField(uDef.id, 'categoryLabel', '')
+          .replace(/\s*[（(][^）)]*[）)]\s*$/, '')
+          .trim();
+        if (catLoc) return `UNIQUE ${catLoc}`;
+      } else {
+        const cat = uDef.categoryLabel.replace(/\s*[（(]ユニーク[)）]\s*$/, '').trim();
+        if (cat) return `UNIQUE${cat}`;
+      }
+    }
+    const baseName = isNonJa
+      ? (NS.i18n.getWeaponField(item.baseId, 'shortName', '') || NS.i18n.getFrameField(item.baseId, 'shortName', '') || NS.i18n.getSlotLabel(item.slot, ''))
+      : ({
+          saber: 'セイバー', beam: 'ビーム', rifle: 'ライフル', missile_pod: 'ミサイル', pulse_emitter: 'パルス',
+          wing_std: '翼', wing_aero: '翼', booster_std: 'ブースター', booster_ion: 'ブースター',
+          core_std: 'システムコア', core_quantum: 'システムコア',
+        }[item.baseId] || '');
+    return baseName ? (isNonJa ? `UNIQUE ${baseName}` : `UNIQUE${baseName}`) : 'UNIQUE';
+  }
+
   isWeaponBaseId(baseId) {
     return Boolean(
       (NS.MAIN_WEAPON_CATALOG && NS.MAIN_WEAPON_CATALOG[baseId]) ||
@@ -1941,21 +2067,32 @@ class EndgameManager {
   }
 
   getEquipmentDisplayName(item) {
-    if (!item) return 'なし';
+    const tr = NS.tr || ((ja) => ja);
+    const isNonJa = Boolean(NS.i18n && !NS.i18n.isJa());
+    if (!item) return tr('なし', 'None');
     const uDef = getUniqueDef(item);
     if (uDef) {
+      const uName = isNonJa ? NS.i18n.getUniqueField(uDef.id, 'name', uDef.name) : uDef.name;
       const enh = item.enhanceLevel > 0 ? ` +${item.enhanceLevel}` : '';
       const totalCount =
         (Array.isArray(item.uniqueMods) ? item.uniqueMods.length : 0) +
         (Array.isArray(item.affixes) ? item.affixes.length : 0);
-      const countTag = totalCount > 0 ? `（${totalCount}）` : '';
-      return `★ ${uDef.name}${enh}${countTag}`;
+      const countTag = totalCount > 0 ? (isNonJa ? ` (${totalCount})` : `（${totalCount}）`) : '';
+      return `★ ${uName}${enh}${countTag}`;
     }
     const base = this.getBaseCatalogItem(item.baseId);
-    const baseName = base ? base.shortName || base.name : item.baseId;
+    const rawName = base ? base.shortName || base.name : item.baseId;
+    let baseName = rawName;
+    if (isNonJa && base) {
+      baseName =
+        NS.i18n.getWeaponField(item.baseId, 'shortName', '') ||
+        NS.i18n.getFrameField(item.baseId, 'shortName', '') ||
+        NS.i18n.getFrameField(item.baseId, 'name', '') ||
+        rawName;
+    }
     const enh = item.enhanceLevel > 0 ? ` +${item.enhanceLevel}` : '';
     const count = Array.isArray(item.affixes) ? item.affixes.length : 0;
-    const countTag = count > 0 ? `（${count}）` : '';
+    const countTag = count > 0 ? (isNonJa ? ` (${count})` : `（${count}）`) : '';
     return `${baseName}${enh}${countTag}`;
   }
 
@@ -1964,7 +2101,8 @@ class EndgameManager {
     const affixes = Array.isArray(item.affixes) ? item.affixes : [];
     let val = item.isUnique ? 1200 : 35;
     for (const a of affixes) {
-      const tierMult = Math.max(1, 6 - (a.tier || 5)); // T5=1 .. T1=5
+      const tNum = typeof a.tier === 'number' ? a.tier : 5;
+      const tierMult = Math.max(1, 6 - tNum); // T5=1 .. T1=5, T0=6
       val += 30 * tierMult;
     }
     const totalMods = affixes.length + (Array.isArray(item.uniqueMods) ? item.uniqueMods.length : 0);
@@ -1975,7 +2113,7 @@ class EndgameManager {
 
   getEquipmentBestTier(item) {
     if (!item || !Array.isArray(item.affixes) || item.affixes.length === 0) return item?.isUnique ? 1 : 6;
-    return Math.min(...item.affixes.map((a) => a.tier || 5));
+    return Math.min(...item.affixes.map((a) => (typeof a.tier === 'number' ? a.tier : 5)));
   }
 
   /**
@@ -2073,6 +2211,9 @@ class EndgameManager {
       obj.isUnique = true;
       obj.uniqueId = uniqueMeta.uniqueId;
       obj.uniqueMods = Array.isArray(uniqueMeta.uniqueMods) ? uniqueMeta.uniqueMods : [];
+      if (this.autoProtectUnique !== false) {
+        obj.locked = true;
+      }
     }
     return obj;
   }
@@ -2134,7 +2275,7 @@ class EndgameManager {
       const da = EQUIP_AFFIX_MAP[a.id];
       const db = EQUIP_AFFIX_MAP[b.id];
       if (Boolean(da?.isLocal) !== Boolean(db?.isLocal)) return da?.isLocal ? -1 : 1;
-      return (a.tier || 5) - (b.tier || 5);
+      return (typeof a.tier === 'number' ? a.tier : 5) - (typeof b.tier === 'number' ? b.tier : 5);
     });
 
     const item = this._buildEquipmentObject(
@@ -2249,7 +2390,7 @@ class EndgameManager {
       const da = EQUIP_AFFIX_MAP[a.id];
       const db = EQUIP_AFFIX_MAP[b.id];
       if (Boolean(da?.isLocal) !== Boolean(db?.isLocal)) return da?.isLocal ? -1 : 1;
-      return (a.tier || 5) - (b.tier || 5);
+      return (typeof a.tier === 'number' ? a.tier : 5) - (typeof b.tier === 'number' ? b.tier : 5);
     });
 
     const item = this._buildEquipmentObject(slot, baseId, r, affixes, opts.enhanceLevel || 0, true);
@@ -2920,12 +3061,13 @@ class EndgameManager {
   }
 
   getKeyDisplayName(keyObj) {
-    if (!keyObj) return 'なし';
+    const tr = NS.tr || ((ja) => ja);
+    if (!keyObj) return tr('なし', 'None');
     if (keyObj.isUber) {
-      return `★ UBER M${keyObj.missionId}キー`;
+      return tr('★ UBER M{0}キー', '★ UBER M{0} Key', [keyObj.missionId]);
     }
     const mc = Array.isArray(keyObj.mods) ? keyObj.mods.length : 0;
-    return `M${keyObj.missionId}キー Rank ${toRoman(keyObj.rank)}${mc > 0 ? ` (${mc})` : ''}`;
+    return tr('M{0}キー Rank {1}{2}', 'M{0} Key Rank {1}{2}', [keyObj.missionId, toRoman(keyObj.rank), mc > 0 ? ` (${mc})` : '']);
   }
 
   /**
@@ -3225,8 +3367,8 @@ class EndgameManager {
   }
 
   /**
-   * M12 エンドレスモード終了時：クリアしたウェーブ数に応じて大量の報酬を付与する
-   * ・20 / 40 / 60（以降20区切り）到達ごとに報酬倍率＆各ドロップ枠が大きく跳ね上がる
+   * M12 エンドレスモード終了時：クリアしたウェーブ数に応じて報酬を付与する
+   * ・Wave 39以下は控えめな報酬に抑え、Wave 40以降（UBERフェーズ）から報酬倍率＆各ドロップ枠が大きく跳ね上がる
    * ※ユニーク装備はUBERキー使用時のUBERボス限定のためエンドレスからはドロップしない
    */
   grantEndlessRewards(clearedWaves, bossKills = 0, uberBossKills = 0, progression = null, modManager = null) {
@@ -3234,11 +3376,12 @@ class EndgameManager {
     const bk = Math.max(0, Math.floor(Number(bossKills) || 0));
     const uk = Math.max(0, Math.floor(Number(uberBossKills) || 0));
     const effectiveScore = cw + bk * 0.15;
+    const isUberPhase = cw >= 40;
 
-    // 20 / 40 / 60 の節目ボーナス（60以降は20ウェーブごとにさらに加算）
+    // 20 / 40 / 60 の節目ボーナス（Wave 39以下は大幅抑制、Wave 40以降は高倍率）
     const tierStep = Math.floor(cw / 20);
     const tierMult =
-      tierStep <= 0 ? 1.0 : tierStep === 1 ? 1.8 : tierStep === 2 ? 3.5 : 6.5 + (tierStep - 3) * 2.5;
+      tierStep <= 0 ? 1.0 : tierStep === 1 ? 1.3 : tierStep === 2 ? 4.2 : 7.8 + (tierStep - 3) * 3.0;
     const out = {
       tierStep,
       tierMult,
@@ -3247,6 +3390,7 @@ class EndgameManager {
       levelsGained: 0,
       equips: [],
       autoSoldGold: 0,
+      autoSoldCount: 0,
       patches: [],
       mods: [],
       keys: [],
@@ -3257,9 +3401,14 @@ class EndgameManager {
     const msBonus = this.getMilestoneBonuses();
     const goldMult = 1 + (msBonus.goldGainPct || 0) / 100;
 
-    // 1. 大量ゴールド ＆ 経験値（20/40/60区切りで大きく跳ね上がる）
-    out.gold = Math.round((1200 * effectiveScore * (1 + cw * 0.08) + uk * 8000) * tierMult * goldMult);
-    out.xp = Math.round((450 * effectiveScore * (1 + cw * 0.05) + uk * 2200) * tierMult);
+    // 1. ゴールド ＆ 経験値（Wave 39以下は大幅ダウン、Wave 40以降はアップ）
+    if (!isUberPhase) {
+      out.gold = Math.round(400 * effectiveScore * (1 + cw * 0.06) * tierMult * goldMult);
+      out.xp = Math.round(150 * effectiveScore * (1 + cw * 0.04) * tierMult);
+    } else {
+      out.gold = Math.round((1200 * effectiveScore * (1 + cw * 0.08) + uk * 9500) * tierMult * goldMult);
+      out.xp = Math.round((450 * effectiveScore * (1 + cw * 0.05) + uk * 2600) * tierMult);
+    }
     if (progression) {
       if (out.gold > 0) progression.addMoney(out.gold);
       if (out.xp > 0) {
@@ -3268,26 +3417,29 @@ class EndgameManager {
       }
     }
 
-    // 2. 高ランク装備大量ドロップ（Rank XVI・節目ごとに大量加算・フィルター自動売却対応）
-    const equipTierBonus =
-      (cw >= 20 ? 4 : 0) + (cw >= 40 ? 8 : 0) + (cw >= 60 ? 14 : 0) + Math.max(0, tierStep - 3) * 8;
-    const equipCount = Math.min(48, Math.floor(cw / 2) + (cw >= 1 || bk >= 1 ? 1 : 0) + equipTierBonus);
-    const bonusHighTierPct = Math.min(80, 15 + Math.floor(cw * 0.8) + tierStep * 10);
+    // 2. 高ランク装備ドロップ（Rank XVI・Wave 39以下は大幅抑制、Wave 40以降は大量ドロップ）
+    const equipCount = !isUberPhase
+      ? Math.min(8, Math.floor(cw / 6) + (cw >= 1 || bk >= 1 ? 1 : 0) + (cw >= 20 ? 1 : 0))
+      : Math.min(60, Math.floor(cw * 0.6) + 15 + (cw >= 60 ? 16 : 0) + Math.max(0, tierStep - 3) * 10);
+    const bonusHighTierPct = !isUberPhase
+      ? Math.min(25, 5 + Math.floor(cw * 0.4))
+      : Math.min(90, 25 + Math.floor(cw * 0.85) + tierStep * 10);
     for (let i = 0; i < equipCount; i++) {
       const eq = this.generateEquipmentDrop(MAX_KEY_RANK, { bonusHighTierPct });
       if (!eq) continue;
       const sold = progression ? this.tryAutoSellDroppedEquipment(eq, progression) : { sold: false, gold: 0 };
       if (sold.sold) {
         out.autoSoldGold += sold.gold;
+        out.autoSoldCount += 1;
       } else {
         out.equips.push(eq);
       }
     }
 
-    // 3. パッチ大量ドロップ（全5種から重み抽選・20/40/60区切りで大幅増）
-    const patchTierBonus =
-      (cw >= 20 ? 12 : 0) + (cw >= 40 ? 28 : 0) + (cw >= 60 ? 48 : 0) + Math.max(0, tierStep - 3) * 25;
-    const patchCount = Math.min(180, cw + Math.floor(cw / 3) + (cw === 0 && bk > 0 ? 1 : 0) + patchTierBonus);
+    // 3. パッチドロップ（全5種から重み抽選・Wave 39以下は大幅抑制、Wave 40以降は大幅増）
+    const patchCount = !isUberPhase
+      ? Math.min(18, Math.floor(cw * 0.35) + (cw >= 1 || bk > 0 ? 1 : 0) + (cw >= 20 ? 3 : 0))
+      : Math.min(220, Math.floor(cw * 1.5) + 48 + (cw >= 60 ? 58 : 0) + Math.max(0, tierStep - 3) * 30);
     const pWeights = PATCH_LIST.map((p) => p.weight || 15);
     for (let i = 0; i < patchCount; i++) {
       const picked = PATCH_LIST[rollWeightedIndex(pWeights)];
@@ -3296,17 +3448,20 @@ class EndgameManager {
       out.patches.push({ id: picked.id, name: picked.name, icon: picked.icon, color: picked.color });
     }
 
-    // 4. 高ランクMODドロップ（20/40/60区切りで大幅増）
+    // 4. 高ランクMODドロップ（Wave 39以下は大幅抑制、Wave 40以降はアップ）
     if (modManager && typeof modManager.rollModDrop === 'function') {
-      const modTierBonus =
-        (cw >= 20 ? 3 : 0) + (cw >= 40 ? 6 : 0) + (cw >= 60 ? 10 : 0) + Math.max(0, tierStep - 3) * 5;
-      const modTries = Math.min(32, Math.floor(cw / 4) + (cw >= 3 ? 1 : 0) + modTierBonus);
+      const modTries = !isUberPhase
+        ? Math.min(4, Math.floor(cw / 12) + (cw >= 5 ? 1 : 0) + (cw >= 20 ? 1 : 0))
+        : Math.min(40, Math.floor(cw * 0.3) + 11 + (cw >= 60 ? 12 : 0) + Math.max(0, tierStep - 3) * 6);
       for (let i = 0; i < modTries; i++) {
-        const mod = modManager.rollModDrop('boss', MAX_KEY_RANK, 2.5);
-        if (mod) {
+        const droppedMods = modManager.rollModDrop('boss', MAX_KEY_RANK, 2.5);
+        const modArr = Array.isArray(droppedMods) ? droppedMods : droppedMods ? [droppedMods] : [];
+        for (const mod of modArr) {
+          if (!mod) continue;
           const soldM = progression ? this.tryAutoSellDroppedMod(mod, modManager, progression) : { sold: false, gold: 0 };
           if (soldM.sold) {
             out.autoSoldGold += soldM.gold;
+            out.autoSoldCount += 1;
           } else {
             out.mods.push(mod);
           }
@@ -3314,12 +3469,12 @@ class EndgameManager {
       }
     }
 
-    // 5. Rank XVI キー / 高確率UBERキー（20/40/60区切りで本数＆UBER率大幅増）
-    const keyTierBonus =
-      (cw >= 20 ? 3 : 0) + (cw >= 40 ? 6 : 0) + (cw >= 60 ? 10 : 0) + Math.max(0, tierStep - 3) * 5;
-    const keyCount = Math.min(32, Math.floor(cw / 5) + (cw >= 5 ? 1 : 0) + keyTierBonus);
+    // 5. Rank XVI キー / UBERキー（Wave 39以下は大幅抑制、Wave 40以降は本数＆UBER率アップ）
+    const keyCount = !isUberPhase
+      ? Math.min(4, Math.floor(cw / 14) + (cw >= 8 ? 1 : 0) + (cw >= 20 ? 1 : 0))
+      : Math.min(40, Math.floor(cw / 4) + 11 + (cw >= 60 ? 12 : 0) + Math.max(0, tierStep - 3) * 6);
     const uberBossArr = Array.from(UBER_BOSS_MISSIONS);
-    const uberChance = cw >= 60 ? 0.85 : cw >= 40 ? 0.65 : cw >= 20 ? 0.35 : 0.18;
+    const uberChance = cw >= 60 ? 0.90 : cw >= 40 ? 0.72 : cw >= 20 ? 0.15 : 0.08;
     for (let i = 0; i < keyCount; i++) {
       let k;
       if (Math.random() < uberChance) {
@@ -3333,6 +3488,7 @@ class EndgameManager {
       const soldK = progression ? this.tryAutoSellDroppedKey(k, progression) : { sold: false, gold: 0 };
       if (soldK.sold) {
         out.autoSoldGold += soldK.gold;
+        out.autoSoldCount += 1;
       } else {
         out.keys.push(k);
       }
@@ -3386,22 +3542,38 @@ class EndgameManager {
       }
     }
 
+    for (const def of newlyAchieved) {
+      if (def.stage === 1) {
+        this.onboardingGuides.shopEnhance = true;
+      } else if (def.stage === 2) {
+        this.onboardingGuides.stargazer = true;
+      } else if (def.stage === 3) {
+        this.onboardingGuides.patchTerminal = true;
+        this.patchTutorialSeen = true;
+      } else if (def.stage === 5) {
+        this.onboardingGuides.shopIrregular = true;
+      }
+    }
+
+    const tr = NS.tr || ((ja) => ja);
     const newEnhanceCap = this.getMaxAllowedEnhanceLevel();
     if (prevEnhanceCap === 0 && newEnhanceCap >= 1) {
-      this.pushShopNotification(`★ ショップで「武器強化」機能がアンロックされました！（最大 +${newEnhanceCap}）`);
+      this.pushShopNotification(tr('ショップで「武器強化」機能がアンロックされました（最大 +{0}）', '"Weapon Enhancement" unlocked in Shop (Max +{0})', [newEnhanceCap]));
     } else if (newEnhanceCap > prevEnhanceCap) {
-      const capLabel = newEnhanceCap === Infinity ? '上限撤廃（+6以上無制限！）' : `最大 +${newEnhanceCap}`;
-      this.pushShopNotification(`★ 武器強化の上限がアンロックされました！（${capLabel}）`);
+      const capLabel = newEnhanceCap === Infinity
+        ? tr('上限撤廃（+6以上無制限）', 'Uncapped (+6 and beyond)')
+        : tr('最大 +{0}', 'Max +{0}', [newEnhanceCap]);
+      this.pushShopNotification(tr('武器強化の上限がアンロックされました（{0}）', 'Weapon Enhancement cap increased ({0})', [capLabel]));
     }
 
     const newModShop = this.isModShopUnlocked(progression);
     if (!prevModShop && newModShop) {
-      this.pushShopNotification('★ ショップに「MOD販売」メニューが追加されました！');
+      this.pushShopNotification(tr('ショップに「MOD販売」メニューが追加されました。', '"MOD Shop" tab unlocked in Shop.'));
     }
 
     const newIrregular = this.isIrregularModUnlocked();
     if (!prevIrregular && newIrregular) {
-      this.pushShopNotification('⚡ ショップに「イレギュラーMOD」メニューが解放されました！（データシャードでMODをイレギュラー化）');
+      this.pushShopNotification(tr('⚡ ショップに「イレギュラーMOD」メニューが解放されました（データシャードでMODをイレギュラー化）', '⚡ "Irregular MOD" tab unlocked in Shop (spend Data Shards to convert MODs)'));
     }
 
     this._save();
@@ -3564,7 +3736,7 @@ class EndgameManager {
     const prevName = this.loadouts[slotIndex]?.name || null;
     const cleaned = typeof name === 'string' ? name.trim().slice(0, 24) : '';
     this.loadouts[slotIndex] = {
-      name: cleaned || prevName || `ロードアウト #${slotIndex + 1}`,
+      name: cleaned || prevName || (NS.tr ? NS.tr('ロードアウト #{0}', 'Loadout #{0}', [slotIndex + 1]) : `ロードアウト #${slotIndex + 1}`),
       slots: { ...this.equippedSlots },
       skillNodeIds,
       stargazerId,
@@ -3581,7 +3753,7 @@ class EndgameManager {
     const lo = this.loadouts[slotIndex];
     if (!lo) return { ok: false, reason: 'empty' };
     const cleaned = String(newName || '').trim().slice(0, 24);
-    lo.name = cleaned || `ロードアウト #${slotIndex + 1}`;
+    lo.name = cleaned || (NS.tr ? NS.tr('ロードアウト #{0}', 'Loadout #{0}', [slotIndex + 1]) : `ロードアウト #${slotIndex + 1}`);
     this._save();
     this._emit();
     return { ok: true, name: lo.name };
@@ -4019,7 +4191,7 @@ class EndgameManager {
       const da = EQUIP_AFFIX_MAP[a.id];
       const db = EQUIP_AFFIX_MAP[b.id];
       if (Boolean(da?.isLocal) !== Boolean(db?.isLocal)) return da?.isLocal ? -1 : 1;
-      return (a.tier || 5) - (b.tier || 5);
+      return (typeof a.tier === 'number' ? a.tier : 5) - (typeof b.tier === 'number' ? b.tier : 5);
     });
   }
 
@@ -4059,7 +4231,7 @@ class EndgameManager {
 
       const beforeTxt = formatEquipAffix(target);
       const picked = candidates[rollWeightedIndex(candidates.map((a) => a.weight || 8))];
-      const keepTier = target.tier || 5;
+      const keepTier = typeof target.tier === 'number' ? target.tier : 5;
       const newVal = rollAffixValueForTier(picked, keepTier);
       item.affixes[idx] = { id: picked.id, tier: keepTier, value: newVal };
       this._sortItemAffixes(item);
@@ -4070,7 +4242,9 @@ class EndgameManager {
         ok: true,
         success: true,
         ratePct: 100,
-        message: `修正完了 [T${keepTier}]: ${beforeTxt} → ${formatEquipAffix({ id: picked.id, value: newVal })}`,
+        message: NS.tr
+          ? NS.tr('修正完了 [T{0}]: {1} → {2}', 'Rerolled [T{0}]: {1} → {2}', [keepTier, beforeTxt, formatEquipAffix({ id: picked.id, value: newVal })])
+          : `修正完了 [T${keepTier}]: ${beforeTxt} → ${formatEquipAffix({ id: picked.id, value: newVal })}`,
         item,
       };
     }
@@ -4084,7 +4258,7 @@ class EndgameManager {
       if (!aDef) return { ok: false, reason: 'invalid_affix' };
 
       const beforeVal = target.value;
-      const tierNum = target.tier || 5;
+      const tierNum = typeof target.tier === 'number' ? target.tier : 5;
       const tInfo = (aDef.tiers || []).find((x) => x.tier === tierNum);
       let newVal = rollAffixValueForTier(aDef, tierNum);
       if (tInfo && tInfo.min !== tInfo.max) {
@@ -4096,21 +4270,24 @@ class EndgameManager {
       this.patches[patchId] -= 1;
       this._save();
       this._emit();
+      const aLbl = NS.i18n ? NS.i18n.getAffixLabel(aDef.id, aDef.label) : aDef.label;
       return {
         ok: true,
         success: true,
         ratePct: 100,
-        message: `調整完了 [T${tierNum}]: ${aDef.label} ${beforeVal}${aDef.unit || ''} → ${newVal}${aDef.unit || ''}`,
+        message: NS.tr
+          ? NS.tr('調整完了 [T{0}]: {1} {2}{3} → {4}{3}', 'Tuned [T{0}]: {1} {2}{3} → {4}{3}', [tierNum, aLbl, beforeVal, aDef.unit || '', newVal])
+          : `調整完了 [T${tierNum}]: ${aDef.label} ${beforeVal}${aDef.unit || ''} → ${newVal}${aDef.unit || ''}`,
         item,
       };
     }
 
     if (patchId === 'improve') {
-      // 2. 改善パッチ：選択した補正のティアを1段階上昇させる（低ティアほど成功しやすい・T1は低確率）
+      // 2. 改善パッチ：選択した補正のティアを1段階上昇させる（T1が上限・T0は改善不可）
       const idx = Number(opts.affixIndex);
       if (!(idx >= 0 && idx < item.affixes.length)) return { ok: false, reason: 'invalid_affix' };
       const target = item.affixes[idx];
-      const curTier = target.tier || 5;
+      const curTier = typeof target.tier === 'number' ? target.tier : 5;
       if (curTier <= 1) return { ok: false, reason: 'max_tier' };
       const aDef = EQUIP_AFFIX_MAP[target.id];
       if (!aDef) return { ok: false, reason: 'invalid_affix' };
@@ -4131,8 +4308,8 @@ class EndgameManager {
         success,
         ratePct,
         message: success
-          ? `★ 改善成功！ T${curTier} → T${curTier - 1}: ${formatEquipAffix(target)}`
-          : `改善失敗（成功率 ${ratePct}%・補正は維持されました）`,
+          ? (NS.tr ? NS.tr('改善成功：T{0} → T{1}: {2}', 'Upgrade Succeeded: T{0} → T{1}: {2}', [curTier, curTier - 1, formatEquipAffix(target)]) : `改善成功：T${curTier} → T${curTier - 1}: ${formatEquipAffix(target)}`)
+          : (NS.tr ? NS.tr('改善失敗（成功率 {0}%・補正は維持されました）', 'Upgrade Failed ({0}% chance • Affix preserved)', [ratePct]) : `改善失敗（成功率 ${ratePct}%・補正は維持されました）`),
         item,
       };
     }
@@ -4152,7 +4329,8 @@ class EndgameManager {
       let addedAffix = null;
       if (success) {
         const picked = candidates[rollWeightedIndex(candidates.map((a) => a.weight || 8))];
-        const tier = rollEquipAffixTier(Math.max(1, item.rank || 1), this.getMilestoneBonuses().highTierBonusPct);
+        // 追加パッチでは T0 は出現しない
+        const tier = rollEquipAffixTier(Math.max(1, item.rank || 1), this.getMilestoneBonuses().highTierBonusPct, { allowT0: false });
         const value = rollAffixValueForTier(picked, tier);
         addedAffix = { id: picked.id, tier, value };
         item.affixes.push(addedAffix);
@@ -4165,8 +4343,8 @@ class EndgameManager {
         success,
         ratePct,
         message: success
-          ? `★ 追加成功！ [T${addedAffix.tier}] ${formatEquipAffix(addedAffix)}`
-          : `追加失敗（成功率 ${ratePct}%・現在 ${item.affixes.length}/${maxNormal}）`,
+          ? (NS.tr ? NS.tr('追加成功：[T{0}] {1}', 'Augment Succeeded: [T{0}] {1}', [addedAffix.tier, formatEquipAffix(addedAffix)]) : `追加成功：[T${addedAffix.tier}] ${formatEquipAffix(addedAffix)}`)
+          : (NS.tr ? NS.tr('追加失敗（成功率 {0}%・現在 {1}/{2}）', 'Augment Failed ({0}% chance • {1}/{2})', [ratePct, item.affixes.length, maxNormal]) : `追加失敗（成功率 ${ratePct}%・現在 ${item.affixes.length}/${maxNormal}）`),
         item,
       };
     }
@@ -4193,8 +4371,8 @@ class EndgameManager {
         success,
         ratePct,
         message: success
-          ? `★ 増設成功！ MOD枠が ${8 + item.extraModCells.length}/12 マスに拡張されました`
-          : `増設失敗（成功率 ${ratePct}%・現在 ${8 + item.extraModCells.length}/12 マス）`,
+          ? (NS.tr ? NS.tr('増設成功：MOD枠が {0}/12 マスに拡張されました', 'Expand Succeeded: MOD Grid expanded to {0}/12 cells', [8 + item.extraModCells.length]) : `増設成功：MOD枠が ${8 + item.extraModCells.length}/12 マスに拡張されました`)
+          : (NS.tr ? NS.tr('増設失敗（成功率 {0}%・現在 {1}/12 マス）', 'Expand Failed ({0}% chance • {1}/12 cells)', [ratePct, 8 + item.extraModCells.length]) : `増設失敗（成功率 ${ratePct}%・現在 ${8 + item.extraModCells.length}/12 マス）`),
         item,
       };
     }
@@ -4234,16 +4412,46 @@ class EndgameManager {
     return best;
   }
 
+  _createDefaultItemFilter() {
+    const tr = NS.tr || ((ja) => ja);
+    return {
+      enabled: false,
+      nextRuleNum: 2,
+      rules: [
+        {
+          id: 'FR-1',
+          name: tr('ベース攻撃力 / ベース攻撃速度付き武器を保護', 'Keep weapons with Base Attack / Base Attack Speed'),
+          enabled: true,
+          category: 'equip',
+          action: 'keep',
+          cond: {
+            slots: ['weapon1', 'weapon2'],
+            requiredAffixes: ['localBaseDamagePct', 'localBaseSpeedPct'],
+            minMatchedAffixes: 1,
+          },
+        },
+      ],
+    };
+  }
+
   _loadItemFilter() {
     try {
       const raw = localStorage.getItem(ITEM_FILTER_SAVE_KEY);
-      if (!raw) return;
+      if (!raw) {
+        this.itemFilter = this._createDefaultItemFilter();
+        return;
+      }
       const d = JSON.parse(raw);
       if (d && typeof d === 'object') {
+        const cleaned = Array.isArray(d.rules) ? d.rules.filter((r) => r && r.id && r.category && r.action) : [];
+        if (!d.enabled && cleaned.length === 0) {
+          this.itemFilter = this._createDefaultItemFilter();
+          return;
+        }
         this.itemFilter = {
           enabled: Boolean(d.enabled),
-          nextRuleNum: Math.max(1, Math.floor(Number(d.nextRuleNum) || 1)),
-          rules: Array.isArray(d.rules) ? d.rules.filter((r) => r && r.id && r.category && r.action) : [],
+          nextRuleNum: Math.max(1, Math.floor(Number(d.nextRuleNum) || cleaned.length + 1)),
+          rules: cleaned,
         };
       }
     } catch {
@@ -4266,21 +4474,34 @@ class EndgameManager {
   }
 
   getItemFilterPresets() {
+    const tr = NS.tr || ((ja) => ja);
     return {
       early: {
-        name: '序盤向け（T5単補正＆旧キー整理）',
+        name: tr('序盤向け（T5単補正＆旧キー整理）', 'Early Game (Clean up T5 & old keys)'),
         rules: [
           {
             id: 'P-E1',
-            name: '6補正装備を必ず保護',
+            name: tr('6補正装備を必ず保護', 'Always keep 6-affix equipment'),
             enabled: true,
             category: 'equip',
             action: 'keep',
             cond: { minAffixCount: 6 },
           },
           {
+            id: 'P-E1B',
+            name: tr('ベース攻撃力 / ベース攻撃速度付き武器を保護', 'Keep weapons with Base Attack / Base Attack Speed'),
+            enabled: true,
+            category: 'equip',
+            action: 'keep',
+            cond: {
+              slots: ['weapon1', 'weapon2'],
+              requiredAffixes: ['localBaseDamagePct', 'localBaseSpeedPct'],
+              minMatchedAffixes: 1,
+            },
+          },
+          {
             id: 'P-E2',
-            name: 'T1・T2補正を含む装備を保護',
+            name: tr('T1・T2補正を含む装備を保護', 'Keep equipment with T1 or T2 affixes'),
             enabled: true,
             category: 'equip',
             action: 'keep',
@@ -4288,7 +4509,7 @@ class EndgameManager {
           },
           {
             id: 'P-E3',
-            name: '補正2個以下かつT4以下のみの装備を自動売却',
+            name: tr('補正2個以下かつT4以下のみの装備を自動売却', 'Auto-sell ≤2 affixes with only T4 or worse'),
             enabled: true,
             category: 'equip',
             action: 'sell',
@@ -4296,7 +4517,7 @@ class EndgameManager {
           },
           {
             id: 'P-E4',
-            name: '最高ランクより3以上低いキーを自動売却',
+            name: tr('最高ランクより3以上低いキーを自動売却', 'Auto-sell keys ≥3 ranks below highest'),
             enabled: true,
             category: 'key',
             action: 'sell',
@@ -4305,19 +4526,31 @@ class EndgameManager {
         ],
       },
       mid: {
-        name: '中盤厳選（低補正装備＆NGキー自動売却）',
+        name: tr('中盤厳選（低補正装備＆NGキー自動売却）', 'Mid Game (Sell low-affix gear & bad keys)'),
         rules: [
           {
             id: 'P-M1',
-            name: '6補正装備を保護',
+            name: tr('6補正装備を保護', 'Keep 6-affix equipment'),
             enabled: true,
             category: 'equip',
             action: 'keep',
             cond: { minAffixCount: 6 },
           },
           {
+            id: 'P-M1B',
+            name: tr('ベース攻撃力 / ベース攻撃速度付き武器を保護', 'Keep weapons with Base Attack / Base Attack Speed'),
+            enabled: true,
+            category: 'equip',
+            action: 'keep',
+            cond: {
+              slots: ['weapon1', 'weapon2'],
+              requiredAffixes: ['localBaseDamagePct', 'localBaseSpeedPct'],
+              minMatchedAffixes: 1,
+            },
+          },
+          {
             id: 'P-M2',
-            name: 'T2以上が2個以上ある装備を保護',
+            name: tr('T2以上が2個以上ある装備を保護', 'Keep equipment with 2+ T2+ affixes'),
             enabled: true,
             category: 'equip',
             action: 'keep',
@@ -4325,7 +4558,7 @@ class EndgameManager {
           },
           {
             id: 'P-M3',
-            name: '高報酬キー（+150%以上）を保護',
+            name: tr('高報酬キー（+150%以上）を保護', 'Keep high-reward keys (+150% or more)'),
             enabled: true,
             category: 'key',
             action: 'keep',
@@ -4333,7 +4566,7 @@ class EndgameManager {
           },
           {
             id: 'P-M4',
-            name: '補正3個以下かつT3以下のみの装備を自動売却',
+            name: tr('補正3個以下かつT3以下のみの装備を自動売却', 'Auto-sell ≤3 affixes with only T3 or worse'),
             enabled: true,
             category: 'equip',
             action: 'sell',
@@ -4341,7 +4574,7 @@ class EndgameManager {
           },
           {
             id: 'P-M5',
-            name: '最高ランクより2以上低いキーを自動売却',
+            name: tr('最高ランクより2以上低いキーを自動売却', 'Auto-sell keys ≥2 ranks below highest'),
             enabled: true,
             category: 'key',
             action: 'sell',
@@ -4349,7 +4582,7 @@ class EndgameManager {
           },
           {
             id: 'P-M6',
-            name: '敵ダメ軽減 / 自機ダメ低下付きキーを自動売却',
+            name: tr('敵ダメ軽減 / 自機ダメ低下付きキーを自動売却', 'Auto-sell keys with Enemy DR / Player Less Dmg'),
             enabled: true,
             category: 'key',
             action: 'sell',
@@ -4358,19 +4591,31 @@ class EndgameManager {
         ],
       },
       endgame: {
-        name: '終盤厳選（高ティア多補正＆良品キーのみ保護）',
+        name: tr('終盤厳選（高ティア多補正＆良品キーのみ保護）', 'Endgame (Strict high-tier gear & top keys)'),
         rules: [
           {
             id: 'P-L1',
-            name: '6補正装備を保護',
+            name: tr('6補正装備を保護', 'Keep 6-affix equipment'),
             enabled: true,
             category: 'equip',
             action: 'keep',
             cond: { minAffixCount: 6 },
           },
           {
+            id: 'P-L1B',
+            name: tr('ベース攻撃力 / ベース攻撃速度付き武器を保護', 'Keep weapons with Base Attack / Base Attack Speed'),
+            enabled: true,
+            category: 'equip',
+            action: 'keep',
+            cond: {
+              slots: ['weapon1', 'weapon2'],
+              requiredAffixes: ['localBaseDamagePct', 'localBaseSpeedPct'],
+              minMatchedAffixes: 1,
+            },
+          },
+          {
             id: 'P-L2',
-            name: 'T1が2個以上、またはT2以上が3個以上の装備を保護',
+            name: tr('T1が2個以上、またはT2以上が3個以上の装備を保護', 'Keep equipment with 3+ T2+ affixes'),
             enabled: true,
             category: 'equip',
             action: 'keep',
@@ -4378,7 +4623,7 @@ class EndgameManager {
           },
           {
             id: 'P-L3',
-            name: '超高報酬キー（+220%以上）を保護',
+            name: tr('超高報酬キー（+220%以上）を保護', 'Keep ultra-reward keys (+220% or more)'),
             enabled: true,
             category: 'key',
             action: 'keep',
@@ -4386,7 +4631,7 @@ class EndgameManager {
           },
           {
             id: 'P-L4',
-            name: '補正4個以下の装備を自動売却',
+            name: tr('補正4個以下の装備を自動売却', 'Auto-sell equipment with ≤4 affixes'),
             enabled: true,
             category: 'equip',
             action: 'sell',
@@ -4394,7 +4639,7 @@ class EndgameManager {
           },
           {
             id: 'P-L5',
-            name: 'T2以上が1個以下の装備を自動売却',
+            name: tr('T2以上が1個以下の装備を自動売却', 'Auto-sell equipment with ≤1 T2+ affix'),
             enabled: true,
             category: 'equip',
             action: 'sell',
@@ -4402,7 +4647,7 @@ class EndgameManager {
           },
           {
             id: 'P-L6',
-            name: '最高ランクより1以上低いキーを自動売却',
+            name: tr('最高ランクより1以上低いキーを自動売却', 'Auto-sell keys ≥1 rank below highest'),
             enabled: true,
             category: 'key',
             action: 'sell',
@@ -4410,7 +4655,7 @@ class EndgameManager {
           },
           {
             id: 'P-L7',
-            name: '難関デバフ付きキーを自動売却',
+            name: tr('難関デバフ付きキーを自動売却', 'Auto-sell keys with harsh downsides'),
             enabled: true,
             category: 'key',
             action: 'sell',
@@ -4555,13 +4800,19 @@ class EndgameManager {
     if (cond.bestTierAtMost !== undefined && cond.bestTierAtMost !== null && cond.bestTierAtMost !== '' && bestTier > Number(cond.bestTierAtMost)) return false;
     if (cond.bestTierAtLeast !== undefined && cond.bestTierAtLeast !== null && cond.bestTierAtLeast !== '' && bestTier < Number(cond.bestTierAtLeast)) return false;
 
-    const thresh = Number(cond.highTierThreshold) || 2;
+    const rawThresh = cond.highTierThreshold;
+    const thresh = rawThresh !== undefined && rawThresh !== null && rawThresh !== '' ? Number(rawThresh) : 2;
+    const isOrWorse = cond.highTierDir === 'or_worse';
+    const matchesTierDir = (a) => {
+      const t = typeof a.tier === 'number' ? a.tier : 5;
+      return isOrWorse ? t >= thresh : t <= thresh;
+    };
     if (cond.minHighTierCount !== undefined && cond.minHighTierCount !== null && cond.minHighTierCount !== '') {
-      const hc = affixes.filter((a) => (a.tier || 5) <= thresh).length;
+      const hc = affixes.filter(matchesTierDir).length;
       if (hc < Number(cond.minHighTierCount)) return false;
     }
     if (cond.maxHighTierCount !== undefined && cond.maxHighTierCount !== null && cond.maxHighTierCount !== '') {
-      const hc = affixes.filter((a) => (a.tier || 5) <= thresh).length;
+      const hc = affixes.filter(matchesTierDir).length;
       if (hc > Number(cond.maxHighTierCount)) return false;
     }
 
@@ -4601,8 +4852,14 @@ class EndgameManager {
     }
     if (Array.isArray(cond.hasUpsides) && cond.hasUpsides.length > 0) {
       const minV = cond.minUpsideValue !== undefined && cond.minUpsideValue !== null && cond.minUpsideValue !== '' ? Number(cond.minUpsideValue) : 0;
-      const anyHit = mods.some((p) => p?.upside && cond.hasUpsides.includes(p.upside.id) && (Number(p.upside.value) || 0) >= minV);
-      if (!anyHit) return false;
+      const need = Math.max(1, Number(cond.minMatchedUpsides) || 1);
+      let matched = 0;
+      for (const p of mods) {
+        if (p?.upside && cond.hasUpsides.includes(p.upside.id) && (Number(p.upside.value) || 0) >= minV) {
+          matched += 1;
+        }
+      }
+      if (matched < need) return false;
     }
     return true;
   }
